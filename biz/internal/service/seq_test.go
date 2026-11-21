@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -103,41 +104,133 @@ func TestNextSeqConcurrentFresh(t *testing.T) {
 	assert.Len(t, seen, n)
 }
 
-// TestNextSeqKeyRebuild 防回卷:Redis 键丢失(重启)后 INCR 从 0 重建,
-// 快路径检测「结果不大于本地最后值」→ 回慢路径按 DB 实际最大值重新装载。
-func TestNextSeqKeyRebuild(t *testing.T) {
-	ctx := context.Background()
-	convID := "single_51_52"
-
-	// 前置:本进程已初始化过该会话,最后发号值 100。
-	seqInitialized.Store(convID, struct{}{})
-	convLastSeq.Store(convID, int64(100))
-	t.Cleanup(func() {
-		seqInitialized.Delete(convID)
-		convLastSeq.Delete(convID)
-	})
-
-	// 全新 miniredis(模拟键丢失):裸 INCR 会返回 1。
+// TestNextSeqNoDelOnHealthyKey 回归：健康计数器不得被并发取号删除。
+// 旧实现用 `seq > convLastSeq` 判断「键被重建」，先取号后登记者必然误判并 Del 健康键
+// （26-11-15 报告问题 01，实测 17 万次误判 / 10.9% 重号）。
+func TestNextSeqNoDelOnHealthyKey(t *testing.T) {
 	rdb := newTestRedis(t)
+	ctx := context.Background()
+	convID := "single_101_102"
 
-	// PG 侧装载值 = GREATEST(next_seq, max(messages.seq)) = 100(模拟已入库到 100)。
+	// 模拟本进程已装载，且 Redis 计数器是健康的（当前 100）。
+	require.NoError(t, rdb.Set(ctx, seqKey(convID), 100, 0).Err())
+	markSeqInitialized(convID)
+	t.Cleanup(func() { seqInitialized.Delete(convID) })
+
 	loadCalls := 0
-	seq, err := nextSeq(ctx, rdb, convID,
-		func(context.Context) (int64, error) { loadCalls++; return 100, nil },
-		func(context.Context) (int64, error) { return 0, errors.New("不应降级") },
-	)
-	require.NoError(t, err)
-	assert.Equal(t, int64(101), seq, "键重建后必须从 DB 最大值继续,不得回卷")
-	assert.Equal(t, 1, loadCalls, "应回慢路径重新装载")
+	for i := 0; i < 5; i++ {
+		seq, err := nextSeq(ctx, rdb, convID,
+			func(context.Context) (int64, error) { loadCalls++; return 0, nil },
+			func(context.Context) (int64, error) { return 0, errors.New("不应降级") },
+		)
+		require.NoError(t, err)
+		assert.Equal(t, int64(101+i), seq)
+	}
+	assert.Equal(t, 0, loadCalls, "健康键下不得回慢路径")
 
-	// 恢复快路径:后续 INCR 单调递增。
-	seq2, err := nextSeq(ctx, rdb, convID,
-		func(context.Context) (int64, error) { loadCalls++; return 0, nil },
+	v, err := rdb.Get(ctx, seqKey(convID)).Int64()
+	require.NoError(t, err, "健康计数器必须保留，不得被删除")
+	assert.Equal(t, int64(105), v)
+}
+
+// TestNextSeqConcurrentUnique 并发取号：结果集合大小 = 请求次数，且严格连续无重复。
+// 这是旧 `seq > last` 判据的正面回归——它在该场景下必然产生重复。
+func TestNextSeqConcurrentUnique(t *testing.T) {
+	rdb := newTestRedis(t)
+	ctx := context.Background()
+	convID := "single_201_202"
+	require.NoError(t, rdb.Set(ctx, seqKey(convID), 0, 0).Err())
+	markSeqInitialized(convID)
+	t.Cleanup(func() { seqInitialized.Delete(convID) })
+
+	const goroutines, perG = 50, 2000
+	total := goroutines * perG
+
+	var wg sync.WaitGroup
+	results := make(chan int64, total)
+	errCh := make(chan error, goroutines)
+	for g := 0; g < goroutines; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < perG; i++ {
+				seq, err := nextSeq(ctx, rdb, convID,
+					func(context.Context) (int64, error) { return 0, nil },
+					func(context.Context) (int64, error) { return 0, errors.New("不应降级") },
+				)
+				if err != nil {
+					errCh <- err
+					return
+				}
+				results <- seq
+			}
+		}()
+	}
+	wg.Wait()
+	close(results)
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("并发取号失败: %v", err)
+	}
+
+	seen := make(map[int64]struct{}, total)
+	var maxSeq int64
+	for seq := range results {
+		if _, dup := seen[seq]; dup {
+			t.Fatalf("seq 重复: %d", seq)
+		}
+		seen[seq] = struct{}{}
+		if seq > maxSeq {
+			maxSeq = seq
+		}
+	}
+	assert.Len(t, seen, total, "取号数量必须等于请求次数")
+	assert.Equal(t, int64(total), maxSeq, "纯 INCR 路径不得跳号")
+}
+
+// TestAddSeqMargin 全新会话不加余量；已发过号的会话加余量。
+func TestAddSeqMargin(t *testing.T) {
+	assert.Equal(t, int64(0), addSeqMargin(0, 1000), "全新会话首条 seq 必须为 1")
+	assert.Equal(t, int64(2000), addSeqMargin(1000, 1000))
+	assert.Equal(t, int64(1), addSeqMargin(1, 0), "余量为 0 时退化为纯装载")
+	assert.Equal(t, int64(0), addSeqMargin(-5, 1000), "非法基数按全新会话处理")
+}
+
+// TestSeqLoadMarginFromEnv 余量可配置，非法值回落默认。
+func TestSeqLoadMarginFromEnv(t *testing.T) {
+	t.Setenv("SEQ_LOAD_MARGIN", "250")
+	assert.Equal(t, int64(250), seqLoadMargin())
+	t.Setenv("SEQ_LOAD_MARGIN", " 0 ")
+	assert.Equal(t, int64(0), seqLoadMargin())
+	t.Setenv("SEQ_LOAD_MARGIN", "abc")
+	assert.Equal(t, defaultSeqLoadMargin, seqLoadMargin())
+}
+
+// TestRecoverSeqKey 唯一索引确认冲突后：删本进程标记 + 删 Redis 键，
+// 下一次取号走「装载 + 余量」，不得继续在低位计数器上发号。
+func TestRecoverSeqKey(t *testing.T) {
+	rdb := newTestRedis(t)
+	ctx := context.Background()
+	convID := "single_301_302"
+
+	require.NoError(t, rdb.Set(ctx, seqKey(convID), 7, 0).Err())
+	markSeqInitialized(convID)
+	t.Cleanup(func() { seqInitialized.Delete(convID) })
+
+	recoverSeqKey(ctx, rdb, convID)
+
+	_, err := rdb.Get(ctx, seqKey(convID)).Result()
+	assert.ErrorIs(t, err, redis.Nil, "冲突后必须删除被污染的计数器")
+	_, ok := seqInitialized.Load(convID)
+	assert.False(t, ok, "本进程标记必须失效，强制走慢路径重新装载")
+
+	// 注入的装载值已含余量（loadNextSeqFromPG 负责 +margin），故断言 101。
+	seq, err := nextSeq(ctx, rdb, convID,
+		func(context.Context) (int64, error) { return 100, nil },
 		func(context.Context) (int64, error) { return 0, errors.New("不应降级") },
 	)
 	require.NoError(t, err)
-	assert.Equal(t, int64(102), seq2)
-	assert.Equal(t, 1, loadCalls, "快路径命中,不得重复装载")
+	assert.Equal(t, int64(101), seq, "重建后必须从装载值继续，不得回退")
 }
 
 // TestDeriveParticipants 单聊双方解析/异常回落。

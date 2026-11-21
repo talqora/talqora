@@ -31,7 +31,12 @@ services:
     image: redis:7-alpine
     container_name: our-chat-redis
     restart: unless-stopped
-    command: ['redis-server', '--appendonly', 'no', '--save', '']
+    # AOF 常开:seq/幂等/限流/presence 全部在 Redis,丢键会导致发号回退
+    # (26-11-15 报告问题 01)。everysec 最多丢 1s 键变更,配合装载余量
+    # (SEQ_LOAD_MARGIN)与唯一索引 uq_messages_conv_seq 兜底。
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec', '--save', '']
+    volumes:
+      - redis_data:/data
     ports:
       - '${REDIS_PORT:-6379}:6379'
     healthcheck:
@@ -71,6 +76,8 @@ services:
 volumes:
   postgres_data:
     name: our-chat-postgres-data
+  redis_data:
+    name: our-chat-redis-data
   s3_data:
     name: our-chat-s3-data
 

@@ -4,15 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/our-chat/biz/internal/repo"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/our-chat/biz/internal/db"
+	"github.com/our-chat/biz/internal/repo"
 )
 
 // message.go:落库 + 发号 + 幂等去重(语义对齐 server/src/services/message.ts)。
@@ -102,19 +104,57 @@ func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMes
 		// 缓存残留但库中无行(极少见:缓存 TTL 内被清理):穿透继续走正常路径
 	}
 
-	// 3. 发号(Redis INCR,降级 DB 行锁)
-	seq, err := NextSeq(ctx, input.ConversationID)
-	if err != nil {
-		return nil, err
+	// 3. 发号 + 落库。撞 uq_messages_conv_seq 时换号重试(有界)。
+	// 唯一索引是「seq 不再重号」的最后一道门(迁移 0008);若没有重试,撞索引会被
+	// 下面的幂等分支误判成 errUnexpectedIdemMiss,客户端重发仍会撞同一个号 → 死循环。
+	var res *PersistMessageResult
+	for attempt := 1; attempt <= maxSeqConflictRetry; attempt++ {
+		seq, err := NextSeq(ctx, input.ConversationID)
+		if err != nil {
+			return nil, err
+		}
+		res, err = persistWithSeq(ctx, input, seq)
+		if err == nil {
+			return res, nil
+		}
+		if !errors.Is(err, errSeqConflict) {
+			return nil, err
+		}
+		// 23505 是「这个号真的被占了」的权威证据(不是并发时序猜测),据此重建计数器:
+		// 删除本进程标记 + Redis 键,下一次取号按 max(seq)+余量重新装载。
+		RecoverSeqKey(ctx, input.ConversationID)
+		slog.Warn("seq 撞唯一索引,已重建计数器并重试", "conv", input.ConversationID, "seq", seq, "attempt", attempt)
 	}
+	return nil, errSeqConflict
+}
 
+// maxSeqConflictRetry 换号重试上限。唯一索引兜底路径,正常情况下永不命中。
+const maxSeqConflictRetry = 3
+
+// errSeqConflict 插入撞 uq_messages_conv_seq(该 seq 已被占用),调用方应换号重试。
+var errSeqConflict = errors.New("seq 与已存在消息冲突")
+
+// isSeqUniqueViolation 判断是否为 seq 唯一索引冲突(23505)。
+// 幂等索引 uniq_msg_idem 由 INSERT ... ON CONFLICT 吸收,不会以错误形式返回;
+// 因此除它以外的 23505 都是 seq 索引冲突。分区表上子索引名由 PG 自动生成(带分区后缀),
+// 故此处按「不含 idem」判定,而不是精确匹配 uq_messages_conv_seq。
+func isSeqUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		return false
+	}
+	return !strings.Contains(pgErr.ConstraintName, "idem")
+}
+
+// persistWithSeq 用给定 seq 完成一次落库事务(INSERT message + 参与者关系行)。
+func persistWithSeq(ctx context.Context, input PersistMessageInput, seq int64) (*PersistMessageResult, error) {
 	mentions, extra, fileInfo := normalizeJSON(input.Mentions, "[]"), normalizeJSON(input.Extra, "{}"), normalizeJSON(input.FileInfo, "{}")
 	msgType := input.Type
 	if msgType == "" {
 		msgType = "text"
 	}
 
-	// 4. 事务:INSERT message + 参与者关系行(撞唯一约束 → 查已有返回 deduped)
+	// 事务:INSERT message + 参与者关系行(撞幂等唯一约束 → 查已有返回 deduped)
 	tx, err := db.PG().Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -136,7 +176,7 @@ func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMes
 		&m.Timestamp.Time, &m.CreatedAt.Time, &m.UpdatedAt.Time)
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		// 撞唯一约束:重发命中幂等键,取首次结果返回(message.ts:80-89)
+		// 撞幂等键:重发命中,取首次结果返回(message.ts:80-89)
 		tx.Rollback(ctx) //nolint:errcheck
 		MarkIdempotent(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
 		existed := findByIdemKey(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
@@ -144,6 +184,11 @@ func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMes
 			return &PersistMessageResult{Message: existed, Deduped: true}, nil
 		}
 		return nil, errUnexpectedIdemMiss
+	}
+	if isSeqUniqueViolation(err) {
+		// seq 被占用(唯一索引兜底命中):回滚,由调用方换号重试
+		tx.Rollback(ctx) //nolint:errcheck
+		return nil, errSeqConflict
 	}
 	if err != nil {
 		tx.Rollback(ctx) //nolint:errcheck

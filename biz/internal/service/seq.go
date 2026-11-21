@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -53,7 +55,19 @@ func NextSeq(ctx context.Context, convID string) (int64, error) {
 	)
 }
 
-// nextSeq 发号入口(依赖注入版,便于单测;快路径带防回卷校验)。
+// nextSeq 发号入口(依赖注入版,便于单测)。
+//
+// 快路径只做一次 INCR,**不做任何跨 goroutine 的比较**(26-11-15 报告问题 01):
+//   - 旧实现用进程级共享的 convLastSeq 判断「INCR 结果是否不大于本进程见过的最大值」,
+//     并据此认定「Redis 键被重建」→ Del 键 + 回慢路径重装载。该判据在并发下必然误判:
+//     INCR 的先后(Redis 串行)与 Load/Store 的先后(Go 调度)无关,先拿到号的 goroutine
+//     后登记,就会被自己人判成「键重建」。实测误判 17 万次、10.9% 新消息重号。
+//   - INCR 本身已保证「同键内每个 goroutine 拿到的值互不相同」,并发正确性不需要额外判据。
+//
+// 「键丢失」(Redis 重启)改由两道防线处理,都不依赖跨 goroutine 时序:
+//  1. 装载时加安全余量(loadNextSeqFromPG):max(seq) 看不到在途事务,纯装载必落后;
+//  2. 唯一索引 uq_messages_conv_seq + 冲突换号重试(message.go):最后一道门,
+//     也是唯一能证明「再也不会重号」的机制。
 func nextSeq(ctx context.Context, rdb *redis.Client, convID string,
 	loadInit, bump func(context.Context) (int64, error),
 ) (int64, error) {
@@ -63,24 +77,17 @@ func nextSeq(ctx context.Context, rdb *redis.Client, convID string,
 	if _, ok := seqInitialized.Load(convID); ok {
 		seq, err := rdb.Incr(ctx, key).Result()
 		if err == nil {
-			// 防回卷:Redis 重启会丢键(本部署无持久化恢复),INCR 会把丢失的键从 0
-			// 重建返回 1——检测「结果不大于本进程见过的最后值」即视为键重建,回慢路径
-			// 用 DB 实际最大值重新装载,避免 seq 与已入库消息重叠。
-			if last, ok2 := convLastSeq.Load(convID); !ok2 || seq > last.(int64) {
-				convLastSeq.Store(convID, seq)
-				rememberConv(convID)
-				return seq, nil
-			}
-			slog.Warn("seq 疑似键重建,回慢路径重新装载", "conv", convID, "seq", seq)
-			_ = rdb.Del(ctx, key).Err() // 删掉刚被 INCR 重建的脏键,慢路径才能正确装载
+			rememberConv(convID)
+			return seq, nil
 		}
-		seqInitialized.Delete(convID) // INCR 出错或键重建:回慢路径
+		// 仅「INCR 本身失败」(Redis 故障/键类型错误)才回慢路径。
+		// 注意:这里绝不允许 Del 键——健康计数器一旦被删,只能从滞后的 DB 重装载。
+		seqInitialized.Delete(convID)
 	}
 
 	seq, err := nextSeqWith(ctx, rdb, convID, loadInit, bump)
 	if err == nil {
-		seqInitialized.Store(convID, struct{}{})
-		convLastSeq.Store(convID, seq)
+		markSeqInitialized(convID)
 		rememberConv(convID)
 	}
 	return seq, err
@@ -89,8 +96,43 @@ func nextSeq(ctx context.Context, rdb *redis.Client, convID string,
 // seqInitialized 进程内「键已装载」标记:多副本下键装载幂等(Lua 原子),此处仅省 GET 往返。
 var seqInitialized sync.Map
 
-// convLastSeq 本进程每会话最近成功发号值(防回卷校验基准,见 NextSeq 快路径)。
-var convLastSeq sync.Map
+// seqInitCount 计入 seqInitialized 的会话数,用于容量护栏(见 markSeqInitialized)。
+var seqInitCount atomic.Int64
+
+// seqInitMax seqInitialized 的容量上限:超限整体清空(回落慢路径,正确性不受影响)。
+// 无护栏时 sync.Map 会随会话数无界增长——这是旧 convLastSeq 顺带暴露的隐性内存问题。
+const seqInitMax = 1_000_000
+
+// markSeqInitialized 置位「键已装载」并做容量护栏。
+func markSeqInitialized(convID string) {
+	if _, loaded := seqInitialized.LoadOrStore(convID, struct{}{}); loaded {
+		return
+	}
+	if seqInitCount.Add(1) > seqInitMax {
+		seqInitialized.Clear()
+		seqInitCount.Store(0)
+	}
+}
+
+// RecoverSeqKey 在「唯一索引确认 seq 已被占用」之后重建该会话的计数器。
+//
+// 这是「Redis 键丢失」的唯一恢复入口,与旧实现的本质区别在触发条件:
+//   - 旧:用跨 goroutine 的 `seq > last` 猜测键是否被重建 → 并发下必然误判 → 删健康键;
+//   - 新:用数据库唯一索引返回的 23505 作为**权威证据** → 只在真的重号时才删键。
+//
+// 删除后下一次取号会走慢路径,按 GREATEST(next_seq, max(seq)) + 安全余量重新装载,
+// 因此不会再与已提交的 seq 重叠,也不会撞上在途窗口。
+func RecoverSeqKey(ctx context.Context, convID string) {
+	recoverSeqKey(ctx, db.Redis(), convID)
+}
+
+// recoverSeqKey 依赖注入版(便于单测)。
+func recoverSeqKey(ctx context.Context, rdb *redis.Client, convID string) {
+	seqInitialized.Delete(convID)
+	if err := rdb.Del(ctx, seqKey(convID)).Err(); err != nil {
+		slog.Warn("重建 seq 键失败(下一次取号仍会走慢路径)", "conv", convID, "err", err)
+	}
+}
 
 // nextSeqWith 发号核心逻辑(依赖注入版,便于单测):
 //   - 快路径:键已存在 → INCR;
@@ -128,14 +170,41 @@ func loadNextSeqFromPG(ctx context.Context, convID string) (int64, error) {
 	// checkpoint 滞后于 Redis 最多一个周期(60s),若 Redis 键丢失后仅按 next_seq 装载,
 	// 新发消息 seq 会与已入库消息重叠;取 DB 实际最大值保证恢复后严格单调。
 	// max(seq) 走 (conversation_id, seq) 索引,装载仅在键缺失时发生,成本可忽略。
-	var next int64
+	var base int64
 	err := db.PG().QueryRow(ctx,
 		`SELECT GREATEST(c.next_seq, COALESCE((SELECT max(seq) FROM messages WHERE conversation_id = $1), 0))
-		 FROM conversations c WHERE c.id = $1`, convID).Scan(&next)
+		 FROM conversations c WHERE c.id = $1`, convID).Scan(&base)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
-	return next, err
+	if err != nil {
+		return 0, err
+	}
+	// 安全余量:发号(message.go)与 INSERT 不在同一事务,max(seq) 在 READ COMMITTED 下
+	// 看不到在途事务已分配的号,纯装载必然落后 → 加余量把「撞在途」的概率降到 0。
+	return addSeqMargin(base, seqLoadMargin()), nil
+}
+
+// defaultSeqLoadMargin 键丢失时的默认装载余量。
+// 需大于「Redis 重启瞬间单会话的最大在途消息数」:普通会话几十条,热点会话数百条,
+// 取 1000 对单会话足够;超热点大群建议开 AOF 而不是继续加大余量(余量=跳号)。
+const defaultSeqLoadMargin int64 = 1000
+
+// seqLoadMargin 装载余量,可用 SEQ_LOAD_MARGIN 覆盖(0 = 不加余量,仅测试用)。
+func seqLoadMargin() int64 {
+	if v, err := strconv.ParseInt(strings.TrimSpace(os.Getenv("SEQ_LOAD_MARGIN")), 10, 64); err == nil && v >= 0 {
+		return v
+	}
+	return defaultSeqLoadMargin
+}
+
+// addSeqMargin 给「已经发过号的会话」加安全余量。
+// base<=0 表示全新会话(无 next_seq、无历史消息),此时不加余量,保持首条 seq=1。
+func addSeqMargin(base, margin int64) int64 {
+	if base <= 0 {
+		return 0
+	}
+	return base + margin
 }
 
 // bumpSeqDB DB 行锁发号(降级路径,与 Node message.ts:42-47 同语义)。
