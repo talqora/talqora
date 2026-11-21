@@ -1,0 +1,263 @@
+goroutine profile: total 121
+52 @ 0x100b391ac 0x100b1732c 0x10113c9d8 0x1011449dc 0x101144f60 0x1011403a0 0x101141128 0x101619d88 0x101619950 0x10161931c 0x10162a7c4 0x101629d7c 0x1016296b4 0x101629160 0x100b41134
+#	0x10113c9d7	golang.org/x/sync/semaphore.(*Weighted).Acquire+0x407				/Users/jaytu/go/pkg/mod/golang.org/x/sync@v0.23.0/semaphore/semaphore.go:80
+#	0x1011449db	github.com/jackc/puddle/v2.(*Pool[...]).acquire+0x8b				/Users/jaytu/go/pkg/mod/github.com/jackc/puddle/v2@v2.2.2/pool.go:360
+#	0x101144f5f	github.com/jackc/puddle/v2.(*Pool[...]).Acquire+0xbf				/Users/jaytu/go/pkg/mod/github.com/jackc/puddle/v2@v2.2.2/pool.go:347
+#	0x10114039f	github.com/jackc/pgx/v5/pgxpool.(*Pool).Acquire+0xff				/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:631
+#	0x101141127	github.com/jackc/pgx/v5/pgxpool.(*Pool).QueryRow+0x37				/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:792
+#	0x101619d87	github.com/our-chat/biz/internal/service.persistSingleStatement+0x3a7		/tmp/biz-diag/internal/service/message.go:219
+#	0x10161994f	github.com/our-chat/biz/internal/service.persistWithSeq+0xaf			/tmp/biz-diag/internal/service/message.go:212
+#	0x10161931b	github.com/our-chat/biz/internal/service.PersistMessage+0x27b			/tmp/biz-diag/internal/service/message.go:120
+#	0x10162a7c3	github.com/our-chat/biz/internal/realtime.handleMessageSend+0x633		/tmp/biz-diag/internal/realtime/handleUplink.go:134
+#	0x101629d7b	github.com/our-chat/biz/internal/realtime.HandleUplink+0x19b			/tmp/biz-diag/internal/realtime/handleUplink.go:43
+#	0x1016296b3	github.com/our-chat/biz/internal/realtime.processFrame+0x103			/tmp/biz-diag/internal/realtime/edge_util.go:75
+#	0x10162915f	github.com/our-chat/biz/internal/realtime.(*EdgeServer).Stream.func2+0x2f	/tmp/biz-diag/internal/realtime/edge.go:137
+
+32 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100ba7384 0x100ba7375 0x100c4a248 0x100c58bc4 0x101003334 0x100b7d558 0x100fe37ec 0x100feb304 0x101115ae0 0x101115bec 0x10111cdc8 0x10111ca84 0x101119af4 0x101119408 0x101130b9c 0x10113dcfc 0x10113dd0d 0x101141150 0x101619d88 0x101619950 0x10161931c 0x10162a7c4 0x101629d7c 0x1016296b4 0x101629160 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f						/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27						/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100ba7383	internal/poll.(*pollDesc).waitRead+0x233					/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100ba7374	internal/poll.(*FD).Read+0x224							/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:165
+#	0x100c4a247	net.(*netFD).Read+0x27								/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_posix.go:68
+#	0x100c58bc3	net.(*conn).Read+0x33								/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/net.go:196
+#	0x101003333	github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read+0xa3		/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgconn/internal/bgreader/bgreader.go:100
+#	0x100b7d557	io.ReadAtLeast+0x97								/opt/homebrew/Cellar/go/1.26.5/libexec/src/io/io.go:335
+#	0x100fe37eb	github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next+0x24b			/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgproto3/chunkreader.go:80
+#	0x100feb303	github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive+0x33			/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgproto3/frontend.go:313
+#	0x101115adf	github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage+0x17f			/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgconn/pgconn.go:643
+#	0x101115beb	github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage+0x2b			/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgconn/pgconn.go:667
+#	0x10111cdc7	github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage+0x37		/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgconn/pgconn.go:1921
+#	0x10111ca83	github.com/jackc/pgx/v5/pgconn.(*ResultReader).readUntilRowDescription+0x53	/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgconn/pgconn.go:1888
+#	0x101119af3	github.com/jackc/pgx/v5/pgconn.(*PgConn).execExtendedSuffix+0x173		/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgconn/pgconn.go:1388
+#	0x101119407	github.com/jackc/pgx/v5/pgconn.(*PgConn).ExecStatement+0x107			/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgconn/pgconn.go:1328
+#	0x101130b9b	github.com/jackc/pgx/v5.(*Conn).Query+0xebb					/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/conn.go:857
+#	0x10113dcfb	github.com/jackc/pgx/v5.(*Conn).QueryRow+0x4b					/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/conn.go:941
+#	0x10113dd0c	github.com/jackc/pgx/v5/pgxpool.(*Conn).QueryRow+0x5c				/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/conn.go:94
+#	0x10114114f	github.com/jackc/pgx/v5/pgxpool.(*Pool).QueryRow+0x5f				/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:797
+#	0x101619d87	github.com/our-chat/biz/internal/service.persistSingleStatement+0x3a7		/tmp/biz-diag/internal/service/message.go:219
+#	0x10161994f	github.com/our-chat/biz/internal/service.persistWithSeq+0xaf			/tmp/biz-diag/internal/service/message.go:212
+#	0x10161931b	github.com/our-chat/biz/internal/service.PersistMessage+0x27b			/tmp/biz-diag/internal/service/message.go:120
+#	0x10162a7c3	github.com/our-chat/biz/internal/realtime.handleMessageSend+0x633		/tmp/biz-diag/internal/realtime/handleUplink.go:134
+#	0x101629d7b	github.com/our-chat/biz/internal/realtime.HandleUplink+0x19b			/tmp/biz-diag/internal/realtime/handleUplink.go:43
+#	0x1016296b3	github.com/our-chat/biz/internal/realtime.processFrame+0x103			/tmp/biz-diag/internal/realtime/edge_util.go:75
+#	0x10162915f	github.com/our-chat/biz/internal/realtime.(*EdgeServer).Stream.func2+0x2f	/tmp/biz-diag/internal/realtime/edge.go:137
+
+16 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100ba7384 0x100ba7375 0x100c4a248 0x100c58bc4 0x100cf6a40 0x100cf6b88 0x1011cb408 0x1011d3abc 0x1011d38fc 0x101275e64 0x10126fb18 0x1011dee80 0x10126f8cc 0x10126e814 0x10126f548 0x10126ee4c 0x10126ed3c 0x10126ebf4 0x1015742d0 0x101273430 0x101273409 0x1012acae4 0x10161f480 0x101619dec 0x101619950 0x10161931c 0x10162a7c4 0x101629d7c 0x1016296b4 0x101629160 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f										/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27										/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100ba7383	internal/poll.(*pollDesc).waitRead+0x233									/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100ba7374	internal/poll.(*FD).Read+0x224											/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:165
+#	0x100c4a247	net.(*netFD).Read+0x27												/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_posix.go:68
+#	0x100c58bc3	net.(*conn).Read+0x33												/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/net.go:196
+#	0x100cf6a3f	bufio.(*Reader).fill+0xdf											/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:113
+#	0x100cf6b87	bufio.(*Reader).Peek+0x57											/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:152
+#	0x1011cb407	github.com/redis/go-redis/v9/internal/proto.(*Reader).PeekReplyType+0x27					/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/internal/proto/reader.go:95
+#	0x1011d3abb	github.com/redis/go-redis/v9/push.(*Processor).processPendingNotifications+0xab					/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/push/processor.go:113
+#	0x1011d38fb	github.com/redis/go-redis/v9/push.(*Processor).ProcessPendingNotifications+0x4b					/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/push/processor.go:65
+#	0x101275e63	github.com/redis/go-redis/v9.(*baseClient).processPendingPushNotificationWithReader+0xc3			/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:2649
+#	0x10126fb17	github.com/redis/go-redis/v9.(*baseClient)._process.func1.3+0x67						/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1377
+#	0x1011dee7f	github.com/redis/go-redis/v9/internal/pool.(*Conn).WithReader+0xff						/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/internal/pool/conn.go:1049
+#	0x10126f8cb	github.com/redis/go-redis/v9.(*baseClient)._process.func1+0x2db							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1375
+#	0x10126e813	github.com/redis/go-redis/v9.(*baseClient).withConn+0xa3							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1086
+#	0x10126f547	github.com/redis/go-redis/v9.(*baseClient)._process+0xb7							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1333
+#	0x10126ee4b	github.com/redis/go-redis/v9.(*baseClient).processWithRetry+0xab						/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1218
+#	0x10126ed3b	github.com/redis/go-redis/v9.(*baseClient).processCommand+0x7b							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1199
+#	0x10126ebf3	github.com/redis/go-redis/v9.(*baseClient).process+0xc3								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1175
+#	0x1015742cf	github.com/our-chat/biz/internal/db.(*redisMetricsHook).ProcessHook.redisMetricsHook.ProcessHook.func1+0x5f	/tmp/biz-diag/internal/db/observability.go:60
+#	0x10127342f	github.com/redis/go-redis/v9.(*hooksMixin).processHook+0x4f							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:250
+#	0x101273408	github.com/redis/go-redis/v9.(*Client).Process+0x28								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:2147
+#	0x1012acae3	github.com/redis/go-redis/v9.cmdable.SetNX+0x503								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/string_commands.go:625
+#	0x10161f47f	github.com/our-chat/biz/internal/service.MarkIdempotent+0xdf							/tmp/biz-diag/internal/service/seq.go:316
+#	0x101619deb	github.com/our-chat/biz/internal/service.persistSingleStatement+0x40b						/tmp/biz-diag/internal/service/message.go:229
+#	0x10161994f	github.com/our-chat/biz/internal/service.persistWithSeq+0xaf							/tmp/biz-diag/internal/service/message.go:212
+#	0x10161931b	github.com/our-chat/biz/internal/service.PersistMessage+0x27b							/tmp/biz-diag/internal/service/message.go:120
+#	0x10162a7c3	github.com/our-chat/biz/internal/realtime.handleMessageSend+0x633						/tmp/biz-diag/internal/realtime/handleUplink.go:134
+#	0x101629d7b	github.com/our-chat/biz/internal/realtime.HandleUplink+0x19b							/tmp/biz-diag/internal/realtime/handleUplink.go:43
+#	0x1016296b3	github.com/our-chat/biz/internal/realtime.processFrame+0x103							/tmp/biz-diag/internal/realtime/edge_util.go:75
+#	0x10162915f	github.com/our-chat/biz/internal/realtime.(*EdgeServer).Stream.func2+0x2f					/tmp/biz-diag/internal/realtime/edge.go:137
+
+4 @ 0x100b391ac 0x100b1732c 0x1015d07b0 0x1015d0528 0x1015d132c 0x1015d0f60 0x1015f992c 0x1015fa6c4 0x1015fb4d8 0x101610404 0x101614738 0x101628efc 0x10161460c 0x101603a7c 0x101605088 0x1015ff440 0x100b41134
+#	0x1015d07af	google.golang.org/grpc/internal/transport.(*recvBufferReader).readMessageHeader+0x6f		/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/transport.go:281
+#	0x1015d0527	google.golang.org/grpc/internal/transport.(*recvBufferReader).ReadMessageHeader+0x67		/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/transport.go:250
+#	0x1015d132b	google.golang.org/grpc/internal/transport.(*transportReader).ReadMessageHeader+0x2b		/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/transport.go:561
+#	0x1015d0f5f	google.golang.org/grpc/internal/transport.(*Stream).ReadMessageHeader+0x9f			/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/transport.go:470
+#	0x1015f992b	google.golang.org/grpc.(*parser).recvMsg+0x3b							/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/rpc_util.go:786
+#	0x1015fa6c3	google.golang.org/grpc.recvAndDecompress+0x63							/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/rpc_util.go:945
+#	0x1015fb4d7	google.golang.org/grpc.recv+0x77								/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/rpc_util.go:1054
+#	0x101610403	google.golang.org/grpc.(*serverStream).RecvMsg+0x103						/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/stream.go:1839
+#	0x101614737	google.golang.org/grpc.(*GenericServerStream[...]).Recv+0x57					/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/stream_interfaces.go:234
+#	0x101628efb	github.com/our-chat/biz/internal/realtime.(*EdgeServer).Stream+0x25b				/tmp/biz-diag/internal/realtime/edge.go:128
+#	0x10161460b	github.com/our-chat/biz/internal/contracts/gen/ourchat/edge/v1._Realtime_Stream_Handler+0xdb	/tmp/biz-diag/internal/contracts/gen/ourchat/edge/v1/realtime_grpc.pb.go:97
+#	0x101603a7b	google.golang.org/grpc.(*Server).processStreamingRPC+0xccb					/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/server.go:1729
+#	0x101605087	google.golang.org/grpc.(*Server).handleStream+0x777						/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/server.go:1862
+#	0x1015ff43f	google.golang.org/grpc.(*Server).serveStreams.func2.1+0x6f					/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/server.go:1078
+
+2 @ 0x100b391ac 0x100b1732c 0x10113fbe0 0x10113e7ec 0x100b41134
+#	0x10113fbdf	github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck+0x9f	/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:510
+#	0x10113e7eb	github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5+0x3b		/Users/jaytu/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:337
+
+1 @ 0x100af92fc 0x100b37f64 0x100dcf484 0x100dcf2b0 0x100dccaa4 0x100de24a4 0x100de2d14 0x100d76a38 0x100d78420 0x100d93b80 0x100d74e9c 0x100b41134
+#	0x100dcf483	runtime/pprof.writeRuntimeProfile+0xb3	/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/pprof/pprof.go:851
+#	0x100dcf2af	runtime/pprof.writeGoroutine+0x4f	/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/pprof/pprof.go:784
+#	0x100dccaa3	runtime/pprof.(*Profile).WriteTo+0x143	/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/pprof/pprof.go:408
+#	0x100de24a3	net/http/pprof.handler.ServeHTTP+0x413	/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/pprof/pprof.go:273
+#	0x100de2d13	net/http/pprof.Index+0xa3		/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/pprof/pprof.go:397
+#	0x100d76a37	net/http.HandlerFunc.ServeHTTP+0x37	/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:2286
+#	0x100d7841f	net/http.(*ServeMux).ServeHTTP+0x18f	/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:2828
+#	0x100d93b7f	net/http.serverHandler.ServeHTTP+0xaf	/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:3311
+#	0x100d74e9b	net/http.(*conn).serve+0x51b		/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:2073
+
+1 @ 0x100afde30 0x100b3b9a8 0x100e0dc5c 0x100b41134
+#	0x100b3b9a7	os/signal.signal_recv+0x107	/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/sigqueue.go:149
+#	0x100e0dc5b	os/signal.loop+0x1b		/opt/homebrew/Cellar/go/1.26.5/libexec/src/os/signal/signal_unix.go:23
+
+1 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100ba7384 0x100ba7375 0x100c4a248 0x100c58bc4 0x100cf6a40 0x100cf6b88 0x1011cb408 0x1011d3abc 0x1011d38fc 0x101275e64 0x1012715e8 0x101271398 0x1011dee80 0x101271168 0x101270f24 0x10126e814 0x10126ea40 0x101270a78 0x101270728 0x101574478 0x1014b884c 0x10125a540 0x10161bdf0 0x101616fc0 0x10162b148 0x101629d7c 0x1016296b4 0x101629160 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f												/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27												/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100ba7383	internal/poll.(*pollDesc).waitRead+0x233											/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100ba7374	internal/poll.(*FD).Read+0x224													/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:165
+#	0x100c4a247	net.(*netFD).Read+0x27														/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_posix.go:68
+#	0x100c58bc3	net.(*conn).Read+0x33														/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/net.go:196
+#	0x100cf6a3f	bufio.(*Reader).fill+0xdf													/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:113
+#	0x100cf6b87	bufio.(*Reader).Peek+0x57													/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:152
+#	0x1011cb407	github.com/redis/go-redis/v9/internal/proto.(*Reader).PeekReplyType+0x27							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/internal/proto/reader.go:95
+#	0x1011d3abb	github.com/redis/go-redis/v9/push.(*Processor).processPendingNotifications+0xab							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/push/processor.go:113
+#	0x1011d38fb	github.com/redis/go-redis/v9/push.(*Processor).ProcessPendingNotifications+0x4b							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/push/processor.go:65
+#	0x101275e63	github.com/redis/go-redis/v9.(*baseClient).processPendingPushNotificationWithReader+0xc3					/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:2649
+#	0x1012715e7	github.com/redis/go-redis/v9.(*baseClient).pipelineReadCmds+0x97								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1778
+#	0x101271397	github.com/redis/go-redis/v9.(*baseClient).pipelineProcessCmds.func2+0x97							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1739
+#	0x1011dee7f	github.com/redis/go-redis/v9/internal/pool.(*Conn).WithReader+0xff								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/internal/pool/conn.go:1049
+#	0x101271167	github.com/redis/go-redis/v9.(*baseClient).pipelineProcessCmds+0x207								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1728
+#	0x101270f23	github.com/redis/go-redis/v9.(*baseClient).generalProcessPipeline.func1+0x133							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1652
+#	0x10126e813	github.com/redis/go-redis/v9.(*baseClient).withConn+0xa3									/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1086
+#	0x10126ea3f	github.com/redis/go-redis/v9.(*baseClient).withPipelineConn+0x17f								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1105
+#	0x101270a77	github.com/redis/go-redis/v9.(*baseClient).generalProcessPipeline+0x1d7								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1645
+#	0x101270727	github.com/redis/go-redis/v9.(*baseClient).processPipeline+0x47									/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1592
+#	0x101574477	github.com/our-chat/biz/internal/db.(*redisMetricsHook).ProcessPipelineHook.redisMetricsHook.ProcessPipelineHook.func1+0x67	/tmp/biz-diag/internal/db/observability.go:73
+#	0x1014b884b	github.com/redis/go-redis/v9.(*hooksMixin).processPipelineHook+0x3b								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:254
+#	0x10125a53f	github.com/redis/go-redis/v9.(*Pipeline).Exec+0x6f										/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/pipeline.go:112
+#	0x10161bdef	github.com/our-chat/biz/internal/service.ReplicaOfBatch+0x2ff									/tmp/biz-diag/internal/service/presence.go:140
+#	0x101616fbf	github.com/our-chat/biz/internal/service.FanoutDownlink+0x5f									/tmp/biz-diag/internal/service/downlink.go:98
+#	0x10162b147	github.com/our-chat/biz/internal/realtime.handleMessageSend+0xfb7								/tmp/biz-diag/internal/realtime/handleUplink.go:182
+#	0x101629d7b	github.com/our-chat/biz/internal/realtime.HandleUplink+0x19b									/tmp/biz-diag/internal/realtime/handleUplink.go:43
+#	0x1016296b3	github.com/our-chat/biz/internal/realtime.processFrame+0x103									/tmp/biz-diag/internal/realtime/edge_util.go:75
+#	0x10162915f	github.com/our-chat/biz/internal/realtime.(*EdgeServer).Stream.func2+0x2f							/tmp/biz-diag/internal/realtime/edge.go:137
+
+1 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100ba7384 0x100ba7375 0x100c4a248 0x100c58bc4 0x100cf6a40 0x100cf6b88 0x1011cb408 0x1011d3abc 0x1011d38fc 0x101275e64 0x1012715e8 0x101271398 0x1011dee80 0x101271168 0x101270f24 0x10126e814 0x10126ea40 0x101270a78 0x101270728 0x101574478 0x1014b884c 0x10125a540 0x10161c378 0x101616fc0 0x10162b148 0x101629d7c 0x1016296b4 0x101629160 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f												/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27												/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100ba7383	internal/poll.(*pollDesc).waitRead+0x233											/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100ba7374	internal/poll.(*FD).Read+0x224													/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:165
+#	0x100c4a247	net.(*netFD).Read+0x27														/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_posix.go:68
+#	0x100c58bc3	net.(*conn).Read+0x33														/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/net.go:196
+#	0x100cf6a3f	bufio.(*Reader).fill+0xdf													/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:113
+#	0x100cf6b87	bufio.(*Reader).Peek+0x57													/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:152
+#	0x1011cb407	github.com/redis/go-redis/v9/internal/proto.(*Reader).PeekReplyType+0x27							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/internal/proto/reader.go:95
+#	0x1011d3abb	github.com/redis/go-redis/v9/push.(*Processor).processPendingNotifications+0xab							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/push/processor.go:113
+#	0x1011d38fb	github.com/redis/go-redis/v9/push.(*Processor).ProcessPendingNotifications+0x4b							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/push/processor.go:65
+#	0x101275e63	github.com/redis/go-redis/v9.(*baseClient).processPendingPushNotificationWithReader+0xc3					/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:2649
+#	0x1012715e7	github.com/redis/go-redis/v9.(*baseClient).pipelineReadCmds+0x97								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1778
+#	0x101271397	github.com/redis/go-redis/v9.(*baseClient).pipelineProcessCmds.func2+0x97							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1739
+#	0x1011dee7f	github.com/redis/go-redis/v9/internal/pool.(*Conn).WithReader+0xff								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/internal/pool/conn.go:1049
+#	0x101271167	github.com/redis/go-redis/v9.(*baseClient).pipelineProcessCmds+0x207								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1728
+#	0x101270f23	github.com/redis/go-redis/v9.(*baseClient).generalProcessPipeline.func1+0x133							/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1652
+#	0x10126e813	github.com/redis/go-redis/v9.(*baseClient).withConn+0xa3									/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1086
+#	0x10126ea3f	github.com/redis/go-redis/v9.(*baseClient).withPipelineConn+0x17f								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1105
+#	0x101270a77	github.com/redis/go-redis/v9.(*baseClient).generalProcessPipeline+0x1d7								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1645
+#	0x101270727	github.com/redis/go-redis/v9.(*baseClient).processPipeline+0x47									/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:1592
+#	0x101574477	github.com/our-chat/biz/internal/db.(*redisMetricsHook).ProcessPipelineHook.redisMetricsHook.ProcessPipelineHook.func1+0x67	/tmp/biz-diag/internal/db/observability.go:73
+#	0x1014b884b	github.com/redis/go-redis/v9.(*hooksMixin).processPipelineHook+0x3b								/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/redis.go:254
+#	0x10125a53f	github.com/redis/go-redis/v9.(*Pipeline).Exec+0x6f										/Users/jaytu/go/pkg/mod/github.com/redis/go-redis/v9@v9.22.0/pipeline.go:112
+#	0x10161c377	github.com/our-chat/biz/internal/service.ReplicaOfBatch+0x887									/tmp/biz-diag/internal/service/presence.go:161
+#	0x101616fbf	github.com/our-chat/biz/internal/service.FanoutDownlink+0x5f									/tmp/biz-diag/internal/service/downlink.go:98
+#	0x10162b147	github.com/our-chat/biz/internal/realtime.handleMessageSend+0xfb7								/tmp/biz-diag/internal/realtime/handleUplink.go:182
+#	0x101629d7b	github.com/our-chat/biz/internal/realtime.HandleUplink+0x19b									/tmp/biz-diag/internal/realtime/handleUplink.go:43
+#	0x1016296b3	github.com/our-chat/biz/internal/realtime.processFrame+0x103									/tmp/biz-diag/internal/realtime/edge_util.go:75
+#	0x10162915f	github.com/our-chat/biz/internal/realtime.(*EdgeServer).Stream.func2+0x2f							/tmp/biz-diag/internal/realtime/edge.go:137
+
+1 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100ba7384 0x100ba7375 0x100c4a248 0x100c58bc4 0x100cf6f78 0x100b7d558 0x100f9f148 0x100f9f11d 0x100f9f7a0 0x1015cdaf4 0x1015c691c 0x1015ff21c 0x1015feba0 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f						/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27						/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100ba7383	internal/poll.(*pollDesc).waitRead+0x233					/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100ba7374	internal/poll.(*FD).Read+0x224							/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:165
+#	0x100c4a247	net.(*netFD).Read+0x27								/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_posix.go:68
+#	0x100c58bc3	net.(*conn).Read+0x33								/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/net.go:196
+#	0x100cf6f77	bufio.(*Reader).Read+0x187							/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:245
+#	0x100b7d557	io.ReadAtLeast+0x97								/opt/homebrew/Cellar/go/1.26.5/libexec/src/io/io.go:335
+#	0x100f9f147	io.ReadFull+0x57								/opt/homebrew/Cellar/go/1.26.5/libexec/src/io/io.go:354
+#	0x100f9f11c	golang.org/x/net/http2.readFrameHeader+0x2c					/Users/jaytu/go/pkg/mod/golang.org/x/net@v0.58.0/http2/frame.go:250
+#	0x100f9f79f	golang.org/x/net/http2.(*Framer).ReadFrameHeader+0x5f				/Users/jaytu/go/pkg/mod/golang.org/x/net@v0.58.0/http2/frame.go:513
+#	0x1015cdaf3	google.golang.org/grpc/internal/transport.(*framer).readFrame+0x43		/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/http_util.go:493
+#	0x1015c691b	google.golang.org/grpc/internal/transport.(*http2Server).HandleStreams+0xbb	/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/http2_server.go:652
+#	0x1015ff21b	google.golang.org/grpc.(*Server).serveStreams+0x2ab				/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/server.go:1072
+#	0x1015feb9f	google.golang.org/grpc.(*Server).handleRawConn.func1+0x4f			/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/server.go:1006
+
+1 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100ba7384 0x100ba7375 0x100c4a248 0x100c58bc4 0x100d6fc9c 0x100cf6a40 0x100cf6b88 0x100d74fc8 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f		/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27		/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100ba7383	internal/poll.(*pollDesc).waitRead+0x233	/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100ba7374	internal/poll.(*FD).Read+0x224			/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:165
+#	0x100c4a247	net.(*netFD).Read+0x27				/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_posix.go:68
+#	0x100c58bc3	net.(*conn).Read+0x33				/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/net.go:196
+#	0x100d6fc9b	net/http.(*connReader).Read+0x22b		/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:812
+#	0x100cf6a3f	bufio.(*Reader).fill+0xdf			/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:113
+#	0x100cf6b87	bufio.(*Reader).Peek+0x57			/opt/homebrew/Cellar/go/1.26.5/libexec/src/bufio/bufio.go:152
+#	0x100d74fc7	net/http.(*conn).serve+0x647			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:2109
+
+1 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100baa3b4 0x100baa3a5 0x100c4b948 0x100c614e4 0x100c608ec 0x100d79d14 0x100d799d0 0x10194ed60 0x10194ed61 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f		/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27		/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100baa3b3	internal/poll.(*pollDesc).waitRead+0x213	/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100baa3a4	internal/poll.(*FD).Accept+0x204		/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:613
+#	0x100c4b947	net.(*netFD).accept+0x27			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_unix.go:150
+#	0x100c614e3	net.(*TCPListener).accept+0x23			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/tcpsock_posix.go:159
+#	0x100c608eb	net.(*TCPListener).Accept+0x2b			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/tcpsock.go:387
+#	0x100d79d13	net/http.(*Server).Serve+0x243			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:3434
+#	0x100d799cf	net/http.(*Server).ListenAndServe+0x7f		/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:3360
+#	0x10194ed5f	net/http.ListenAndServe+0xbf			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:3675
+#	0x10194ed60	main.init.0.func1+0xc0				/tmp/biz-diag/cmd/biz/diag_pprof.go:19
+
+1 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100baa3b4 0x100baa3a5 0x100c4b948 0x100c614e4 0x100c608ec 0x100d79d14 0x100d799d0 0x10194f8c0 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f		/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27		/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100baa3b3	internal/poll.(*pollDesc).waitRead+0x213	/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100baa3a4	internal/poll.(*FD).Accept+0x204		/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:613
+#	0x100c4b947	net.(*netFD).accept+0x27			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_unix.go:150
+#	0x100c614e3	net.(*TCPListener).accept+0x23			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/tcpsock_posix.go:159
+#	0x100c608eb	net.(*TCPListener).Accept+0x2b			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/tcpsock.go:387
+#	0x100d79d13	net/http.(*Server).Serve+0x243			/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:3434
+#	0x100d799cf	net/http.(*Server).ListenAndServe+0x7f		/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/http/server.go:3360
+#	0x10194f8bf	main.run.func1+0x9f				/tmp/biz-diag/cmd/biz/main.go:112
+
+1 @ 0x100b391ac 0x100afcdf0 0x100b383c0 0x100ba6208 0x100baa3b4 0x100baa3a5 0x100c4b948 0x100c614e4 0x100c608ec 0x1015fe15c 0x1016289f8 0x100b41134
+#	0x100b383bf	internal/poll.runtime_pollWait+0x9f				/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/netpoll.go:351
+#	0x100ba6207	internal/poll.(*pollDesc).wait+0x27				/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:84
+#	0x100baa3b3	internal/poll.(*pollDesc).waitRead+0x213			/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_poll_runtime.go:89
+#	0x100baa3a4	internal/poll.(*FD).Accept+0x204				/opt/homebrew/Cellar/go/1.26.5/libexec/src/internal/poll/fd_unix.go:613
+#	0x100c4b947	net.(*netFD).accept+0x27					/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/fd_unix.go:150
+#	0x100c614e3	net.(*TCPListener).accept+0x23					/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/tcpsock_posix.go:159
+#	0x100c608eb	net.(*TCPListener).Accept+0x2b					/opt/homebrew/Cellar/go/1.26.5/libexec/src/net/tcpsock.go:387
+#	0x1015fe15b	google.golang.org/grpc.(*Server).Serve+0x3ab			/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/server.go:934
+#	0x1016289f7	github.com/our-chat/biz/internal/realtime.StartEdge.func1+0x27	/tmp/biz-diag/internal/realtime/edge.go:65
+
+1 @ 0x100b391ac 0x100b1732c 0x1015b04bc 0x1015b0c9c 0x1015c4288 0x100b41134
+#	0x1015b04bb	google.golang.org/grpc/internal/transport.(*controlBuffer).get+0x13b	/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/controlbuf.go:420
+#	0x1015b0c9b	google.golang.org/grpc/internal/transport.(*loopyWriter).run+0x6b	/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/controlbuf.go:595
+#	0x1015c4287	google.golang.org/grpc/internal/transport.NewServerTransport.func3+0xb7	/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/http2_server.go:350
+
+1 @ 0x100b391ac 0x100b1732c 0x1015ca684 0x100b41134
+#	0x1015ca683	google.golang.org/grpc/internal/transport.(*http2Server).keepalive+0x163	/Users/jaytu/go/pkg/mod/google.golang.org/grpc@v1.83.2/internal/transport/http2_server.go:1220
+
+1 @ 0x100b391ac 0x100b1732c 0x10161faf4 0x100b41134
+#	0x10161faf3	github.com/our-chat/biz/internal/service.StartCheckpointLoop.func1+0xa3	/tmp/biz-diag/internal/service/seq.go:356
+
+1 @ 0x100b391ac 0x100b1732c 0x101656798 0x100b41134
+#	0x101656797	github.com/our-chat/biz/internal/oauth.StartCleanupLoop.func1+0xe7	/tmp/biz-diag/internal/oauth/storage.go:190
+
+1 @ 0x100b391ac 0x100b1732c 0x10194f560 0x10194eeb4 0x100b035d4 0x100b41134
+#	0x10194f55f	main.run+0x61f		/tmp/biz-diag/cmd/biz/main.go:120
+#	0x10194eeb3	main.main+0x23		/tmp/biz-diag/cmd/biz/main.go:31
+#	0x100b035d3	runtime.main+0x2b3	/opt/homebrew/Cellar/go/1.26.5/libexec/src/runtime/proc.go:290
+
+1 @ 0x100b41134
+

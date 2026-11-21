@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "branch": "本轮无代码改动（诊断轮）：单一二进制 f18de877，仅新增默认关闭的 pprof 监听用于取 CPU profile",
+    "topology": "单 biz（:3007 HTTP / :3008 gRPC）+ gateway（:8090，全程未重启）+ PG16/Redis7 容器；压测机与 biz 同机，PG/Redis 在 colima VM 内"
+  },
+  "scenarios": [
+    {
+      "key": "s1_diag_noprof",
+      "title": "S1 基线（不采 profile）",
+      "desc": "100 连接 × 10 msg/s × 45 s，ramp 10/s，未采 profile",
+      "why": "profile 开销的对照组；性能数字取这一轮"
+    },
+    {
+      "key": "s1_diag_prof",
+      "title": "S1 + 30 s CPU profile",
+      "desc": "同上，稳态 30 s 内采 go tool pprof CPU 30 s",
+      "why": "热点归因专用；尾部因采样失真（p99 46→112 ms），不作性能结论"
+    },
+    {
+      "key": "s1_diag_redis",
+      "title": "S1 复核（Redis 采样轮）",
+      "desc": "100 连接 × 10 msg/s × 25 s，ramp 10/s",
+      "why": "同期采 Redis used_cpu 与 ops/s，验证服务端算力是否饱和"
+    },
+    {
+      "key": "s1_diag_load10c",
+      "title": "负载曲线 100 msg/s",
+      "desc": "10 连接 × 10 msg/s × 25 s，ramp 5/s",
+      "why": "分离固定成本与排队：低载下 p50 仍有 17.4 ms"
+    },
+    {
+      "key": "s1_diag_load30c",
+      "title": "负载曲线 300 msg/s",
+      "desc": "30 连接 × 10 msg/s × 25 s，ramp 10/s",
+      "why": "同上；从 100→1000 msg/s，p50 只涨约 5 ms"
+    },
+    {
+      "key": "s1_trace_lua1",
+      "title": "逐消息 trace（合并模式）",
+      "desc": "100 连接 × 10 msg/s × 25 s，DIAGTRACE_FILE 开启，MSG_ALLOC_LUA 未设",
+      "why": "段时长/段间空隙/跨消息并发；两臂对照的另一半"
+    },
+    {
+      "key": "s1_trace_fallback",
+      "title": "逐消息 trace（回退三段式）",
+      "desc": "同上，仅 MSG_ALLOC_LUA=0",
+      "why": "证明省下的 3.71 ms 往返被 PG 段吸收 2.80 ms（净 0.9 ms）"
+    },
+    {
+      "key": "s1_trace_off",
+      "title": "trace 关闭（开销对照）",
+      "desc": "100 连接 × 10 msg/s × 25 s，DIAGTRACE_FILE 未设置",
+      "why": "用于量化埋点开销：p50 25.0 vs 24.0，p99 42 vs 53"
+    },
+    {
+      "key": "s1_trace_on",
+      "title": "trace 开启（开销对照）",
+      "desc": "同上，DIAGTRACE_FILE 开启",
+      "why": "同上；性能数字不取这两轮，只作开销对照"
+    }
+  ]
+}

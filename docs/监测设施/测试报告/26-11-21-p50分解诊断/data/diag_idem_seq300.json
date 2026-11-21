@@ -1,0 +1,22 @@
+{
+ "key": "diag_idem_seq300",
+ "at": "2026-11-21T13:59:31.534Z",
+ "mode": "seq",
+ "userId": 5,
+ "conversationId": "single_5_5",
+ "clientMsgId": "idem2-c52d505a-7d04-4a1c-a05f-851897bd3ded",
+ "requested": 300,
+ "sent": 300,
+ "ack": 300,
+ "timeouts": 0,
+ "errorFrames": 0,
+ "errorTypes": {},
+ "otherFrameTypes": {
+  "receiveMessage": 1
+ },
+ "distinctSeqCount": 1,
+ "seqs": [
+  5
+ ],
+ "durMs": 538
+}

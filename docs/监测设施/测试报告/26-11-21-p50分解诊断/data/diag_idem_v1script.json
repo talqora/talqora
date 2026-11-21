@@ -1,0 +1,22 @@
+{
+ "key": "diag_idem_v1script",
+ "at": "2026-11-21T14:00:29.638Z",
+ "mode": "sequential",
+ "userId": 5,
+ "conversationId": "single_5_5",
+ "clientMsgId": "idem-2e7b9970-5823-41f7-86a0-0ce89f7022e6",
+ "requested": 1000,
+ "sent": 1000,
+ "ack": 881,
+ "errorFrames": 119,
+ "errorTypes": {
+  "消息发送失败": 119
+ },
+ "distinctSeqCount": 1,
+ "seqs": [
+  17
+ ],
+ "ackPerSeq": {
+  "17": 881
+ }
+}

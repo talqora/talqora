@@ -1,0 +1,82 @@
+[
+ {
+  "label": "trace_lua1.jsonl",
+  "n": 24552,
+  "wall_p50": 23.38,
+  "wall_mean": 23.72,
+  "leaf_p50": 17.63,
+  "leaf_mean": 18.54,
+  "gap_p50": 5.0,
+  "gap_mean": 5.27,
+  "leaf_per_msg": 5.02,
+  "inflight_avg": 16.3,
+  "inflight_peak": 100,
+  "pg_p50": 10.76,
+  "pg_mean": 11.41,
+  "redis_p50": 11.83,
+  "redis_mean": 12.39,
+  "names": {
+   "pg:conversations": 9.49,
+   "redis:evalsha": 4.72,
+   "pg:raw": 2.8,
+   "pg:messages": 6.09,
+   "pg:user_conversations": 2.91,
+   "redis:set": 2.9,
+   "redis:pipeline": 2.34,
+   "redis:hello": 13.79
+  },
+  "counts": {
+   "pg:conversations": 0.0,
+   "redis:evalsha": 1.0,
+   "pg:raw": 0.01,
+   "pg:messages": 1.0,
+   "pg:user_conversations": 0.0,
+   "redis:set": 1.0,
+   "redis:pipeline": 2.0,
+   "redis:hello": 0.0
+  }
+ },
+ {
+  "label": "trace_fallback.jsonl",
+  "n": 24469,
+  "wall_p50": 23.88,
+  "wall_mean": 24.65,
+  "leaf_p50": 20.16,
+  "leaf_mean": 20.8,
+  "gap_p50": 3.58,
+  "gap_mean": 3.93,
+  "leaf_per_msg": 7.03,
+  "inflight_avg": 16.8,
+  "inflight_peak": 100,
+  "pg_p50": 7.96,
+  "pg_mean": 8.65,
+  "redis_p50": 15.54,
+  "redis_mean": 16.06,
+  "names": {
+   "redis:evalsha": 3.35,
+   "pg:conversations": 4.23,
+   "redis:exists": 2.82,
+   "redis:get": 2.86,
+   "redis:incr": 2.88,
+   "pg:raw": 2.57,
+   "pg:messages": 4.7,
+   "pg:user_conversations": 3.35,
+   "redis:set": 2.47,
+   "redis:pipeline": 2.23,
+   "redis:hello": 10.77
+  },
+  "counts": {
+   "redis:evalsha": 1.0,
+   "pg:conversations": 0.0,
+   "redis:exists": 1.0,
+   "redis:get": 0.0,
+   "redis:incr": 1.0,
+   "pg:raw": 0.01,
+   "pg:messages": 1.0,
+   "pg:user_conversations": 0.0,
+   "redis:set": 1.0,
+   "redis:pipeline": 2.0,
+   "redis:hello": 0.0
+  }
+ }
+]

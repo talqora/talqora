@@ -1,0 +1,26 @@
+{
+ "key": "diag_idem_dup2_10",
+ "at": "2026-11-21T13:59:57.811Z",
+ "mode": "dup2",
+ "userId": 5,
+ "conversationId": "single_5_5",
+ "clientMsgId": "idem2-55f63f15-40da-40b0-9c86-f0196c53c9af",
+ "requested": 10,
+ "sent": 20,
+ "ack": 20,
+ "timeouts": 0,
+ "errorFrames": 0,
+ "errorTypes": {},
+ "otherFrameTypes": {
+  "receiveMessage": 8
+ },
+ "distinctSeqCount": 10,
+ "seqs": [
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "durMs": 71
+}

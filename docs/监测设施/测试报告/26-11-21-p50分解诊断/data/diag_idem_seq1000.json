@@ -1,0 +1,20 @@
+{
+ "key": "diag_idem_seq1000",
+ "at": "2026-11-21T14:00:06.855Z",
+ "mode": "seq",
+ "userId": 5,
+ "conversationId": "single_5_5",
+ "clientMsgId": "idem2-88e3746f-cb49-4440-ba95-894b888650d2",
+ "requested": 1000,
+ "sent": 1000,
+ "ack": 1000,
+ "timeouts": 0,
+ "errorFrames": 0,
+ "errorTypes": {},
+ "otherFrameTypes": {},
+ "distinctSeqCount": 1,
+ "seqs": [
+  16
+ ],
+ "durMs": 2292
+}
