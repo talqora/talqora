@@ -1,0 +1,25 @@
+{
+ "key": "s16_calib_load",
+ "window": "endedAt-5s 起 30s",
+ "msgPerSec": 652.0,
+ "inProcess": {
+  "evalsha": {
+   "perMsg": 1.0,
+   "p50": 3.06,
+   "p95": 5.4,
+   "mean": 2.984
+  },
+  "incr": {
+   "perMsg": 1.0,
+   "p50": 2.9,
+   "p95": 5.88,
+   "mean": 2.97
+  },
+  "exists": {
+   "perMsg": 1.0,
+   "p50": 2.92,
+   "p95": 4.92,
+   "mean": 2.871
+  }
+ }
+}

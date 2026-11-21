@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "branch": "分支 main @ 8b8af33（合并 Lua + 两处缺陷修复）；两臂源码只差 8effaed+8b8af33",
+    "topology": "单 biz（每轮重启换二进制：before=8effaed~1 / after=8b8af33）+ 单 gateway（未重启）+ 单 PG + 单 Redis 7.4.11 单实例；无读注入"
+  },
+  "scenarios": [
+    {
+      "key": "s16_before",
+      "title": "改前 三段式",
+      "desc": "100 连接 × 10 msg/s × 20s / RAMP=25；每消息 3 次 Redis 往返（evalsha+exists+incr）",
+      "why": "基线：合并前的 3 RTT"
+    },
+    {
+      "key": "s16_after",
+      "title": "改后 合并 Lua",
+      "desc": "同负载；每消息 1 次 EVALSHA（限流+幂等+发号原子完成）",
+      "why": "判据：往返 ≤1.1 次/条；反证：p50 变化 <5% 则 Redis 不是 p50 主体"
+    }
+  ]
+}

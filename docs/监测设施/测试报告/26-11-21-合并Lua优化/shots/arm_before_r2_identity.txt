@@ -1,0 +1,6 @@
+# arm=before round=2 bin=/tmp/biz-before-c md5=5706648e582d7afa026959459451af36
+# biz_pid=13041 started=Sat Nov 21 21:39:32 2026    
+db_pool_max{pool="read"} 16
+db_pool_max{pool="write"} 32
+db_pool_total{pool="read"} 16
+db_pool_total{pool="write"} 32

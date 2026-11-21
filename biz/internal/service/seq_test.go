@@ -5,11 +5,14 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/our-chat/biz/internal/db"
 )
 
 func newTestRedis(t *testing.T) *redis.Client {
@@ -264,4 +267,44 @@ func TestParseMentionIDs(t *testing.T) {
 	assert.Equal(t, []int64{2, 3}, ids)
 	assert.Nil(t, ParseMentionIDs([]byte(`not-json`), []int64{1}))
 	assert.Empty(t, ParseMentionIDs(nil, []int64{1}))
+}
+
+// TestAllocScript 合并脚本(方向C):限流优先、幂等次之、发号最后,各一次往返。
+func TestAllocScript(t *testing.T) {
+	rdb := newTestRedis(t)
+	db.SetRedisForTest(rdb)
+	t.Cleanup(func() { db.SetRedisForTest(nil) })
+
+	ctx := context.Background()
+	convID := "single_900_901"
+	require.NoError(t, rdb.Set(ctx, seqKey(convID), 10, 0).Err())
+	SetConvRateLimit(3, time.Second)
+	t.Cleanup(func() { SetConvRateLimit(0, 0) })
+
+	seq, deduped, err := AllocSeq(ctx, convID, 900, "cm-1")
+	require.NoError(t, err)
+	assert.False(t, deduped)
+	assert.Equal(t, int64(11), seq)
+
+	MarkIdempotent(ctx, convID, 900, "cm-1")
+	_, deduped, err = AllocSeq(ctx, convID, 900, "cm-1")
+	require.NoError(t, err)
+	assert.True(t, deduped, "幂等命中必须在发号之前返回")
+
+	_, _, err = AllocSeq(ctx, convID, 900, "cm-2") // 计数 3
+	require.NoError(t, err)
+	_, _, err = AllocSeq(ctx, convID, 900, "cm-3") // 计数 4 > 3
+	assert.ErrorIs(t, err, ErrConvRateLimited, "超限必须拒绝且不消耗 seq")
+
+	v, gerr := rdb.Get(ctx, seqKey(convID)).Int64()
+	require.NoError(t, gerr)
+	assert.Equal(t, int64(12), v, "被限流/去重的请求不得 INCR")
+}
+
+// TestAllocFallbackEnv MSG_ALLOC_LUA=0 时退回三段式(同轮 A/B 开关)。
+func TestAllocFallbackEnv(t *testing.T) {
+	t.Setenv("MSG_ALLOC_LUA", "0")
+	assert.True(t, AllocFallbackEnabled())
+	t.Setenv("MSG_ALLOC_LUA", "1")
+	assert.False(t, AllocFallbackEnabled())
 }

@@ -1,0 +1,22 @@
+{
+ "key": "s16_idem_probe_seq",
+ "at": "2026-11-21T13:45:30.574Z",
+ "mode": "sequential",
+ "userId": 5,
+ "conversationId": "single_5_5",
+ "clientMsgId": "idem-fbb3ac14-4587-4589-b35b-78c590303687",
+ "requested": 1000,
+ "sent": 1000,
+ "ack": 962,
+ "errorFrames": 37,
+ "errorTypes": {
+  "消息发送失败": 37
+ },
+ "distinctSeqCount": 1,
+ "seqs": [
+  3
+ ],
+ "ackPerSeq": {
+  "3": 962
+ }
+}

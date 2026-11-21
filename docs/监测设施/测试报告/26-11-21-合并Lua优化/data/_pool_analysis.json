@@ -1,0 +1,770 @@
+[
+ {
+  "key": "s16_after_gateway_r1",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 3,
+    "p95": 5,
+    "p99": 5,
+    "p999": 6,
+    "min": 1,
+    "max": 6,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 22,
+    "p95": 35,
+    "p99": 42,
+    "p999": 97,
+    "min": 8,
+    "max": 102,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 76.5,
+   "baseServerRssMB": 46.5,
+   "peakGatewayRssMB": 76.6,
+   "baseGatewayRssMB": 37.9,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 228,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 7.063,
+   "gatewayCpuSecondsDelta": 3.56
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1000.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 0,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 46.382,
+   "writeAcquireDelta": 9600,
+   "writeAvgWaitMs": 4.831,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 21.2,
+   "uplink_p95": 46.2,
+   "uplink_p99": 49.2,
+   "server_p50": 20.5,
+   "server_p95": 46.0,
+   "server_p99": 49.6,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 4.9,
+   "dbmsg_p95": 10.9,
+   "dbmsg_p99": 22.2,
+   "uplink_rps": 980.0,
+   "msg_in_rps": 828.8
+  }
+ },
+ {
+  "key": "s16_after_gateway_r2",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 4,
+    "p95": 6,
+    "p99": 7,
+    "p999": 7,
+    "min": 2,
+    "max": 7,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 24,
+    "p95": 32,
+    "p99": 39,
+    "p999": 88,
+    "min": 9,
+    "max": 91,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 78.1,
+   "baseServerRssMB": 48.5,
+   "peakGatewayRssMB": 74.2,
+   "baseGatewayRssMB": 69.2,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 328,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 20.306,
+   "gatewayCpuSecondsDelta": 3.64
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1000.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 32,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 43.278,
+   "writeAcquireDelta": 9600,
+   "writeAvgWaitMs": 4.508,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 22.1,
+   "uplink_p95": 47.0,
+   "uplink_p99": 49.7,
+   "server_p50": 21.4,
+   "server_p95": 46.7,
+   "server_p99": 49.7,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 4.9,
+   "dbmsg_p95": 14.2,
+   "dbmsg_p99": 22.8,
+   "uplink_rps": 935.1,
+   "msg_in_rps": 793.5
+  }
+ },
+ {
+  "key": "s16_after_gateway_r3",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 4,
+    "p95": 5,
+    "p99": 6,
+    "p999": 7,
+    "min": 1,
+    "max": 7,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 24,
+    "p95": 33,
+    "p99": 36,
+    "p999": 96,
+    "min": 10,
+    "max": 99,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 76.2,
+   "baseServerRssMB": 48.4,
+   "peakGatewayRssMB": 74.9,
+   "baseGatewayRssMB": 40.5,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 328,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 25.924,
+   "gatewayCpuSecondsDelta": 3.22
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1001.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 32,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 52.814,
+   "writeAcquireDelta": 9500,
+   "writeAvgWaitMs": 5.559,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 22.6,
+   "uplink_p95": 47.2,
+   "uplink_p99": 49.8,
+   "server_p50": 22.2,
+   "server_p95": 47.1,
+   "server_p99": 49.7,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 5.5,
+   "dbmsg_p95": 13.2,
+   "dbmsg_p99": 22.6,
+   "uplink_rps": 825.0,
+   "msg_in_rps": 821.0
+  }
+ },
+ {
+  "key": "s16_before_gateway_r1",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 4,
+    "p95": 7,
+    "p99": 7,
+    "p999": 7,
+    "min": 2,
+    "max": 7,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 24,
+    "p95": 31,
+    "p99": 36,
+    "p999": 84,
+    "min": 12,
+    "max": 88,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 78.5,
+   "baseServerRssMB": 48.5,
+   "peakGatewayRssMB": 78.1,
+   "baseGatewayRssMB": 41.3,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 263,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 28.829,
+   "gatewayCpuSecondsDelta": 3.48
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1001.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 32,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 34.781,
+   "writeAcquireDelta": 9500,
+   "writeAvgWaitMs": 3.661,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 21.4,
+   "uplink_p95": 46.7,
+   "uplink_p99": 49.7,
+   "server_p50": 20.8,
+   "server_p95": 46.3,
+   "server_p99": 49.6,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 4.3,
+   "dbmsg_p95": 9.3,
+   "dbmsg_p99": 9.9,
+   "uplink_rps": 860.1,
+   "msg_in_rps": 851.7
+  }
+ },
+ {
+  "key": "s16_before_gateway_r2",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 3,
+    "p95": 6,
+    "p99": 6,
+    "p999": 6,
+    "min": 2,
+    "max": 6,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 24,
+    "p95": 32,
+    "p99": 41,
+    "p999": 93,
+    "min": 13,
+    "max": 96,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 78.8,
+   "baseServerRssMB": 47.6,
+   "peakGatewayRssMB": 76.4,
+   "baseGatewayRssMB": 39.5,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 228,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 23.705,
+   "gatewayCpuSecondsDelta": 3.46
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1000.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 0,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 31.512,
+   "writeAcquireDelta": 9668,
+   "writeAvgWaitMs": 3.259,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 21.5,
+   "uplink_p95": 46.7,
+   "uplink_p99": 49.7,
+   "server_p50": 20.9,
+   "server_p95": 46.4,
+   "server_p99": 49.7,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 4.3,
+   "dbmsg_p95": 9.4,
+   "dbmsg_p99": 14.6,
+   "uplink_rps": 930.0,
+   "msg_in_rps": 788.4
+  }
+ },
+ {
+  "key": "s16_before_gateway_r3",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 3,
+    "p95": 5,
+    "p99": 5,
+    "p999": 5,
+    "min": 1,
+    "max": 5,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 24,
+    "p95": 32,
+    "p99": 40,
+    "p999": 85,
+    "min": 12,
+    "max": 88,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 76,
+   "baseServerRssMB": 48,
+   "peakGatewayRssMB": 74.1,
+   "baseGatewayRssMB": 73,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 283,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 29.09,
+   "gatewayCpuSecondsDelta": 3.55
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1000.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 0,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 31.822,
+   "writeAcquireDelta": 9529,
+   "writeAvgWaitMs": 3.34,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 21.8,
+   "uplink_p95": 47.0,
+   "uplink_p99": 49.7,
+   "server_p50": 21.0,
+   "server_p95": 46.4,
+   "server_p99": 49.6,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 4.2,
+   "dbmsg_p95": 9.2,
+   "dbmsg_p99": 10.0,
+   "uplink_rps": 825.0,
+   "msg_in_rps": 816.5
+  }
+ },
+ {
+  "key": "s16_sw_off_gateway_r1",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 5,
+    "p95": 16,
+    "p99": 17,
+    "p999": 17,
+    "min": 2,
+    "max": 17,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 24,
+    "p95": 31,
+    "p99": 36,
+    "p999": 95,
+    "min": 12,
+    "max": 100,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 77.2,
+   "baseServerRssMB": 38.4,
+   "peakGatewayRssMB": 74.7,
+   "baseGatewayRssMB": 71,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 280,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 9.043,
+   "gatewayCpuSecondsDelta": 3.58
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1000.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 32,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 31.94,
+   "writeAcquireDelta": 9600,
+   "writeAvgWaitMs": 3.327,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 21.3,
+   "uplink_p95": 46.6,
+   "uplink_p99": 49.6,
+   "server_p50": 20.3,
+   "server_p95": 45.9,
+   "server_p99": 49.6,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 4.2,
+   "dbmsg_p95": 9.2,
+   "dbmsg_p99": 10.8,
+   "uplink_rps": 980.1,
+   "msg_in_rps": 804.8
+  }
+ },
+ {
+  "key": "s16_sw_on_gateway_r1",
+  "params": {
+   "CONNS": 100,
+   "RATE": 10,
+   "DURATION": 20,
+   "RAMP": 25
+  },
+  "harness": {
+   "connectedCount": 100,
+   "attempted": 100,
+   "sent": 19800,
+   "ack": 19800,
+   "retriesSent": 0,
+   "reconnectsTriggered": 0,
+   "connectMs": {
+    "p50": 3,
+    "p95": 6,
+    "p99": 7,
+    "p999": 7,
+    "min": 1,
+    "max": 7,
+    "n": 100
+   },
+   "rttMs": {
+    "p50": 23,
+    "p95": 34,
+    "p99": 45,
+    "p999": 125,
+    "min": 9,
+    "max": 135,
+    "n": 19800
+   },
+   "errors": {}
+  },
+  "resource": {
+   "peakConnections": 101,
+   "peakServerRssMB": 75.9,
+   "baseServerRssMB": 46.3,
+   "peakGatewayRssMB": 73.9,
+   "baseGatewayRssMB": 67.9,
+   "peakEventloopP99Ms": null,
+   "peakGoroutines": 290,
+   "goGcSecondsDelta": 0.001,
+   "nodeGcPausesDelta": null,
+   "serverCpuSecondsDelta": 26.679,
+   "gatewayCpuSecondsDelta": 3.55
+  },
+  "read": {
+   "mode": "none",
+   "sent": 0,
+   "ok": 0,
+   "err": 0,
+   "rps": 0,
+   "statuses": {},
+   "bytesTotal": 0,
+   "avgBytes": null,
+   "latencyMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   }
+  },
+  "steady": {
+   "msgRatePeak": 1001.0,
+   "winSec": 9.0,
+   "writeAcquiredPeak": 32,
+   "readAcquiredPeak": 0,
+   "pgConnsPeak": 49,
+   "writeWaitDeltaSec": 46.124,
+   "writeAcquireDelta": 9600,
+   "writeAvgWaitMs": 4.805,
+   "readWaitDeltaSec": 0.0,
+   "readAcquireDelta": 0,
+   "readAvgWaitMs": null
+  },
+  "steadyServer": {
+   "uplink_p50": 21.3,
+   "uplink_p95": 46.9,
+   "uplink_p99": 50.0,
+   "server_p50": 21.0,
+   "server_p95": 46.7,
+   "server_p99": 49.9,
+   "read_p50": null,
+   "read_p95": null,
+   "read_p99": null,
+   "dbmsg_p50": 4.8,
+   "dbmsg_p95": 12.5,
+   "dbmsg_p99": 22.8,
+   "uplink_rps": 835.0,
+   "msg_in_rps": 829.8
+  }
+ }
+]

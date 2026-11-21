@@ -3,6 +3,7 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/our-chat/biz/internal/metrics"
@@ -111,7 +112,9 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, raw []byte, uc
 	}()
 
 	// 会话热点限流(V3 §4.3):拒绝帧语义与其它 message.error 一致(带 clientMsgId 收敛 pending)。
-	if service.CheckConvRate(ctx, in.ConversationID) {
+	// 合并 Lua 模式下限流在 PersistMessage 的分配脚本里原子完成(方向C);
+	// 这里只保留"整体回退三段式"时的前置检查,否则会重复计数(阈值被砍半)。
+	if service.AllocFallbackEnabled() && service.CheckConvRate(ctx, in.ConversationID) {
 		metrics.ConvRateLimitedTotal.Inc()
 		return UplinkResult{Status: 429, Body: map[string]any{
 			"type": "message.error", "message": "会话消息频率过高,请稍后重试",
@@ -140,6 +143,13 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, raw []byte, uc
 		ParticipantIDs: participants,
 	})
 	if err != nil {
+		if errors.Is(err, service.ErrConvRateLimited) {
+			metrics.ConvRateLimitedTotal.Inc()
+			return UplinkResult{Status: 429, Body: map[string]any{
+				"type": "message.error", "message": "会话消息频率过高,请稍后重试",
+				"data": map[string]any{"clientMsgId": in.ClientMsgID},
+			}}
+		}
 		metrics.MessageOutTotal.WithLabelValues("error").Inc()
 		return UplinkResult{Status: 500, Body: map[string]any{
 			"type": "message.error", "data": map[string]any{"message": "消息发送失败", "clientMsgId": in.ClientMsgID},

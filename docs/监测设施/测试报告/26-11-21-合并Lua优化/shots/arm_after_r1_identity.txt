@@ -1,0 +1,6 @@
+# arm=after round=1 bin=/tmp/ourchat-biz md5=f18de8774f58c8e28f3bce67460d4896
+# biz_pid=11692 started=Sat Nov 21 21:38:21 2026    
+db_pool_max{pool="read"} 16
+db_pool_max{pool="write"} 32
+db_pool_total{pool="read"} 16
+db_pool_total{pool="write"} 32

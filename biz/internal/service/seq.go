@@ -218,6 +218,76 @@ func bumpSeqDB(ctx context.Context, convID string) (int64, error) {
 	return next, err
 }
 
+// allocScript 限流 + 幂等 + 发号合并为一次往返(方向C)。
+// 返回 {limited, deduped, seq};seq = -1 表示键缺失,调用方装载初值后走 seqLua。
+// 顺序不可换:限流拒绝不发号、幂等命中不发号(坑2)。
+var allocScript = redis.NewScript(`
+local max = tonumber(ARGV[1])
+if max and max > 0 then
+  local n = redis.call('INCR', KEYS[1])
+  if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+  if n > max then return {1, 0, 0} end
+end
+if redis.call('EXISTS', KEYS[2]) == 1 then return {0, 1, 0} end
+if redis.call('EXISTS', KEYS[3]) == 0 then return {0, 0, -1} end
+return {0, 0, redis.call('INCR', KEYS[3])}
+`)
+
+// ErrConvRateLimited 会话热点限流拒绝(合并脚本内原子判定)。
+var ErrConvRateLimited = errors.New("会话消息频率过高")
+
+// AllocFallbackEnabled 合并 Lua 是否关闭(MSG_ALLOC_LUA=0 退回三段式,用于同轮 A/B)。
+func AllocFallbackEnabled() bool { return os.Getenv("MSG_ALLOC_LUA") == "0" }
+
+// AllocSeq 一次往返完成「限流判定 + 幂等判定 + 发号」(方向 C:3 RTT → 1 RTT)。
+// deduped=true 表示命中幂等,此时 seq 无意义、调用方应返回首次结果。
+// 脚本失败时**整体回退**到三段式(坑4),不在脚本失败后只补做其中一步。
+func AllocSeq(ctx context.Context, convID string, senderID int64, clientMsgID string) (int64, bool, error) {
+	if AllocFallbackEnabled() {
+		// 回退模式:限流由 handleUplink 前置判定(429 语义保持在原位置)
+		return allocThreeSteps(ctx, convID, senderID, clientMsgID)
+	}
+	keys := []string{convRateKey(convID), idemKey(convID, senderID, clientMsgID), seqKey(convID)}
+	r, err := allocScript.Run(ctx, db.Redis(), keys, convRateLimitMax.Load(), convRateWindowSec.Load()).Int64Slice()
+	if err != nil || len(r) != 3 {
+		slog.Warn("合并分配脚本失败,整体回退三段式", "conv", convID, "err", err)
+		return allocThreeSteps(ctx, convID, senderID, clientMsgID)
+	}
+	switch {
+	case r[0] == 1:
+		return 0, false, ErrConvRateLimited
+	case r[1] == 1:
+		return 0, true, nil
+	case r[2] >= 0:
+		markSeqInitialized(convID)
+		rememberConv(convID)
+		return r[2], false, nil
+	}
+	// 冷路径:键缺失,装载初值后原子 SET-NX + INCR(每个会话只走一次)
+	init, err := loadNextSeqFromPG(ctx, convID)
+	if err != nil {
+		return 0, false, err
+	}
+	seq, err := seqLua.Run(ctx, db.Redis(), []string{seqKey(convID)}, init).Int64()
+	if err != nil {
+		return 0, false, err
+	}
+	markSeqInitialized(convID)
+	rememberConv(convID)
+	return seq, false, nil
+}
+
+// allocThreeSteps 三段式旧路径(回退/对照用):幂等 → 发号,各一次往返。
+// 注意:限流**不在这里**做——回退模式下由 handleUplink 的前置 CheckConvRate 判定,
+// 两处都做会把计数翻倍(实测 4.13 次/条、有效阈值被砍半)。
+func allocThreeSteps(ctx context.Context, convID string, senderID int64, clientMsgID string) (int64, bool, error) {
+	if hit, err := CheckIdempotency(ctx, convID, senderID, clientMsgID); err == nil && hit {
+		return 0, true, nil
+	}
+	seq, err := NextSeq(ctx, convID)
+	return seq, false, err
+}
+
 // ---- 幂等缓存(V3 §4.1:clientMsgId 去重前置到 Redis,DB 唯一约束兜底) ----
 
 // idemLocal 本进程已处理过的幂等键(重发快速命中,省 Redis EXISTS 往返);

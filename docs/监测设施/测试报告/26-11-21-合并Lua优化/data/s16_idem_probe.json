@@ -1,0 +1,18 @@
+{
+ "key": "s16_idem_probe",
+ "at": "2026-11-21T13:44:26.187Z",
+ "userId": 5,
+ "conversationId": "single_5_5",
+ "clientMsgId": "idem-76f181c8-b751-4c40-92d1-972d8ce13062",
+ "requested": 1000,
+ "ack": 1,
+ "errorFrames": 0,
+ "errorTypes": {},
+ "distinctSeqCount": 1,
+ "seqs": [
+  1
+ ],
+ "ackPerSeq": {
+  "1": 1
+ }
+}

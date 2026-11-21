@@ -1,0 +1,59 @@
+{
+ "capturedAt": "2026-11-21T21:27:18",
+ "window": "endedAt-5s 起 40s(TTL=40s 的 increase)",
+ "messagesInWindow": 15615.6,
+ "commands": {
+  "evalsha": {
+   "count": 15581.991770958342,
+   "perMessage": 0.998,
+   "meanMs": 3.272,
+   "p50Ms": 3.201
+  },
+  "incr": {
+   "count": 15507.171781244642,
+   "perMessage": 0.993,
+   "meanMs": 2.755,
+   "p50Ms": 2.881
+  },
+  "exists": {
+   "count": 15512.593519629692,
+   "perMessage": 0.993,
+   "meanMs": 2.844,
+   "p50Ms": 3.08
+  },
+  "set": {
+   "count": 15507.171781244642,
+   "perMessage": 0.993,
+   "meanMs": 2.444,
+   "p50Ms": 2.312
+  },
+  "get": {
+   "count": 108.26607234699125,
+   "perMessage": 0.007,
+   "meanMs": 2.793,
+   "p50Ms": 2.696
+  },
+  "pipeline": {
+   "count": 31149.718326761526,
+   "perMessage": 1.995,
+   "meanMs": 2.209,
+   "p50Ms": 2.051
+  }
+ },
+ "hotPathPerMessage": 2.984,
+ "serverMessageDurationMs": {
+  "p50": 21.9,
+  "p95": 46.9,
+  "p99": 49.7
+ },
+ "clientRttMs": {
+  "p50": 24,
+  "p95": 31,
+  "p99": 37,
+  "p999": 108,
+  "min": 13,
+  "max": 123,
+  "n": 19800
+ },
+ "note": "set 标签来自 go-redis 的 SetNX(内部为 SET ... NX);pipeline 每次调用只记一条,pipeline 内部的 setnx/presence 不再单列。"
+}

@@ -97,20 +97,23 @@ func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMes
 		return nil, err
 	}
 
-	// 2. 幂等缓存前置:命中 → 查库返回首次结果(不 INCR,避免跳号)
-	if hit, err := CheckIdempotency(ctx, input.ConversationID, input.SenderID, input.ClientMsgID); err == nil && hit {
-		if m := findByIdemKey(ctx, input.ConversationID, input.SenderID, input.ClientMsgID); m != nil {
-			return &PersistMessageResult{Message: m, Deduped: true}, nil
-		}
-		// 缓存残留但库中无行(极少见:缓存 TTL 内被清理):穿透继续走正常路径
-	}
-
-	// 3. 发号 + 落库。撞 uq_messages_conv_seq 时换号重试(有界)。
-	// 唯一索引是「seq 不再重号」的最后一道门(迁移 0008);若没有重试,撞索引会被
-	// 下面的幂等分支误判成 errUnexpectedIdemMiss,客户端重发仍会撞同一个号 → 死循环。
+	// 2+3. 限流 + 幂等 + 发号合并为一次 Redis 往返(方向C),再落库;
+	//      撞 uq_messages_conv_seq 时换号重试(有界,唯一索引是最后一道门)。
 	var res *PersistMessageResult
 	for attempt := 1; attempt <= maxSeqConflictRetry; attempt++ {
-		seq, err := NextSeq(ctx, input.ConversationID)
+		seq, deduped, err := AllocSeq(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
+		if err != nil {
+			return nil, err
+		}
+		if deduped {
+			if m := findByIdemKey(ctx, input.ConversationID, input.SenderID, input.ClientMsgID); m != nil {
+				return &PersistMessageResult{Message: m, Deduped: true}, nil
+			}
+			// 缓存残留但库中无行(极少见):穿透,重新取号后继续
+			if seq, err = NextSeq(ctx, input.ConversationID); err != nil {
+				return nil, err
+			}
+		}
 		if err != nil {
 			return nil, err
 		}

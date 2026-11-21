@@ -1,0 +1,40 @@
+{
+ "capturedAt": "2026-11-21T21:35+08:00",
+ "note": "两个短程探针(100x10x10), 只用于验证往返数与两个缺陷, 不作性能结论",
+ "merged": {
+  "key": "s16_merged_probe",
+  "perMessage": {
+   "evalsha": 1.0,
+   "incr": 0.0,
+   "exists": 0.0,
+   "total": 1.0
+  },
+  "evidence": "evalsha 9900 / msg_in 9900 = 1.000; incr 与 exists 序列在该进程内不存在(0 条)",
+  "rttP50": 23,
+  "err": 0
+ },
+ "fallbackMsgAllocLua0": {
+  "key": "s16_gate_off_probe",
+  "perMessage": {
+   "evalsha": 2.065,
+   "incr": 1.032,
+   "exists": 1.033,
+   "total": 4.13
+  },
+  "bug": "double rate-limit check: handleUplink.go:117 前置 CheckConvRate + allocThreeSteps 内 seq.go:281 再次 CheckConvRate",
+  "rttP50": 24,
+  "err": 0
+ },
+ "rateLimit429Probe": {
+  "key": "s16_rate_probe",
+  "convRateLimitMax": 50,
+  "conns": 2,
+  "rate": 60,
+  "duration": 10,
+  "sent": 1186,
+  "ack": 500,
+  "messageError": 686,
+  "server_conversation_rate_limited_total_delta": 0,
+  "bug": "ErrConvRateLimited 只在 handleUplink.go:127-134(GetConversationMembers 的 err) 分支被识别; 合并模式下它从 PersistMessage(handleUplink.go:141/152) 返回 -> 落到 500 分支且保护面指标不增"
+ }
+}
