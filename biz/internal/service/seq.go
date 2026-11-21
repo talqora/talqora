@@ -16,6 +16,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/our-chat/biz/internal/db"
+	"github.com/our-chat/biz/internal/metrics"
 )
 
 // seq.go:会话内 seq 发号(V3 已定稿:Redis INCR 替代 DB 行锁)。
@@ -128,6 +129,7 @@ func RecoverSeqKey(ctx context.Context, convID string) {
 
 // recoverSeqKey 依赖注入版(便于单测)。
 func recoverSeqKey(ctx context.Context, rdb *redis.Client, convID string) {
+	metrics.IncSeqRebuild()
 	seqInitialized.Delete(convID)
 	if err := rdb.Del(ctx, seqKey(convID)).Err(); err != nil {
 		slog.Warn("重建 seq 键失败(下一次取号仍会走慢路径)", "conv", convID, "err", err)

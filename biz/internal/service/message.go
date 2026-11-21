@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/our-chat/biz/internal/db"
+	"github.com/our-chat/biz/internal/metrics"
 	"github.com/our-chat/biz/internal/repo"
 )
 
@@ -120,6 +121,7 @@ func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMes
 		if !errors.Is(err, errSeqConflict) {
 			return nil, err
 		}
+		metrics.IncSeqConflict()
 		// 23505 是「这个号真的被占了」的权威证据(不是并发时序猜测),据此重建计数器:
 		// 删除本进程标记 + Redis 键,下一次取号按 max(seq)+余量重新装载。
 		RecoverSeqKey(ctx, input.ConversationID)

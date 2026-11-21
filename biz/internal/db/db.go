@@ -30,6 +30,7 @@ func NewPG(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	pgPool = pool
+	registerPoolMetrics(pool, "write")
 	return pool, nil
 }
 
@@ -45,6 +46,7 @@ func NewRO(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	roPool = pool
+	registerPoolMetrics(pool, "read")
 	return pool, nil
 }
 
@@ -83,11 +85,13 @@ func NewRedis(ctx context.Context, url string) (*redis.Client, error) {
 		return nil, err
 	}
 	client := redis.NewClient(opt)
+	client.AddHook(redisMetricsHook{})
 	if err := client.Ping(ctx).Err(); err != nil {
 		_ = client.Close()
 		return nil, err
 	}
 	rdb = client
+	registerRedisPoolMetrics(client)
 	return client, nil
 }
 

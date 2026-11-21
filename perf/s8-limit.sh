@@ -15,7 +15,11 @@
 set -u
 cd "$(dirname "$0")"
 
-OUT_SUBDIR="${OUT_SUBDIR:-26-11-15-全Go体系V3基线}"
+# 必须显式指定输出目录(报告问题05:旧的默认值会把新一期数据写进历史归档)
+if [ -z "${OUT_SUBDIR:-}" ]; then
+  echo "错误:必须显式设置 OUT_SUBDIR=<日期-主题>,避免污染历史归档" >&2
+  exit 1
+fi
 MODE="${MODE:-conns}"                 # conns | rate
 DURATION="${DURATION:-60}"            # 每级稳态时长(秒),SOP 要求 ≥60
 RAMP="${RAMP:-50}"                    # 爬坡速率(条/秒)

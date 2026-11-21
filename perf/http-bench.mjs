@@ -12,7 +12,12 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
-const OUT_SUBDIR = process.env.OUT_SUBDIR || '26-9-14-纯Node性能基线';
+// 必须显式指定输出目录(报告问题05:旧的默认值会把新一期数据写进历史归档)
+const OUT_SUBDIR = process.env.OUT_SUBDIR;
+if (!OUT_SUBDIR) {
+  console.error('错误:必须显式设置 OUT_SUBDIR=<日期-主题>,避免污染历史归档');
+  process.exit(1);
+}
 const OUT_DIR = join(__dir, '..', 'docs', '监测设施', '测试报告', OUT_SUBDIR, 'data');
 const BASE = process.env.BASE || 'http://localhost:3007';
 const CONCURRENCY = parseInt(process.env.CONCURRENCY || '20', 10);

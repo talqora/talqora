@@ -88,11 +88,35 @@ var (
 		Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
 	}, []string{"method", "route", "status"})
 	// DB 单次操作耗时(pgx 查询计时埋点,替代 Prisma 扩展埋点)。
+	// buckets 上限补到 5s:全量读端点曾出现 p99 4.1s,原 1s 封顶会把尾部拍平(问题05)。
 	DBQueryDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "db_query_duration_seconds",
 		Help:    "DB 单次操作耗时",
-		Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1},
+		Buckets: []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
 	}, []string{"model", "operation"})
+	// Redis 单命令耗时(问题05:发号/幂等/限流/presence 全在 Redis,此前零可观测)。
+	RedisCmdDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "redis_cmd_duration_seconds",
+		Help:    "Redis 单命令耗时(含网络往返,pipeline 记在 cmd=pipeline)",
+		Buckets: []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1},
+	}, []string{"cmd"})
+	// Redis 命令错误计数(redis.Nil 不算错误)。
+	RedisErrorsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "redis_errors_total",
+		Help: "Redis 命令错误计数(不含 redis.Nil)",
+	}, []string{"cmd"})
+	// Redis 客户端连接池状态在 db 包用 GaugeFunc 注册(见 db/observability.go),
+	// 此处不建 GaugeVec,避免同名指标重复注册。
+	// seq 计数器重建次数:每次 +1 表示删过一次 conv:seq 键(问题01 的直接信号)。
+	SeqRebuildTotal = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_seq_key_rebuild_total",
+		Help: "seq 计数器被重建的次数(唯一索引确认冲突后触发)",
+	})
+	// seq 撞唯一索引次数(有界重试的触发次数,稳态应为 0)。
+	SeqConflictTotal = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_seq_conflict_total",
+		Help: "插入消息时撞 uq_messages_conv_seq 的次数",
+	})
 )
 
 func init() {
@@ -102,6 +126,8 @@ func init() {
 		WSConnections, WSDisconnectsTotal, OnlineUsers,
 		BroadcastRecipients, CallEventsTotal, ActiveCalls,
 		RumWebVitals, HTTPRequestDuration, DBQueryDuration,
+		RedisCmdDuration, RedisErrorsTotal,
+		SeqRebuildTotal, SeqConflictTotal,
 	)
 }
 
@@ -114,3 +140,20 @@ func Handler() http.Handler {
 func ObserveDbQuery(model, operation string, sec float64) {
 	DBQueryDuration.WithLabelValues(model, operation).Observe(sec)
 }
+
+// ObserveRedisCmd 记录一次 Redis 命令耗时(秒);pipeline 用 cmd="pipeline"。
+func ObserveRedisCmd(cmd string, sec float64) {
+	RedisCmdDuration.WithLabelValues(cmd).Observe(sec)
+}
+
+// IncRedisError 记一次 Redis 命令错误(redis.Nil 不计)。
+func IncRedisError(cmd string) { RedisErrorsTotal.WithLabelValues(cmd).Inc() }
+
+// IncSeqRebuild 记一次 seq 计数器重建(删 conv:seq 键)。
+func IncSeqRebuild() { SeqRebuildTotal.Inc() }
+
+// IncSeqConflict 记一次 seq 唯一索引冲突。
+func IncSeqConflict() { SeqConflictTotal.Inc() }
+
+// Register 注册自定义采集器(如 pgxpool 的 GaugeFunc)。
+func Register(c prometheus.Collector) { prometheus.MustRegister(c) }
