@@ -41,7 +41,8 @@ def steady_quantiles(ts_end, win=25):
     q = {}
     for name, metric in (("uplink", "gateway_uplink_duration_seconds_bucket"),
                          ("server", "server_message_duration_seconds_bucket"),
-                         ("read", 'http_request_duration_seconds_bucket{route="/user/messages"}')):
+                         ("read", 'http_request_duration_seconds_bucket{route="/user/messages"}'),
+                         ("dbmsg", 'db_query_duration_seconds_bucket{model="messages"}')):
         for p in (0.5, 0.95, 0.99):
             expr = f"histogram_quantile({p}, sum(increase({metric}[{win}s])) by (le))"
             v = prom(expr, ts_end)

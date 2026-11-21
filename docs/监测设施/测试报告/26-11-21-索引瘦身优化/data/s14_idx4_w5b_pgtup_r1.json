@@ -1,0 +1,19 @@
+{
+ "key": "s14_idx4_w5b_r1",
+ "capturedAt": "2026-11-21T21:10:06",
+ "indexesOnMessagesParent": [
+  "idx_messages_conv_seq",
+  "messages_partitioned_pkey",
+  "uniq_msg_idem",
+  "uq_messages_conv_seq"
+ ],
+ "indexCount": 4,
+ "nTupInsBefore": 3932608,
+ "nTupInsAfter": 3942508,
+ "nTupInsDelta": 9900,
+ "walBytes": 43511880,
+ "walBytesPerRow": 4395.1,
+ "walLsnBefore": "8/966DF958",
+ "walLsnAfter": "8/9905E9A0",
+ "checkpointsInRound": 0
+}

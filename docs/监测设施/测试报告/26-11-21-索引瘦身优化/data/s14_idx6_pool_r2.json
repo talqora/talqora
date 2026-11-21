@@ -1,0 +1,1932 @@
+{
+  "label": "s14_idx6_r2",
+  "kind": "pool_probe",
+  "params": {
+    "DURATION": 45,
+    "WARMUP": 3,
+    "TAIL": 3,
+    "READ_RPS": 0,
+    "READ_CONC": 0,
+    "CONV": "single_8_10",
+    "READ_PATH": "/user/messages?conversationId=single_8_10&all=1",
+    "BASE": "http://localhost:3007"
+  },
+  "startedAt": 1795266008024,
+  "endedAt": 1795266053025,
+  "windowSec": 45,
+  "readInject": {
+    "mode": "none",
+    "sent": 0,
+    "ok": 0,
+    "err": 0,
+    "rps": 0,
+    "statuses": {},
+    "bytesTotal": 0,
+    "avgBytes": null,
+    "latencyMs": {
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "min": null,
+      "max": null,
+      "n": 0
+    }
+  },
+  "probeSelfCpu": {
+    "wallSec": 45,
+    "cpuSec": 0.27,
+    "coresUsed": 0.01
+  },
+  "series": [
+    {
+      "t": 1795266008029,
+      "dtMs": 5,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 308,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.489501995,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 22,
+        "process_resident_memory_bytes": 41385984,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": false
+    },
+    {
+      "t": 1795266009025,
+      "dtMs": 1001,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 308,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.489501995,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 22,
+        "process_resident_memory_bytes": 43057152,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": false
+    },
+    {
+      "t": 1795266010029,
+      "dtMs": 2005,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 370,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.523318748,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 2,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 14,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 64,
+        "process_resident_memory_bytes": 58736640,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": false
+    },
+    {
+      "t": 1795266011029,
+      "dtMs": 3005,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 44,
+        "process_resident_memory_bytes": 62554112,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266012030,
+      "dtMs": 4006,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 43,
+        "process_resident_memory_bytes": 64258048,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266013030,
+      "dtMs": 5006,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 43,
+        "process_resident_memory_bytes": 64667648,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266014031,
+      "dtMs": 6007,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 43,
+        "process_resident_memory_bytes": 65011712,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266015032,
+      "dtMs": 7008,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 65323008,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266016033,
+      "dtMs": 8009,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 65568768,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266017034,
+      "dtMs": 9010,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 22,
+        "process_resident_memory_bytes": 67092480,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266018035,
+      "dtMs": 10011,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 67403776,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266019036,
+      "dtMs": 11012,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 67862528,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266020037,
+      "dtMs": 12013,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 68108288,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266021037,
+      "dtMs": 13013,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 68403200,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266022038,
+      "dtMs": 14014,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 225864
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9569.836293632
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1077.1598639340093,
+        "dbq_messages_count": 225263,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 69107712,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 450525,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 225263
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266023038,
+      "dtMs": 15014,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 227664
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9634.298697928
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 24
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 8
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1088.6267283400075,
+        "dbq_messages_count": 227039,
+        "go_goroutines": 102,
+        "process_resident_memory_bytes": 174899200,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 453965,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 227063
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266024038,
+      "dtMs": 16014,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 232164
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9636.711778421
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 1
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 31
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1106.0699473559985,
+        "dbq_messages_count": 231562,
+        "go_goroutines": 105,
+        "process_resident_memory_bytes": 185499648,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 463021,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 231594
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266025038,
+      "dtMs": 17014,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 236688
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9638.571178229
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 10
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 22
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1125.1557829980002,
+        "dbq_messages_count": 236077,
+        "go_goroutines": 92,
+        "process_resident_memory_bytes": 186302464,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 472069,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 236105
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266026038,
+      "dtMs": 18014,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 241136
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9645.228948452
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1146.2605864080097,
+        "dbq_messages_count": 240503,
+        "go_goroutines": 182,
+        "process_resident_memory_bytes": 186384384,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 480903,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 240612
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266027038,
+      "dtMs": 19014,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 245661
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9698.183500162
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1170.7954283740162,
+        "dbq_messages_count": 245028,
+        "go_goroutines": 145,
+        "process_resident_memory_bytes": 186302464,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 489971,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 245110
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266028039,
+      "dtMs": 20015,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 250211
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9699.557515533
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 16
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 16
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1187.0573102400087,
+        "dbq_messages_count": 249594,
+        "go_goroutines": 69,
+        "process_resident_memory_bytes": 187023360,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 499141,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 249619
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266029040,
+      "dtMs": 21016,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 254668
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9701.161017236
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1203.4885934030076,
+        "dbq_messages_count": 254035,
+        "go_goroutines": 189,
+        "process_resident_memory_bytes": 187252736,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 507989,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 254163
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266030041,
+      "dtMs": 22017,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 259264
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9703.223171474
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1221.2677299420063,
+        "dbq_messages_count": 258631,
+        "go_goroutines": 106,
+        "process_resident_memory_bytes": 186679296,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 517203,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 258687
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266031042,
+      "dtMs": 23018,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 263768
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9722.540152479
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1241.348324934003,
+        "dbq_messages_count": 263135,
+        "go_goroutines": 136,
+        "process_resident_memory_bytes": 186810368,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 526185,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 263207
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266032043,
+      "dtMs": 24019,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 268307
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9722.827823413
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 11
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 21
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1259.2817347480047,
+        "dbq_messages_count": 267695,
+        "go_goroutines": 106,
+        "process_resident_memory_bytes": 187072512,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 535313,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 267742
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266033044,
+      "dtMs": 25020,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 272823
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9723.093730665
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 7
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 25
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1275.0005342960096,
+        "dbq_messages_count": 272215,
+        "go_goroutines": 95,
+        "process_resident_memory_bytes": 187432960,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 544363,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 272256
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266034044,
+      "dtMs": 26020,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 277349
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9723.734689265
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 19
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 13
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1292.1677255770053,
+        "dbq_messages_count": 276730,
+        "go_goroutines": 90,
+        "process_resident_memory_bytes": 188301312,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 553427,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 276783
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266035044,
+      "dtMs": 27020,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 281884
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9723.939969246
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 17
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 15
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1307.7576421630074,
+        "dbq_messages_count": 281266,
+        "go_goroutines": 92,
+        "process_resident_memory_bytes": 188727296,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 562485,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 281314
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266036045,
+      "dtMs": 28021,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 285896
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 9769.332162357
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1329.1169302670053,
+        "dbq_messages_count": 285263,
+        "go_goroutines": 626,
+        "process_resident_memory_bytes": 189136896,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 570467,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 285839
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266037045,
+      "dtMs": 29021,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 289089
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 10527.037765358
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1360.8545604980065,
+        "dbq_messages_count": 288456,
+        "go_goroutines": 1901,
+        "process_resident_memory_bytes": 191692800,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 576905,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 290332
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266038046,
+      "dtMs": 30022,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 294649
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12424.721589618
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1393.1276696040072,
+        "dbq_messages_count": 294016,
+        "go_goroutines": 899,
+        "process_resident_memory_bytes": 209616896,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 587933,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 294845
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266039046,
+      "dtMs": 31022,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 299932
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12788.206458479
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1424.7349503650032,
+        "dbq_messages_count": 299299,
+        "go_goroutines": 139,
+        "process_resident_memory_bytes": 209911808,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 598469,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 299353
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266040047,
+      "dtMs": 32023,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 304462
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12788.789739901
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 14
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 18
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1442.039204848013,
+        "dbq_messages_count": 303847,
+        "go_goroutines": 113,
+        "process_resident_memory_bytes": 215564288,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 607617,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 303901
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266041047,
+      "dtMs": 33023,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 308682
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12892.540476807
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 32
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 0
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1463.6472728030185,
+        "dbq_messages_count": 308049,
+        "go_goroutines": 418,
+        "process_resident_memory_bytes": 216432640,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 616021,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 308407
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266042048,
+      "dtMs": 34024,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 313508
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.209867461
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 17
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 15
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1481.070289876015,
+        "dbq_messages_count": 312890,
+        "go_goroutines": 114,
+        "process_resident_memory_bytes": 217022464,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 625681,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 312933
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266043049,
+      "dtMs": 35025,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 217841664,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266044050,
+      "dtMs": 36026,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 218497024,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266045051,
+      "dtMs": 37027,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 219152384,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266046052,
+      "dtMs": 38028,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 219545600,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266047053,
+      "dtMs": 39029,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 220217344,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266048055,
+      "dtMs": 40031,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 219021312,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266049056,
+      "dtMs": 41032,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 218267648,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": true
+    },
+    {
+      "t": 1795266050057,
+      "dtMs": 42033,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 22,
+        "process_resident_memory_bytes": 218267648,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": false
+    },
+    {
+      "t": 1795266051059,
+      "dtMs": 43035,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 21,
+        "process_resident_memory_bytes": 218267648,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": false
+    },
+    {
+      "t": 1795266052060,
+      "dtMs": 44036,
+      "pool": {
+        "db_pool_acquire_count_total": {
+          "read": 408,
+          "write": 316111
+        },
+        "db_pool_acquire_wait_seconds_total": {
+          "read": 0.52333433,
+          "write": 12922.261448486
+        },
+        "db_pool_acquired": {
+          "read": 0,
+          "write": 0
+        },
+        "db_pool_idle": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_max": {
+          "read": 16,
+          "write": 32
+        },
+        "db_pool_total": {
+          "read": 16,
+          "write": 32
+        }
+      },
+      "scalars": {
+        "dbq_messages_sum": 1489.8259638070165,
+        "dbq_messages_count": 315510,
+        "go_goroutines": 22,
+        "process_resident_memory_bytes": 218939392,
+        "server_conversation_rate_limited_total": 0,
+        "server_downlink_direct_total": 631019,
+        "server_downlink_fallback_total": 1,
+        "server_message_in_total": 315510
+      },
+      "pgConns": 49,
+      "injecting": false
+    }
+  ]
+}

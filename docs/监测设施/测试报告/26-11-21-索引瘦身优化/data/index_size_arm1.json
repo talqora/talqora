@@ -1,0 +1,53 @@
+{
+ "capturedAt": "2026-11-21T21:14:30",
+ "indexCount": 6,
+ "indexesOnParent": [
+  "idx_messages_conv_seq",
+  "idx_messages_conv_ts",
+  "idx_messages_sender_ts",
+  "messages_partitioned_pkey",
+  "uniq_msg_idem",
+  "uq_messages_conv_seq"
+ ],
+ "indexFamilies": [
+  {
+   "family": "conversation_id_sender_id_client_msg_id_idx",
+   "bytes": 1078697984,
+   "partitions": 64
+  },
+  {
+   "family": "conversation_id_seq_idx",
+   "bytes": 707567616,
+   "partitions": 64
+  },
+  {
+   "family": "pkey",
+   "bytes": 491855872,
+   "partitions": 64
+  },
+  {
+   "family": "conversation_id_seq_idx1",
+   "bytes": 419143680,
+   "partitions": 64
+  },
+  {
+   "family": "sender_id_timestamp_idx",
+   "bytes": 95559680,
+   "partitions": 64
+  },
+  {
+   "family": "conversation_id_timestamp_idx",
+   "bytes": 85049344,
+   "partitions": 64
+  }
+ ],
+ "totalBytes": 5044985856,
+ "heapBytes": 2167111680,
+ "indexesBytes": 2877874176,
+ "partitions": 64,
+ "deadTup": 5218,
+ "liveTup": 9571195,
+ "autovacuumCount": 68,
+ "lastAutovacuum": "2026-11-21 13:03:10.54246+00",
+ "vacuumCount": 0
+}

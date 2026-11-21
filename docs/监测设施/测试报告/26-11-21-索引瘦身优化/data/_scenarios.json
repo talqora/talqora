@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "branch": "分支 main @ 0d7ea15（biz 代码与上期同；被测改动为未提交的 0010 迁移）",
+    "topology": "单 biz 进程（pid 34738，本项全程未重启，二进制 md5 76874eb…）+ 单 gateway + 单 PG 实例；两臂只切 messages 上的索引存在性（psql 跑 up/down）"
+  },
+  "scenarios": [
+    {
+      "key": "s14_idx6",
+      "title": "Arm1 6 索引",
+      "desc": "100 连接 × 45 msg/s × 20s / RAMP=8（4500 msg/s），索引 6 个（含 conv_ts、sender_ts）",
+      "why": "对照臂：保留两个无消费方索引时的写入成本"
+    },
+    {
+      "key": "s14_idx4",
+      "title": "Arm2 4 索引",
+      "desc": "与 Arm1 完全同负载，索引 4 个（删 conv_ts + sender_ts）",
+      "why": "瘦身臂：判据是 p50 与 messages 查询 p95 应下降"
+    },
+    {
+      "key": "s14_idx6_w45",
+      "title": "Arm1 4500·WAL",
+      "desc": "同 Arm1 负载，追加 WAL / checkpoint 计量",
+      "why": "索引维护成本的机械证据（结论：被 checkpoint FPI 淹没，不构成结论）"
+    },
+    {
+      "key": "s14_idx4_w45",
+      "title": "Arm2 4500·WAL",
+      "desc": "同 Arm2 负载，追加 WAL / checkpoint 计量",
+      "why": "同上"
+    },
+    {
+      "key": "s14_idx6_w5",
+      "title": "Arm1 低载 500",
+      "desc": "100 连接 × 5 msg/s × 20s（500 msg/s，无排队），索引 6 个",
+      "why": "敏感性窗口：去掉池排队后看单条 INSERT 的成本差"
+    },
+    {
+      "key": "s14_idx4_w5",
+      "title": "Arm2 低载 500",
+      "desc": "100 连接 × 5 msg/s × 20s，索引 4 个",
+      "why": "同上；p999 样本不足（n=9,900），仅作参考"
+    }
+  ]
+}

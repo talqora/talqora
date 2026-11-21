@@ -1,0 +1,30 @@
+                                           Partitioned table "public.messages"
+     Column      |            Type             | Collation | Nullable |                     Default                      
+-----------------+-----------------------------+-----------+----------+--------------------------------------------------
+ id              | bigint                      |           | not null | nextval('messages_partitioned_id_seq'::regclass)
+ conversation_id | character varying(100)      |           | not null | 
+ sender_id       | bigint                      |           | not null | 
+ content         | text                        |           | not null | 
+ type            | character varying(32)       |           | not null | 'text'::character varying
+ status          | character varying(32)       |           | not null | 'sent'::character varying
+ mentions        | jsonb                       |           | not null | '[]'::jsonb
+ is_edited       | boolean                     |           | not null | false
+ is_deleted      | boolean                     |           | not null | false
+ extra           | jsonb                       |           | not null | '{}'::jsonb
+ file_info       | jsonb                       |           | not null | '{}'::jsonb
+ edit_history    | jsonb                       |           | not null | '[]'::jsonb
+ timestamp       | timestamp(0) with time zone |           | not null | CURRENT_TIMESTAMP
+ created_at      | timestamp(0) with time zone |           | not null | CURRENT_TIMESTAMP
+ updated_at      | timestamp(0) with time zone |           | not null | CURRENT_TIMESTAMP
+ client_msg_id   | character varying(64)       |           |          | 
+ seq             | bigint                      |           | not null | 0
+Partition key: HASH (conversation_id)
+Indexes:
+    "messages_partitioned_pkey" PRIMARY KEY, btree (id, conversation_id)
+    "idx_messages_conv_seq" btree (conversation_id, seq DESC)
+    "idx_messages_conv_ts" btree (conversation_id, "timestamp" DESC)
+    "idx_messages_sender_ts" btree (sender_id, "timestamp" DESC)
+    "uniq_msg_idem" UNIQUE, btree (conversation_id, sender_id, client_msg_id)
+    "uq_messages_conv_seq" UNIQUE, btree (conversation_id, seq)
+Number of partitions: 64 (Use \d+ to list them.)
+

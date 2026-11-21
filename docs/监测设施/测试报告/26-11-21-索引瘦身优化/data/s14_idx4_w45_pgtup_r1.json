@@ -1,0 +1,18 @@
+{
+ "key": "s14_idx4w_r1",
+ "capturedAt": "2026-11-21T21:05:29",
+ "indexesOnMessagesParent": [
+  "idx_messages_conv_seq",
+  "messages_partitioned_pkey",
+  "uniq_msg_idem",
+  "uq_messages_conv_seq"
+ ],
+ "indexCount": 4,
+ "nTupInsBefore": 3722516,
+ "nTupInsAfter": 3812770,
+ "nTupInsDelta": 90254,
+ "walBytes": 406247912,
+ "walBytesPerRow": 4501.2,
+ "walLsnBefore": "8/4C28FC80",
+ "walLsnAfter": "8/645FD668"
+}

@@ -1,0 +1,20 @@
+{
+ "key": "s14_idx6w_r1",
+ "capturedAt": "2026-11-21T21:07:14",
+ "indexesOnMessagesParent": [
+  "idx_messages_conv_seq",
+  "idx_messages_conv_ts",
+  "idx_messages_sender_ts",
+  "messages_partitioned_pkey",
+  "uniq_msg_idem",
+  "uq_messages_conv_seq"
+ ],
+ "indexCount": 6,
+ "nTupInsBefore": 3822670,
+ "nTupInsAfter": 3912808,
+ "nTupInsDelta": 90138,
+ "walBytes": 516984896,
+ "walBytesPerRow": 5735.5,
+ "walLsnBefore": "8/71BBD3F8",
+ "walLsnAfter": "8/908C6438"
+}

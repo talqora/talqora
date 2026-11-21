@@ -1,0 +1,14 @@
+{
+ "key": "s14_idx4_r2",
+ "capturedAt": "2026-11-21T21:01:41",
+ "indexesOnMessagesParent": [
+  "idx_messages_conv_seq",
+  "messages_partitioned_pkey",
+  "uniq_msg_idem",
+  "uq_messages_conv_seq"
+ ],
+ "indexCount": 4,
+ "nTupInsBefore": 3451943,
+ "nTupInsAfter": 3542197,
+ "nTupInsDelta": 90254
+}
