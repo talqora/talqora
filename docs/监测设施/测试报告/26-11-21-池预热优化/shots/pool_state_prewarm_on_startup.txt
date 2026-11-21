@@ -1,0 +1,6 @@
+db_pool_idle{pool="read"} 5
+db_pool_idle{pool="write"} 9
+db_pool_max{pool="read"} 16
+db_pool_max{pool="write"} 32
+db_pool_total{pool="read"} 5
+db_pool_total{pool="write"} 9

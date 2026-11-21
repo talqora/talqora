@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "branch": "分支 main @ a434dfd（被测提交 5876222：连接池预热 MinConns=MaxConns/4）",
+    "topology": "单 biz（每轮重启一次，测的就是冷启动）+ 单 gateway（全程未重启）+ 单 PG 实例；两臂只切 PG_MIN_CONNS（0 = 改前 / 未设 = 改后 8 / 32 = 补充全预热）"
+  },
+  "scenarios": [
+    {
+      "key": "s15_prewarm_off",
+      "title": "改前 无预热",
+      "desc": "PG_MIN_CONNS=0；100 连接 × 20 msg/s × 20s + 40 并发慢读≈610 rps（D 档同参数）",
+      "why": "复现 F 期 D 档的一次性建连尖峰（写池 1→32）"
+    },
+    {
+      "key": "s15_prewarm_on",
+      "title": "改后 预热 8",
+      "desc": "PG_MIN_CONNS 未设（MinConns=MaxConns/4 → 写 8 / 读 4）；负载同上",
+      "why": "判据：不应再出现 >200ms 的取连接等待尖峰"
+    },
+    {
+      "key": "s15_prewarm_full32",
+      "title": "补充 全预热 32",
+      "desc": "PG_MIN_CONNS=32（写池 32 满预热、读池被 max 16 截断）；负载同上，n=1",
+      "why": "验证机制并给建议定值：完全无建连时尖峰是否消失"
+    }
+  ]
+}

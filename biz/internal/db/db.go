@@ -76,6 +76,11 @@ func newPool(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, er
 	}
 	cfg.ConnConfig.Tracer = &queryTracer{}
 	cfg.MaxConns = maxConns
+	// 池预热:MinConns 默认 0 会让进程刚起/流量刚到时现建连接,产生一次性建连尖峰。
+	// 池预热轮实测(40 并发高读 + 2000 msg/s):不预热起点段平均等待 404ms、
+	// 预热 8 条仍 272ms(还要现建 23 条),全预热 32 条降到 89.7ms。
+	// 因此默认取「全预热」,把建连成本前移到启动期。
+	cfg.MinConns = minConnsFor(maxConns)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -100,6 +105,17 @@ func maxConnsFromEnv() int32 {
 		return int32(v)
 	}
 	return defaultMaxConns
+}
+
+// minConnsFor 预热连接数,默认等于 MaxConns(全预热);PG_MIN_CONNS 可覆盖(0 = 关闭预热)。
+//
+// 注意连接预算:全预热后单副本占 写 32 + 读 16 = 48 条,两副本 96 ≈ max_connections=100。
+// 上多副本前必须先接 PgBouncer 或调高 max_connections(见方向 10)。
+func minConnsFor(maxConns int32) int32 {
+	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv("PG_MIN_CONNS"))); err == nil && v >= 0 {
+		return int32(v)
+	}
+	return maxConns
 }
 
 // roMaxConnsFromEnv 只读池上限,PG_RO_MAX_CONNS 可配(默认 16)。
