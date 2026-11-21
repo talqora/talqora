@@ -1,0 +1,387 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>实时消息链路性能深度分析报告(26-11-21-读写池隔离优化)</title>
+<style>
+  /* 深浅色双主题:跟随系统 prefers-color-scheme;SVG 内无硬编码浅色,网格/刻度/文字全走 CSS 变量。 */
+  :root{color-scheme:light dark;
+    --bg:#ffffff;--text:#222222;--muted:#888888;--grid:#eeeeee;--chart-bg:#ffffff;
+    --table-border:#dddddd;--th-bg:#f3f6fa;
+    --box-bg:#f7f9fc;--box-border:#dde6f0;
+    --warn-bg:#fff7e6;--warn-border:#ffe0a3;
+    --key-bg:#eef7ee;--key-border:#c9e6c9;
+    --h-color:#33517a;--code-bg:#f0f0f0;
+    --accent:#4e79a7;--bad:#c0392b;--ok:#27ae60;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#1b1c21;--text:#e4e6ea;--muted:#9ba1ab;--grid:#383b44;--chart-bg:#22242b;
+      --table-border:#3d414b;--th-bg:#2a2d36;
+      --box-bg:#252730;--box-border:#3d414b;
+      --warn-bg:#3a3122;--warn-border:#6b5826;
+      --key-bg:#20302a;--key-border:#3c5748;
+      --h-color:#9dbce0;--code-bg:#30333c;
+      --accent:#7fa9d4;--bad:#ff7a6e;--ok:#5ec98d;
+    }
+  }
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7;color:var(--text);background:var(--bg);max-width:1000px;margin:0 auto;padding:24px;}
+  h1{border-bottom:3px solid var(--accent);padding-bottom:8px;color:var(--text)}
+  h2{margin-top:36px;border-left:5px solid var(--accent);padding-left:10px;color:var(--text)}
+  h3{margin-top:24px;color:var(--h-color)}
+  h4{margin:18px 0 6px;color:var(--h-color)}
+  .chart{width:100%;height:auto;border:1px solid var(--grid);border-radius:6px;margin:12px 0;background:var(--chart-bg)}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin:12px 0;color:var(--text)}
+  th,td{border:1px solid var(--table-border);padding:6px 8px;text-align:center}
+  th{background:var(--th-bg);color:var(--text)}
+  .bad{color:var(--bad);font-weight:700}.ok{color:var(--ok)}
+  .box{background:var(--box-bg);border:1px solid var(--box-border);border-radius:8px;padding:12px 16px;margin:14px 0;color:var(--text)}
+  .warn{background:var(--warn-bg);border-color:var(--warn-border)}
+  .key{background:var(--key-bg);border-color:var(--key-border)}
+  code{background:var(--code-bg);padding:1px 5px;border-radius:3px;font-size:12px;color:var(--text)}
+  .muted{color:var(--muted);font-size:13px}
+  svg .series-b{fill:#e15759;stroke:#e15759}
+  svg .leg{fill:var(--text)}
+</style></head><body>
+
+<h1>实时消息链路性能深度分析报告</h1>
+<p class="muted">期次 26-11-21-读写池隔离优化 ｜ 数据窗口结束:2026/11/21 20:34:08 ｜ 分支 main @ c3be1ae（perf(biz): 读写连接池物理隔离，方向 F） ｜ 数据源:测试报告/26-11-21-读写池隔离优化/data/*.json(真实压测采集,全 Go 链路:harness → gateway :8090 → gRPC 双向流 → biz → PG 分区表/Redis)</p>
+
+<div class="box warn">
+<b>测量诚实性声明(务必先读)</b><br>
+① 全部服务(harness 负载生成 + biz ×2 + gateway + colima 中间件/Prometheus)<b>跑在同一台 macOS 开发机</b>,彼此抢 CPU,故<b>绝对毫秒数有噪声、非生产代表值</b>;本报告价值在<b>同机同负载下的定性行为、拐点形态与诊断结论</b>。<br>
+② 本报告<b>只呈现本期数据</b>,不做任何历史期/跨技术栈对比(SOPV2 §8 口径)。<br>
+③ 公平性:压测客户端实现与生产客户端等价的 ack 匹配/5s 超时同键重发×3/25s 心跳/断线重连(对齐 web/src/ws/wsClient.ts),不是裸发帧的假快路径。<br>
+④ 每场景 ≥3 轮取中位轮(RTT p99)落盘;RTT 用往返口径(clientMsgId 关联);资源按两侧进程 RSS/CPU 分别采样(ps)。<br>
+⑤ 口径注意:kill -9 重启会清零该副本 Prometheus counter,跨重启的累计指标需注明(本期分布式演练已注明)。
+</div>
+
+<h2>一、结论速览</h2>
+<div class="box key"><ul><li><b>1. 可靠性:</b>6 个场景共 236386 条消息,错误 0 条;全部原始轮次 ack 与发送数一致(见 3.2 轮间表)。</li><li><b>2. 本期各场景 RTT p99 概览:</b>A/A 底噪: p99 43ms/39200 条;A 纯写·隔离: p99 49ms/39300 条;B 混合·隔离: p99 49ms/39500 条;C 混合·共享: p99 50ms/39500 条;D 高读·隔离: p99 249ms/39377 条;E 高读·共享: p99 137ms/39509 条。</li></ul></div>
+
+<h2>二、测试方法与场景</h2>
+<ul>
+<li><code>perf/harness-gw.mjs</code>:原生 WebSocket(query token/deviceId)→ gateway <code>/ws</code> → 信封帧 <code>{type:'message.send',data:{...}}</code> → 等 <code>message.ack</code> 计 RTT。</li>
+<li>编排 <code>perf/ab-run.mjs</code>:跑 harness + 每 2s 采样(Prometheus 连接/goroutine/GC + <code>ps</code> 两进程 RSS/CPU)+ 服务内直方图分位(uplink/downlink/HTTP)→ 落 JSON。</li>
+<li>部署形态:单 biz 副本（:3007 HTTP / :3008 gRPC）+ 单 gateway（:8090）+ 单 PG 实例（colima 容器），压测端与 biz/gateway 同机；A/C 两臂用同一 gateway 与同一二进制，只切 PG_RO_ISOLATION。</li>
+</ul>
+<table><tr><th>场景</th><th>参数</th><th>目的</th></tr>
+<tr><td>A/A 底噪</td><td>100 连接 × 20 msg/s × 20s / RAMP=8，无读注入，隔离开，连跑 2 次</td><td>本轮噪声底噪（§6 阶段 2 前置）：判「哪些差异不构成结论」</td></tr><tr><td>A 纯写·隔离</td><td>100 连接 × 20 msg/s × 20s / RAMP=8，无读注入，PG_RO_ISOLATION=1（读池 16 / 写池 32）</td><td>写路径基线：读侧空闲时写路径的 RTT 与池占用</td></tr><tr><td>B 混合·隔离</td><td>同写负载 + 开环注入 /user/messages?all=1（实测 81 rps，单请求 10ms/855KB），PG_RO_ISOLATION=1</td><td>假设验证：读写池隔离后，慢读是否还拖累写路径</td></tr><tr><td>C 混合·共享</td><td>与 B 完全同负载，但 PG_RO_ISOLATION=0（读池 = 写池 = 32）</td><td>对照臂：未隔离时慢读与写路径抢同一个 32 连接池</td></tr><tr><td>D 高读·隔离</td><td>同写负载 + 40 常驻并发慢读（≈540 rps），PG_RO_ISOLATION=1</td><td>补充强度：把读池真正打满（16/16），看隔离能否挡住写路径劣化</td></tr><tr><td>E 高读·共享</td><td>与 D 完全同负载，但 PG_RO_ISOLATION=0</td><td>补充对照：读把共享 32 池占满时的写路径形态</td></tr></table>
+
+<h2>三、主场景深度数据</h2>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="消息 RTT p99(客户端往返)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">消息 RTT p99(客户端往返)（ms）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">75</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">150</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">225</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">300</text><rect class="series-b" x="94.33333333333334" y="217.04666666666668" width="52" height="28.95333333333332" fill="#e15759"><title>A/A 底噪 43ms</title></rect><text class="series-b" x="120.33333333333334" y="213.04666666666668" text-anchor="middle" font-size="10" fill="#e15759">43</text><rect class="series-b" x="207.00000000000003" y="213.00666666666666" width="52" height="32.99333333333334" fill="#e15759"><title>A 纯写·隔离 49ms</title></rect><text class="series-b" x="233.00000000000003" y="209.00666666666666" text-anchor="middle" font-size="10" fill="#e15759">49</text><rect class="series-b" x="319.6666666666667" y="213.00666666666666" width="52" height="32.99333333333334" fill="#e15759"><title>B 混合·隔离 49ms</title></rect><text class="series-b" x="345.6666666666667" y="209.00666666666666" text-anchor="middle" font-size="10" fill="#e15759">49</text><rect class="series-b" x="432.3333333333333" y="212.33333333333334" width="52" height="33.66666666666666" fill="#e15759"><title>C 混合·共享 50ms</title></rect><text class="series-b" x="458.3333333333333" y="208.33333333333334" text-anchor="middle" font-size="10" fill="#e15759">50</text><rect class="series-b" x="545.0000000000001" y="78.34" width="52" height="167.66" fill="#e15759"><title>D 高读·隔离 249ms</title></rect><text class="series-b" x="571.0000000000001" y="74.34" text-anchor="middle" font-size="10" fill="#e15759">249</text><rect class="series-b" x="657.6666666666667" y="153.75333333333333" width="52" height="92.24666666666667" fill="#e15759"><title>E 高读·共享 137ms</title></rect><text class="series-b" x="683.6666666666667" y="149.75333333333333" text-anchor="middle" font-size="10" fill="#e15759">137</text><text x="120.33333333333334" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A/A 底噪</text><text x="233.00000000000003" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A 纯写·隔离</text><text x="345.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">B 混合·隔离</text><text x="458.3333333333333" y="264" text-anchor="middle" font-size="12" fill="var(--text)">C 混合·共享</text><text x="571.0000000000001" y="264" text-anchor="middle" font-size="12" fill="var(--text)">D 高读·隔离</text><text x="683.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">E 高读·共享</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="消息 RTT p999(尾延迟)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">消息 RTT p999(尾延迟)（ms）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">75</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">150</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">225</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">300</text><rect class="series-b" x="94.33333333333334" y="159.81333333333333" width="52" height="86.18666666666667" fill="#e15759"><title>A/A 底噪 128ms</title></rect><text class="series-b" x="120.33333333333334" y="155.81333333333333" text-anchor="middle" font-size="10" fill="#e15759">128</text><rect class="series-b" x="207.00000000000003" y="195.5" width="52" height="50.5" fill="#e15759"><title>A 纯写·隔离 75ms</title></rect><text class="series-b" x="233.00000000000003" y="191.5" text-anchor="middle" font-size="10" fill="#e15759">75</text><rect class="series-b" x="319.6666666666667" y="198.19333333333333" width="52" height="47.80666666666667" fill="#e15759"><title>B 混合·隔离 71ms</title></rect><text class="series-b" x="345.6666666666667" y="194.19333333333333" text-anchor="middle" font-size="10" fill="#e15759">71</text><rect class="series-b" x="432.3333333333333" y="188.09333333333333" width="52" height="57.906666666666666" fill="#e15759"><title>C 混合·共享 86ms</title></rect><text class="series-b" x="458.3333333333333" y="184.09333333333333" text-anchor="middle" font-size="10" fill="#e15759">86</text><rect class="series-b" x="545.0000000000001" y="62.18000000000001" width="52" height="183.82" fill="#e15759"><title>D 高读·隔离 273ms</title></rect><text class="series-b" x="571.0000000000001" y="58.18000000000001" text-anchor="middle" font-size="10" fill="#e15759">273</text><rect class="series-b" x="657.6666666666667" y="136.24666666666667" width="52" height="109.75333333333333" fill="#e15759"><title>E 高读·共享 163ms</title></rect><text class="series-b" x="683.6666666666667" y="132.24666666666667" text-anchor="middle" font-size="10" fill="#e15759">163</text><text x="120.33333333333334" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A/A 底噪</text><text x="233.00000000000003" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A 纯写·隔离</text><text x="345.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">B 混合·隔离</text><text x="458.3333333333333" y="264" text-anchor="middle" font-size="12" fill="var(--text)">C 混合·共享</text><text x="571.0000000000001" y="264" text-anchor="middle" font-size="12" fill="var(--text)">D 高读·隔离</text><text x="683.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">E 高读·共享</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="biz RSS 峰值(ps 采样)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">biz RSS 峰值(ps 采样)（MB）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">100</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">200</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">300</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">400</text><rect class="series-b" x="94.33333333333334" y="199.6915" width="52" height="46.30850000000001" fill="#e15759"><title>A/A 底噪 91.7MB</title></rect><text class="series-b" x="120.33333333333334" y="195.6915" text-anchor="middle" font-size="10" fill="#e15759">91.7</text><rect class="series-b" x="207.00000000000003" y="177.118" width="52" height="68.882" fill="#e15759"><title>A 纯写·隔离 136.4MB</title></rect><text class="series-b" x="233.00000000000003" y="173.118" text-anchor="middle" font-size="10" fill="#e15759">136.4</text><rect class="series-b" x="319.6666666666667" y="128.638" width="52" height="117.362" fill="#e15759"><title>B 混合·隔离 232.4MB</title></rect><text class="series-b" x="345.6666666666667" y="124.638" text-anchor="middle" font-size="10" fill="#e15759">232.4</text><rect class="series-b" x="432.3333333333333" y="168.63400000000001" width="52" height="77.36599999999999" fill="#e15759"><title>C 混合·共享 153.2MB</title></rect><text class="series-b" x="458.3333333333333" y="164.63400000000001" text-anchor="middle" font-size="10" fill="#e15759">153.2</text><rect class="series-b" x="545.0000000000001" y="70.36099999999999" width="52" height="175.639" fill="#e15759"><title>D 高读·隔离 347.8MB</title></rect><text class="series-b" x="571.0000000000001" y="66.36099999999999" text-anchor="middle" font-size="10" fill="#e15759">347.8</text><rect class="series-b" x="657.6666666666667" y="90.71249999999998" width="52" height="155.28750000000002" fill="#e15759"><title>E 高读·共享 307.5MB</title></rect><text class="series-b" x="683.6666666666667" y="86.71249999999998" text-anchor="middle" font-size="10" fill="#e15759">307.5</text><text x="120.33333333333334" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A/A 底噪</text><text x="233.00000000000003" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A 纯写·隔离</text><text x="345.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">B 混合·隔离</text><text x="458.3333333333333" y="264" text-anchor="middle" font-size="12" fill="var(--text)">C 混合·共享</text><text x="571.0000000000001" y="264" text-anchor="middle" font-size="12" fill="var(--text)">D 高读·隔离</text><text x="683.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">E 高读·共享</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="gateway RSS 峰值(ps 采样)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">gateway RSS 峰值(ps 采样)（MB）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">20</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">40</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">60</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">80</text><rect class="series-b" x="94.33333333333334" y="54.85749999999999" width="52" height="191.1425" fill="#e15759"><title>A/A 底噪 75.7MB</title></rect><text class="series-b" x="120.33333333333334" y="50.85749999999999" text-anchor="middle" font-size="10" fill="#e15759">75.7</text><rect class="series-b" x="207.00000000000003" y="57.130000000000024" width="52" height="188.86999999999998" fill="#e15759"><title>A 纯写·隔离 74.8MB</title></rect><text class="series-b" x="233.00000000000003" y="53.130000000000024" text-anchor="middle" font-size="10" fill="#e15759">74.8</text><rect class="series-b" x="319.6666666666667" y="53.089999999999975" width="52" height="192.91000000000003" fill="#e15759"><title>B 混合·隔离 76.4MB</title></rect><text class="series-b" x="345.6666666666667" y="49.089999999999975" text-anchor="middle" font-size="10" fill="#e15759">76.4</text><rect class="series-b" x="432.3333333333333" y="60.160000000000025" width="52" height="185.83999999999997" fill="#e15759"><title>C 混合·共享 73.6MB</title></rect><text class="series-b" x="458.3333333333333" y="56.160000000000025" text-anchor="middle" font-size="10" fill="#e15759">73.6</text><rect class="series-b" x="545.0000000000001" y="51.57499999999999" width="52" height="194.425" fill="#e15759"><title>D 高读·隔离 77MB</title></rect><text class="series-b" x="571.0000000000001" y="47.57499999999999" text-anchor="middle" font-size="10" fill="#e15759">77</text><rect class="series-b" x="657.6666666666667" y="57.130000000000024" width="52" height="188.86999999999998" fill="#e15759"><title>E 高读·共享 74.8MB</title></rect><text class="series-b" x="683.6666666666667" y="53.130000000000024" text-anchor="middle" font-size="10" fill="#e15759">74.8</text><text x="120.33333333333334" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A/A 底噪</text><text x="233.00000000000003" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A 纯写·隔离</text><text x="345.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">B 混合·隔离</text><text x="458.3333333333333" y="264" text-anchor="middle" font-size="12" fill="var(--text)">C 混合·共享</text><text x="571.0000000000001" y="264" text-anchor="middle" font-size="12" fill="var(--text)">D 高读·隔离</text><text x="683.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">E 高读·共享</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="goroutine 峰值">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">goroutine 峰值（个）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">150</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">300</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">450</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">600</text><rect class="series-b" x="94.33333333333334" y="135.57333333333332" width="52" height="110.42666666666668" fill="#e15759"><title>A/A 底噪 328个</title></rect><text class="series-b" x="120.33333333333334" y="131.57333333333332" text-anchor="middle" font-size="10" fill="#e15759">328</text><rect class="series-b" x="207.00000000000003" y="135.57333333333332" width="52" height="110.42666666666668" fill="#e15759"><title>A 纯写·隔离 328个</title></rect><text class="series-b" x="233.00000000000003" y="131.57333333333332" text-anchor="middle" font-size="10" fill="#e15759">328</text><rect class="series-b" x="319.6666666666667" y="135.57333333333332" width="52" height="110.42666666666668" fill="#e15759"><title>B 混合·隔离 328个</title></rect><text class="series-b" x="345.6666666666667" y="131.57333333333332" text-anchor="middle" font-size="10" fill="#e15759">328</text><rect class="series-b" x="432.3333333333333" y="135.57333333333332" width="52" height="110.42666666666668" fill="#e15759"><title>C 混合·共享 328个</title></rect><text class="series-b" x="458.3333333333333" y="131.57333333333332" text-anchor="middle" font-size="10" fill="#e15759">328</text><rect class="series-b" x="545.0000000000001" y="64.87333333333333" width="52" height="181.12666666666667" fill="#e15759"><title>D 高读·隔离 538个</title></rect><text class="series-b" x="571.0000000000001" y="60.873333333333335" text-anchor="middle" font-size="10" fill="#e15759">538</text><rect class="series-b" x="657.6666666666667" y="113.01666666666668" width="52" height="132.98333333333332" fill="#e15759"><title>E 高读·共享 395个</title></rect><text class="series-b" x="683.6666666666667" y="109.01666666666668" text-anchor="middle" font-size="10" fill="#e15759">395</text><text x="120.33333333333334" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A/A 底噪</text><text x="233.00000000000003" y="264" text-anchor="middle" font-size="12" fill="var(--text)">A 纯写·隔离</text><text x="345.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">B 混合·隔离</text><text x="458.3333333333333" y="264" text-anchor="middle" font-size="12" fill="var(--text)">C 混合·共享</text><text x="571.0000000000001" y="264" text-anchor="middle" font-size="12" fill="var(--text)">D 高读·隔离</text><text x="683.6666666666667" y="264" text-anchor="middle" font-size="12" fill="var(--text)">E 高读·共享</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<table>
+<tr><th>场景</th><th>连接(成功/尝试)</th><th>发送/ack</th><th>错误(错误率)</th><th>重发</th><th>重连</th><th>RTT p50/95/<b>99</b>/999(ms)</th><th>min~max</th><th>上行链路 p50/95/99(ms)</th><th>biz RSS 基→峰(MB)</th><th>gw RSS 基→峰(MB)</th><th>goroutine</th><th>CPUΔ biz/gw(s)</th></tr>
+<tr>
+      <td>A/A 底噪</td>
+      <td>100/100</td><td>39200/39200</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>20/30/<b>43</b>/128</td>
+      <td>10~171</td>
+      <td>18.4/39.5/<b>49.4</b></td>
+      <td>89→91.7</td>
+      <td>56.8→75.7</td>
+      <td>328</td>
+      <td>17.31/6.19</td>
+    </tr><tr>
+      <td>A 纯写·隔离</td>
+      <td>100/100</td><td>39300/39300</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>22/34/<b>49</b>/75</td>
+      <td>10~83</td>
+      <td>19.9/45.6/<b>49.9</b></td>
+      <td>114.2→136.4</td>
+      <td>52.9→74.8</td>
+      <td>328</td>
+      <td>20.02/6.34</td>
+    </tr><tr>
+      <td>B 混合·隔离</td>
+      <td>100/100</td><td>39500/39500</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>24/37/<b>49</b>/71</td>
+      <td>4~79</td>
+      <td>22.3/47.2/<b>49.8</b></td>
+      <td>232.4→232.4</td>
+      <td>60.1→76.4</td>
+      <td>328</td>
+      <td>69.76/6.05</td>
+    </tr><tr>
+      <td>C 混合·共享</td>
+      <td>100/100</td><td>39500/39500</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>21/32/<b>50</b>/86</td>
+      <td>8~95</td>
+      <td>19.2/44.2/<b>50</b></td>
+      <td>127→153.2</td>
+      <td>73.1→73.6</td>
+      <td>328</td>
+      <td>65.91/6.16</td>
+    </tr><tr>
+      <td>D 高读·隔离</td>
+      <td>100/100</td><td>39377/39377</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>85/187/<b>249</b>/273</td>
+      <td>7~283</td>
+      <td>86.8/231.3/<b>249.2</b></td>
+      <td>257.4→347.8</td>
+      <td>27.1→77</td>
+      <td>538</td>
+      <td>214.33/5.35</td>
+    </tr><tr>
+      <td>E 高读·共享</td>
+      <td>100/100</td><td>39509/39509</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>77/112/<b>137</b>/163</td>
+      <td>7~213</td>
+      <td>75.5/166.3/<b>233.3</b></td>
+      <td>224.5→307.5</td>
+      <td>72.4→74.8</td>
+      <td>395</td>
+      <td>210.92/5.58</td>
+    </tr>
+</table>
+<p class="muted">「上行链路」= gateway_uplink_duration_seconds(收帧→拿到 ack),经 Prometheus histogram_quantile 算得,受桶宽影响偏粗;「CPUΔ」为场景窗口内两进程累计 CPU 秒(ps -o time 差分)。</p>
+
+<h3>3.1 RTT 构成分解(延迟发生在哪一面)</h3>
+<table>
+<tr><th>场景</th><th>客户端 RTT p50/p99(ms)</th><th>上行链路(gateway 收帧→ack)p50/p99(ms)</th><th>下行回投 p50/p99(ms)</th></tr>
+<tr><td>A/A 底噪</td>
+      <td>20/<b>43</b></td>
+      <td>18.4/<b>49.4</b></td>
+      <td>—/—</td></tr><tr><td>A 纯写·隔离</td>
+      <td>22/<b>49</b></td>
+      <td>19.9/<b>49.9</b></td>
+      <td>—/—</td></tr><tr><td>B 混合·隔离</td>
+      <td>24/<b>49</b></td>
+      <td>22.3/<b>49.8</b></td>
+      <td>—/—</td></tr><tr><td>C 混合·共享</td>
+      <td>21/<b>50</b></td>
+      <td>19.2/<b>50</b></td>
+      <td>—/—</td></tr><tr><td>D 高读·隔离</td>
+      <td>85/<b>249</b></td>
+      <td>86.8/<b>249.2</b></td>
+      <td>—/—</td></tr><tr><td>E 高读·共享</td>
+      <td>77/<b>137</b></td>
+      <td>75.5/<b>233.3</b></td>
+      <td>—/—</td></tr>
+</table>
+<p class="muted">诊断口径:RTT ≈ 上行链路 + 下行回投(两段串行)。若 RTT ≈ 上行链路,说明延迟主导在 gateway→biz 处理面(限流/成员查询/发号/落库/扇出),网关转发与下行近乎免费。</p>
+
+<h3>3.2 轮间稳定性(全部原始轮次 + 中位选择 + 相对离散度)</h3>
+<table>
+<tr><th>场景</th><th>r1 p99(ms)</th><th>r2 p99(ms)</th><th>r3 p99(ms)</th><th>r4 p99(ms)</th><th>r5 p99(ms)</th><th>r6 p99(ms)</th><th>中位(落盘)</th><th>(max-min)/中位</th></tr>
+<tr><td>s11_aa</td><td>43<span class="muted">/s39200</span></td><td>44<span class="muted">/s39300</span></td><td><b>43</b>(r1)</td><td>2.3%</td></tr><tr><td>s12_pool_iso</td><td>40<span class="muted">/s39400</span></td><td>49<span class="muted">/s39300</span></td><td>54<span class="muted">/s39300</span></td><td><b>49</b>(r2)</td><td>28.6%</td></tr><tr><td>s12_pool_iso_read</td><td>47<span class="muted">/s39500</span></td><td>69<span class="muted">/s39500</span></td><td>43<span class="muted">/s39407</span></td><td>49<span class="muted">/s39500</span></td><td>75<span class="muted">/s39500</span></td><td><b>49</b>(r4)</td><td>65.3%</td></tr><tr><td>s12_pool_shared_read</td><td>57<span class="muted">/s39500</span></td><td>43<span class="muted">/s39477</span></td><td>50<span class="muted">/s39500</span></td><td>53<span class="muted">/s39400</span></td><td><b>50</b>(r3)</td><td>26.4%</td></tr><tr><td>s13_pool_iso_conc</td><td>602<span class="muted">/s39515</span></td><td>294<span class="muted">/s39507</span></td><td>193<span class="muted">/s39460</span></td><td>249<span class="muted">/s39377</span></td><td>307<span class="muted">/s39426</span></td><td>230<span class="muted">/s39362</span></td><td><b>249</b>(r4)</td><td>139.1%</td></tr><tr><td>s13_pool_shared_conc</td><td>137<span class="muted">/s39509</span></td><td>162<span class="muted">/s39532</span></td><td>122<span class="muted">/s39522</span></td><td>114<span class="muted">/s39551</span></td><td><b>137</b>(r1)</td><td>35%</td></tr>
+</table>
+<p class="muted">每格附 sent 数(斜杠后);离散度 &gt;30% 的档按 SOP §8.3 视为"本环境不可稳定复现",报告只给区间不给单点结论。</p>
+
+<h2>四、吞吐饱和扫描</h2><p class="muted">本期未跑 RATE 扫描(专项实验,见 data/_scenarios.json)。</p>
+
+<h2>五、专项场景</h2><p class="muted">本期未跑 S6/S7/扇出/HTTP 专项。</p>
+
+<h2>六、DB 连接池面(本期核心证据)</h2><table>
+    <tr><th>轮次</th><th>n</th><th>客户端 RTT p50/95/<b>99</b>/999(ms)</th><th>服务端 uplink p50/p99(ms)</th><th>慢读注入</th><th>读接口 /user/messages p50/p99(ms)</th><th>池占用峰值 write/read</th><th>pg_stat_activity 峰值</th><th>取连接平均等待 write/read(ms)</th></tr>
+    <tr><td>s11_aa_gateway_r1</td><td>39200</td>
+      <td>20/30/<b>43</b>/128</td>
+      <td>18.3/47.5</td>
+      <td>none<span class="muted">/0rps</span></td>
+      <td>—（本期无读流量）</td>
+      <td>28/0</td>
+      <td>49</td>
+      <td>3.07/—</td></tr><tr><td>s11_aa_gateway_r2</td><td>39300</td>
+      <td>21/32/<b>44</b>/65</td>
+      <td>18.6/49.3</td>
+      <td>none<span class="muted">/0rps</span></td>
+      <td>—（本期无读流量）</td>
+      <td>31/0</td>
+      <td>50</td>
+      <td>3.09/—</td></tr><tr><td>s12_pool_iso_gateway_r1</td><td>39400</td>
+      <td>22/31/<b>40</b>/74</td>
+      <td>19.3/48.8</td>
+      <td>none<span class="muted">/0rps</span></td>
+      <td>—（本期无读流量）</td>
+      <td>32/0</td>
+      <td>49</td>
+      <td>2.87/—</td></tr><tr><td>s12_pool_iso_gateway_r2</td><td>39300</td>
+      <td>22/34/<b>49</b>/75</td>
+      <td>19.8/49.5</td>
+      <td>none<span class="muted">/0rps</span></td>
+      <td>—（本期无读流量）</td>
+      <td>32/0</td>
+      <td>49</td>
+      <td>3.03/—</td></tr><tr><td>s12_pool_iso_gateway_r3</td><td>39300</td>
+      <td>21/33/<b>54</b>/80</td>
+      <td>19.1/57.9</td>
+      <td>none<span class="muted">/0rps</span></td>
+      <td>—（本期无读流量）</td>
+      <td>32/0</td>
+      <td>49</td>
+      <td>3.08/—</td></tr><tr><td>s12_pool_iso_read_gateway_r1</td><td>39500</td>
+      <td>23/36/<b>47</b>/66</td>
+      <td>20.7/49.8</td>
+      <td>open-loop-rps<span class="muted">/81.2rps</span></td>
+      <td>8.5/24.6<span class="muted">(客户端 27)</span></td>
+      <td>32/1</td>
+      <td>49</td>
+      <td>2.87/0</td></tr><tr><td>s12_pool_iso_read_gateway_r2</td><td>39500</td>
+      <td>24/40/<b>69</b>/118</td>
+      <td>22.6/81.4</td>
+      <td>open-loop-rps<span class="muted">/81.1rps</span></td>
+      <td>8.9/24.7<span class="muted">(客户端 25)</span></td>
+      <td>32/2</td>
+      <td>49</td>
+      <td>2.98/0</td></tr><tr><td>s12_pool_iso_read_gateway_r3</td><td>39407</td>
+      <td>23/36/<b>43</b>/53</td>
+      <td>21.4/49.5</td>
+      <td>open-loop-rps<span class="muted">/81.4rps</span></td>
+      <td>8.7/24.6<span class="muted">(客户端 26)</span></td>
+      <td>32/1</td>
+      <td>49</td>
+      <td>2.7/0</td></tr><tr><td>s12_pool_iso_read_gateway_r4</td><td>39500</td>
+      <td>24/37/<b>49</b>/71</td>
+      <td>22.3/49.8</td>
+      <td>open-loop-rps<span class="muted">/81.2rps</span></td>
+      <td>8.7/24.6<span class="muted">(客户端 26)</span></td>
+      <td>32/1</td>
+      <td>49</td>
+      <td>2.77/0</td></tr><tr><td>s12_pool_iso_read_gateway_r5</td><td>39500</td>
+      <td>24/37/<b>75</b>/113</td>
+      <td>22.6/71.5</td>
+      <td>open-loop-rps<span class="muted">/81.3rps</span></td>
+      <td>9.2/24.7<span class="muted">(客户端 23)</span></td>
+      <td>32/1</td>
+      <td>50</td>
+      <td>3.03/0</td></tr><tr><td>s12_pool_shared_read_gateway_r1</td><td>39500</td>
+      <td>21/32/<b>57</b>/84</td>
+      <td>19/56.7</td>
+      <td>open-loop-rps<span class="muted">/81.5rps</span></td>
+      <td>9/50.8<span class="muted">(客户端 61)</span></td>
+      <td>32/—</td>
+      <td>33</td>
+      <td>2.85/—</td></tr><tr><td>s12_pool_shared_read_gateway_r2</td><td>39477</td>
+      <td>21/32/<b>43</b>/67</td>
+      <td>19.3/49.5</td>
+      <td>open-loop-rps<span class="muted">/81.6rps</span></td>
+      <td>9.1/30<span class="muted">(客户端 39)</span></td>
+      <td>32/—</td>
+      <td>33</td>
+      <td>2.12/—</td></tr><tr><td>s12_pool_shared_read_gateway_r3</td><td>39500</td>
+      <td>21/32/<b>50</b>/86</td>
+      <td>19/48.5</td>
+      <td>open-loop-rps<span class="muted">/81.4rps</span></td>
+      <td>9/48.5<span class="muted">(客户端 56)</span></td>
+      <td>32/—</td>
+      <td>33</td>
+      <td>2.75/—</td></tr><tr><td>s12_pool_shared_read_gateway_r4</td><td>39400</td>
+      <td>21/32/<b>53</b>/78</td>
+      <td>19.2/60.8</td>
+      <td>open-loop-rps<span class="muted">/81.7rps</span></td>
+      <td>9.2/48.4<span class="muted">(客户端 50)</span></td>
+      <td>32/—</td>
+      <td>34</td>
+      <td>2.45/—</td></tr><tr><td>s13_pool_iso_conc_gateway_r1</td><td>39515</td>
+      <td>72/367/<b>602</b>/635</td>
+      <td>79/862.4</td>
+      <td>closed-loop-conc-40<span class="muted">/568.8rps</span></td>
+      <td>66.7/99.3<span class="muted">(客户端 147)</span></td>
+      <td>32/16</td>
+      <td>49</td>
+      <td>9.76/14</td></tr><tr><td>s13_pool_iso_conc_gateway_r2</td><td>39507</td>
+      <td>72/145/<b>294</b>/357</td>
+      <td>76/236.7</td>
+      <td>closed-loop-conc-40<span class="muted">/580.1rps</span></td>
+      <td>67.1/99.5<span class="muted">(客户端 152)</span></td>
+      <td>32/16</td>
+      <td>49</td>
+      <td>21.43/14.48</td></tr><tr><td>s13_pool_iso_conc_gateway_r3</td><td>39460</td>
+      <td>77/168/<b>193</b>/219</td>
+      <td>78.9/241.7</td>
+      <td>closed-loop-conc-40<span class="muted">/555rps</span></td>
+      <td>69.4/111.3<span class="muted">(客户端 151)</span></td>
+      <td>32/16</td>
+      <td>49</td>
+      <td>19.46/16.64</td></tr><tr><td>s13_pool_iso_conc_gateway_r4</td><td>39377</td>
+      <td>85/187/<b>249</b>/273</td>
+      <td>86.7/249.2</td>
+      <td>closed-loop-conc-40<span class="muted">/520.4rps</span></td>
+      <td>70/128.1<span class="muted">(客户端 153)</span></td>
+      <td>32/16</td>
+      <td>50</td>
+      <td>21.6/15.37</td></tr><tr><td>s13_pool_iso_conc_gateway_r5</td><td>39426</td>
+      <td>74/229/<b>307</b>/341</td>
+      <td>78.3/437.8</td>
+      <td>closed-loop-conc-40<span class="muted">/556.9rps</span></td>
+      <td>64.3/99.9<span class="muted">(客户端 150)</span></td>
+      <td>32/16</td>
+      <td>49</td>
+      <td>23.3/13.67</td></tr><tr><td>s13_pool_iso_conc_gateway_r6</td><td>39362</td>
+      <td>77/193/<b>230</b>/256</td>
+      <td>80.3/243.4</td>
+      <td>closed-loop-conc-40<span class="muted">/537.6rps</span></td>
+      <td>70/99.9<span class="muted">(客户端 154)</span></td>
+      <td>32/16</td>
+      <td>49</td>
+      <td>17.84/15.23</td></tr><tr><td>s13_pool_shared_conc_gateway_r1</td><td>39509</td>
+      <td>77/112/<b>137</b>/163</td>
+      <td>75.7/234.7</td>
+      <td>closed-loop-conc-40<span class="muted">/534.8rps</span></td>
+      <td>73.7/229.8<span class="muted">(客户端 164)</span></td>
+      <td>32/—</td>
+      <td>34</td>
+      <td>23.35/—</td></tr><tr><td>s13_pool_shared_conc_gateway_r2</td><td>39532</td>
+      <td>76/113/<b>162</b>/246</td>
+      <td>74.8/230.8</td>
+      <td>closed-loop-conc-40<span class="muted">/515.4rps</span></td>
+      <td>74.1/234.4<span class="muted">(客户端 175)</span></td>
+      <td>32/—</td>
+      <td>33</td>
+      <td>25.01/—</td></tr><tr><td>s13_pool_shared_conc_gateway_r3</td><td>39522</td>
+      <td>81/107/<b>122</b>/145</td>
+      <td>76.3/235.8</td>
+      <td>closed-loop-conc-40<span class="muted">/505.2rps</span></td>
+      <td>75.1/232.8<span class="muted">(客户端 165)</span></td>
+      <td>32/—</td>
+      <td>33</td>
+      <td>24.04/—</td></tr><tr><td>s13_pool_shared_conc_gateway_r4</td><td>39551</td>
+      <td>70/93/<b>114</b>/143</td>
+      <td>73.2/175.5</td>
+      <td>closed-loop-conc-40<span class="muted">/577rps</span></td>
+      <td>70.6/181.3<span class="muted">(客户端 147)</span></td>
+      <td>32/—</td>
+      <td>33</td>
+      <td>17.85/—</td></tr></table>
+    <p class="muted">「服务端 uplink p50/p99」= gateway_uplink_duration_seconds 在稳态窗(消息速率 ≥ 峰值 50% 的区间、丢弃前 10s)内用 increase() 求分位;尾部受桶宽影响(桶界 …0.25/0.5/1/2.5s),p99 落在宽桶内时是插值、可能高于客户端实测 max。「读接口」= http_request_duration_seconds{route="/user/messages"} 同窗分位,与客户端注入侧分位互校。「取连接平均等待」= db_pool_acquire_wait_seconds_total 增量 ÷ db_pool_acquire_count_total 增量。</p>
+
+<h2>七、深入分析(详见配套 markdown 报告)</h2>
+<p>本 HTML 为数据自动汇总;场景间交叉诊断、DB 面按 model 分线、池占用与取连接等待的逐秒形态、下行双通道 direct/fallback 比例、正确性校验与遗留问题,见同目录 markdown 报告与 <code>shots/</code>(Prometheus 区间快照,截图替代方案)。</p>
+
+<p class="muted" style="margin-top:40px;border-top:1px solid var(--grid);padding-top:12px">本报告由 <code>perf/gen-report-v2.mjs</code> 从真实压测 JSON 自动生成(内联 SVG,无外网依赖);原始数据见同目录 <code>data/</code>。</p>
+</body></html>

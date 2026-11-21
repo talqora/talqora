@@ -27,7 +27,7 @@ var s3Client *minio.Client
 
 // NewPG 建立写库 pgxpool 连接池并 ping 验证。
 func NewPG(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := newPool(ctx, url)
+	pool, err := newPool(ctx, url, maxConnsFromEnv())
 	if err != nil {
 		return nil, err
 	}
@@ -36,14 +36,21 @@ func NewPG(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// NewRO 建立只读副本连接池(V3 §4.1 读写分离:读接口走副本,读不挤占写路径)。
-// url 为空时回退写库连接池(单实例部署零改动)。
+// NewRO 建立只读池(V3 §4.1 读写分离)。
+//
+// 与旧行为的关键差别(方向 F,报告 §5.4):未配置 PG_READONLY_URL 时**不再与写池共用**,
+// 而是连同一个库、另开一个池对象。隔离的目的不是扩容,而是把慢读关进自己的隔间——
+// 池对象独立,队头阻塞就被切断(即便连的是同一个库)。默认 16 条(读多但单条短)。
 func NewRO(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	if strings.TrimSpace(url) == "" {
-		roPool = pgPool
-		return roPool, nil
+		// PG_RO_ISOLATION=0 回退到旧行为(读池=写池),仅用于同轮 A/B 单变量对照。
+		if os.Getenv("PG_RO_ISOLATION") == "0" {
+			roPool = pgPool
+			return roPool, nil
+		}
+		url = pgPool.Config().ConnString() // 同库不同池
 	}
-	pool, err := newPool(ctx, url)
+	pool, err := newPool(ctx, url, roMaxConnsFromEnv())
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +60,7 @@ func NewRO(ctx context.Context, url string) (*pgxpool.Pool, error) {
 }
 
 // newPool 池工厂:sslmode 补全(dev 语义) + 计时 tracer + 上限。
-func newPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
+func newPool(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, error) {
 	// 本地 dev 的 DATABASE_URL 无 sslmode 参数(Prisma 默认容忍明文),pgx 默认 prefer 会因
 	// "SSL is not enabled on the server" 失败;未显式指定 sslmode 时补 disable(dev 语义)。
 	if !strings.Contains(url, "sslmode=") {
@@ -68,7 +75,7 @@ func newPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	cfg.ConnConfig.Tracer = &queryTracer{}
-	cfg.MaxConns = maxConnsFromEnv()
+	cfg.MaxConns = maxConns
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -80,8 +87,11 @@ func newPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// defaultMaxConns 连接池默认上限。
+// defaultMaxConns 写池默认上限。
 const defaultMaxConns = 32
+
+// defaultROMaxConns 只读池默认上限(同库不同池,避免 32+32 撞 max_connections=100)。
+const defaultROMaxConns = 16
 
 // maxConnsFromEnv 连接池上限,PG_MAX_CONNS 可配(默认 32)。
 // 报告 §4.5:2 副本 × 32 已占 max_connections=100 的 69%,扩副本前必须先能调这个值。
@@ -90,6 +100,14 @@ func maxConnsFromEnv() int32 {
 		return int32(v)
 	}
 	return defaultMaxConns
+}
+
+// roMaxConnsFromEnv 只读池上限,PG_RO_MAX_CONNS 可配(默认 16)。
+func roMaxConnsFromEnv() int32 {
+	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv("PG_RO_MAX_CONNS"))); err == nil && v > 0 {
+		return int32(v)
+	}
+	return defaultROMaxConns
 }
 
 // NewRedis 建立 go-redis 客户端并 ping 验证。

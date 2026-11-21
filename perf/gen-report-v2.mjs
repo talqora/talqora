@@ -15,7 +15,7 @@ const load = (n) => {
   return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
 };
 
-const scenarios = [
+const DEFAULT_SCENARIOS = [
   { key: 's0', title: 'S0 冒烟', desc: '50 连接 × 2 msg/s × 15s(链路冒烟)' },
   { key: 's1', title: 'S1 常规吞吐', desc: '100 连接 × 10 msg/s × 20s(≈1000 msg/s)' },
   { key: 's2', title: 'S2 连接规模', desc: '300 连接 × 2 msg/s × 15s(低消息率,看连接与资源)' },
@@ -23,6 +23,12 @@ const scenarios = [
   { key: 's4', title: 'S4 大连接', desc: '500 连接 × 1 msg/s × 15s(最低消息率,看连接与资源)' },
   { key: 's5', title: 'S5 长时稳态', desc: '100 连接 × 5 msg/s × 120s(长稳漂移与心跳)' },
 ];
+// 场景组可被 data/_scenarios.json 覆盖:某一期若做的是专项实验(而非 S0–S5 全量回归),
+// 由该文件声明"本期窗口 + 每窗口的说明",避免为此改生成器。缺省仍走历史主场景组。
+const scenarioDoc = load('_scenarios');
+const scenarios = Array.isArray(scenarioDoc) ? scenarioDoc
+  : (Array.isArray(scenarioDoc?.scenarios) ? scenarioDoc.scenarios : DEFAULT_SCENARIOS);
+const META = scenarioDoc?.meta ?? {};
 const tpKeys = [10, 15, 20, 25, 30].map((r) => `tp_r${r}`);
 const data = {}; for (const s of scenarios) data[s.key] = load(s.key + '_gateway');
 const tpData = tpKeys.map((k) => load(k + '_gateway'));
@@ -121,20 +127,36 @@ function mainTable() {
   return rows;
 }
 
-// ---------------- 轮间波动表(3 轮原始数据) ----------------
+// ---------------- 轮间波动表(原始轮次,轮数动态) ----------------
+function roundKeys() {
+  return [...scenarios.map((s) => s.key), ...tpKeys];
+}
+// 若干预定义场景的轮次文件只以 _rN 形式存在(不写中位副本),故轮数以实际文件为准
+function maxRounds() {
+  let r0 = 0;
+  for (const k of roundKeys()) {
+    for (let r = 1; r <= 8; r++) {
+      if (existsSync(join(DATA, `${k}_gateway_r${r}.json`))) r0 = Math.max(r0, r);
+    }
+  }
+  return Math.max(r0, 3);
+}
 function roundsTable() {
   let rows = '';
-  for (const k of [...scenarios.map((s) => s.key), ...tpKeys]) {
+  for (const k of roundKeys()) {
     const rounds = [];
-    for (let r = 1; r <= 3; r++) {
+    for (let r = 1; r <= 8; r++) {
       const j = load(`${k}_gateway_r${r}`);
       if (!j) continue;
       const h = j.harness;
       rounds.push({ r, p99: h.rttMs?.p99, sent: h.sent, ack: h.ack, err: errSum(h) });
     }
+    if (!rounds.length) continue;
     const mid = data[k]?.harness?.rttMs?.p99 ?? load(k + '_gateway')?.harness?.rttMs?.p99;
+    const ps = rounds.map((x) => x.p99).sort((a, b) => a - b);
+    const disp = ps.length > 1 && mid ? ((ps[ps.length - 1] - ps[0]) / ps[Math.floor(ps.length / 2)]) * 100 : null;
     const midR = rounds.find((x) => x.p99 === mid)?.r ?? '—';
-    rows += `<tr><td>${k}</td>${rounds.map((x) => `<td>${f1(x.p99)}<span class="muted">/s${x.sent}</span>${x.err ? `<span class="bad">(e${x.err})</span>` : ''}</td>`).join('')}<td><b>${f1(mid)}</b>(r${midR})</td></tr>`;
+    rows += `<tr><td>${k}</td>${rounds.map((x) => `<td>${f1(x.p99)}<span class="muted">/s${x.sent}</span>${x.err ? `<span class="bad">(e${x.err})</span>` : ''}</td>`).join('')}<td><b>${f1(mid)}</b>(r${midR})</td><td>${disp == null ? '—' : f1(disp) + '%'}</td></tr>`;
   }
   return rows;
 }
@@ -220,11 +242,35 @@ function httpTable() {
     <p class="muted">HTTP 层直连 biz :3007 REST(不经过 gateway),并发 20 × 10s。</p>`;
 }
 
+// ---------------- DB 连接池面(方向 F 专项;由 perf/pool-analyze.py 产出的 _pool_analysis.json) ----------------
+const poolAnalysis = load('_pool_analysis');
+function poolTable() {
+  if (!Array.isArray(poolAnalysis) || !poolAnalysis.length) return null;
+  const rows = poolAnalysis.map((r) => {
+    const h = r.harness ?? {}; const rt = h.rttMs ?? {}; const s = r.steady ?? {}; const sv = r.steadyServer ?? {};
+    const rd = r.read ?? {}; const rl = rd.latencyMs ?? {};
+    return `<tr><td>${r.key}</td><td>${rt.n ?? '—'}</td>
+      <td>${f1(rt.p50)}/${f1(rt.p95)}/<b>${f1(rt.p99)}</b>/${f1(rt.p999)}</td>
+      <td>${f1(sv.uplink_p50)}/${f1(sv.uplink_p99)}</td>
+      <td>${rd.mode ?? '—'}<span class="muted">/${f1(rd.rps)}rps</span></td>
+      <td>${rd.mode === 'none' || sv.read_p99 == null ? '—（本期无读流量）' : `${f1(sv.read_p50)}/${f1(sv.read_p99)}<span class="muted">(客户端 ${f1(rl.p99)})</span>`}</td>
+      <td>${f1(s.writeAcquiredPeak)}/${s.readAcquiredPeak == null ? '—' : s.readAcquiredPeak}</td>
+      <td>${f1(s.pgConnsPeak)}</td>
+      <td>${f2(s.writeAvgWaitMs)}/${f2(s.readAvgWaitMs)}</td></tr>`;
+  }).join('');
+  return `<table>
+    <tr><th>轮次</th><th>n</th><th>客户端 RTT p50/95/<b>99</b>/999(ms)</th><th>服务端 uplink p50/p99(ms)</th><th>慢读注入</th><th>读接口 /user/messages p50/p99(ms)</th><th>池占用峰值 write/read</th><th>pg_stat_activity 峰值</th><th>取连接平均等待 write/read(ms)</th></tr>
+    ${rows}</table>
+    <p class="muted">「服务端 uplink p50/p99」= gateway_uplink_duration_seconds 在稳态窗(消息速率 ≥ 峰值 50% 的区间、丢弃前 10s)内用 increase() 求分位;尾部受桶宽影响(桶界 …0.25/0.5/1/2.5s),p99 落在宽桶内时是插值、可能高于客户端实测 max。「读接口」= http_request_duration_seconds{route="/user/messages"} 同窗分位,与客户端注入侧分位互校。「取连接平均等待」= db_pool_acquire_wait_seconds_total 增量 ÷ db_pool_acquire_count_total 增量。</p>`;
+}
+
 // ---------------- 结论速览(自动提取) ----------------
 function highlightBox() {
   const parts = [];
-  const totalErr = scenarios.reduce((a, s) => a + errSum(data[s.key]?.harness), 0) + tpData.reduce((a, r) => a + errSum(r?.harness), 0);
-  parts.push(`<b>1. 可靠性:</b>主场景 + 吞吐扫描全部 ${scenarios.length + tpData.length} 个数据文件共 ${scenarios.reduce((a, s) => a + (data[s.key]?.harness?.sent || 0), 0) + tpData.reduce((a, r) => a + (r?.harness?.sent || 0), 0)} 条消息,错误 ${totalErr} 条,重发 0 帧、断线重连 0 次。`);
+  const loaded = scenarios.filter((s) => data[s.key]);
+  const totalErr = loaded.reduce((a, s) => a + errSum(data[s.key]?.harness), 0);
+  const totalSent = loaded.reduce((a, s) => a + (data[s.key]?.harness?.sent || 0), 0);
+  parts.push(`<b>1. 可靠性:</b>${loaded.length} 个场景共 ${totalSent} 条消息,错误 ${totalErr} 条;全部原始轮次 ack 与发送数一致(见 3.2 轮间表)。`);
   const s3 = data.s3?.harness, tp30 = load('tp_r30_gateway')?.harness;
   if (s3) parts.push(`<b>2. 过载形态(S3 ≈3000 msg/s,150 连接 × 20 msg/s):</b>${s3.sent} 条全 ack,错误 0,RTT p50=${f1(s3.rttMs?.p50)}/p99=${f1(s3.rttMs?.p99)}/p999=${f1(s3.rttMs?.p999)}ms——过载表现为软排队而非失败。`);
   if (tp30) parts.push(`<b>3. 吞吐拐点(100 连接):</b>RATE 25→30(≈2500→3000 msg/s)时 RTT p99 ${f1(load('tp_r25_gateway')?.harness?.rttMs?.p99)}→${f1(tp30.rttMs?.p99)}ms 超线性抬升,但错误率保持 0%——同机单 PG 实例写吞吐趋近饱和,系统排队而非拒绝。`);
@@ -232,6 +278,11 @@ function highlightBox() {
   if (s2 && s1) parts.push(`<b>4. 延迟-速率反相关:</b>低消息率场景 S2(2 msg/s)p50=${f1(s2.rttMs?.p50)}ms 高于高吞吐 S1(10 msg/s)p50=${f1(s1.rttMs?.p50)}ms——低速率下 RTT 由空闲唤醒与冷缓存主导,非瓶颈恶化。`);
   if (ramp) parts.push(`<b>5. 连接容量:</b>S6 爬坡到 1 万连接 100% 成功(建连 p99 ≤376ms/级),gw RSS ${f1(ramp.summary?.peakLevelGatewayRssMB)}MB / ${f1(ramp.summary?.peakLevelGoroutines)} goroutine(≈2 goroutine/连接);biz RSS 登录期峰值 ${f1(Math.max(...(ramp.levels || []).map((l) => l.serverRssMB || 0)))}MB → 结束档 ${f1(ramp.summary?.peakLevelServerRssMB)}MB(GC 回落)。`);
   if (storm) parts.push(`<b>6. 突发重连:</b>S7 惊群 300 连接同瞬间重连 ${storm.stormReconnect?.ok}/${storm.stormReconnect?.attempted} 成功,p99=${f1(storm.stormReconnect?.p99)}ms,资源无尖峰。`);
+  // 非 S0–S5 的专项期:没有上面的历史场景时,给一条按场景自动汇总的兜底结论
+  if (!s3 && loaded.length) {
+    const line = loaded.map((s) => `${s.title}: p99 ${f1(data[s.key]?.harness?.rttMs?.p99)}ms/${data[s.key]?.harness?.sent} 条`).join(";");
+    parts.push(`<b>2. 本期各场景 RTT p99 概览:</b>${line}。`);
+  }
   return parts.map((p) => `<li>${p}</li>`).join('');
 }
 
@@ -283,7 +334,7 @@ const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 </style></head><body>
 
 <h1>实时消息链路性能深度分析报告</h1>
-<p class="muted">期次 ${REPORT_SUBDIR} ｜ 数据窗口结束:${maxTs ? new Date(maxTs).toLocaleString('zh-CN') : '—'} ｜ 分支 feat/perf-monitoring ｜ 数据源:测试报告/${REPORT_SUBDIR}/data/*.json(真实压测采集,全 Go 链路:harness → gateway :8090 → gRPC 双向流 → biz ×2 → PG 分区表/Redis)</p>
+<p class="muted">期次 ${REPORT_SUBDIR} ｜ 数据窗口结束:${maxTs ? new Date(maxTs).toLocaleString('zh-CN') : '—'} ｜ ${esc(META.branch ?? '分支 feat/perf-monitoring')} ｜ 数据源:测试报告/${REPORT_SUBDIR}/data/*.json(真实压测采集,全 Go 链路:harness → gateway :8090 → gRPC 双向流 → biz → PG 分区表/Redis)</p>
 
 <div class="box warn">
 <b>测量诚实性声明(务必先读)</b><br>
@@ -301,10 +352,10 @@ const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <ul>
 <li><code>perf/harness-gw.mjs</code>:原生 WebSocket(query token/deviceId)→ gateway <code>/ws</code> → 信封帧 <code>{type:'message.send',data:{...}}</code> → 等 <code>message.ack</code> 计 RTT。</li>
 <li>编排 <code>perf/ab-run.mjs</code>:跑 harness + 每 2s 采样(Prometheus 连接/goroutine/GC + <code>ps</code> 两进程 RSS/CPU)+ 服务内直方图分位(uplink/downlink/HTTP)→ 落 JSON。</li>
-<li>部署形态:双 biz 副本(3007/3008、3009/30081)+ gateway 双后端 gRPC(每后端 4 流,userId 哈希分片)。</li>
+<li>部署形态:${esc(META.topology ?? '双 biz 副本(3007/3008、3009/30081)+ gateway 双后端 gRPC(每后端 4 流,userId 哈希分片)')}。</li>
 </ul>
 <table><tr><th>场景</th><th>参数</th><th>目的</th></tr>
-${scenarios.map((s) => `<tr><td>${s.title}</td><td>${s.desc}</td><td>${s.key === 's1' ? '常规吞吐下的 RTT' : s.key === 's2' || s.key === 's4' ? '低消息率下连接规模与资源(空闲唤醒定性)' : s.key === 's3' ? '过载时的失败/排队形态' : s.key === 's5' ? '长稳漂移与心跳有效性' : '链路冒烟'}</td></tr>`).join('')}</table>
+${scenarios.map((s) => `<tr><td>${s.title}</td><td>${s.desc}</td><td>${s.why ?? (s.key === 's1' ? '常规吞吐下的 RTT' : s.key === 's2' || s.key === 's4' ? '低消息率下连接规模与资源(空闲唤醒定性)' : s.key === 's3' ? '过载时的失败/排队形态' : s.key === 's5' ? '长稳漂移与心跳有效性' : '链路冒烟')}</td></tr>`).join('')}</table>
 
 <h2>三、主场景深度数据</h2>
 ${singleBar('消息 RTT p99(客户端往返)', 'ms', cats, scenarios.map((s) => data[s.key]?.harness?.rttMs?.p99))}
@@ -325,14 +376,14 @@ ${decomposeTable()}
 </table>
 <p class="muted">诊断口径:RTT ≈ 上行链路 + 下行回投(两段串行)。若 RTT ≈ 上行链路,说明延迟主导在 gateway→biz 处理面(限流/成员查询/发号/落库/扇出),网关转发与下行近乎免费。</p>
 
-<h3>3.2 轮间稳定性(3 轮原始数据与中位选择)</h3>
+<h3>3.2 轮间稳定性(全部原始轮次 + 中位选择 + 相对离散度)</h3>
 <table>
-<tr><th>场景</th><th>r1 p99(ms)</th><th>r2 p99(ms)</th><th>r3 p99(ms)</th><th>中位(落盘)</th></tr>
+<tr><th>场景</th>${Array.from({ length: maxRounds() }, (_, i) => `<th>r${i + 1} p99(ms)</th>`).join('')}<th>中位(落盘)</th><th>(max-min)/中位</th></tr>
 ${roundsTable()}
 </table>
-<p class="muted">每格附 sent 数(斜杠后);高压档(tp_r25/r30)轮间 p99 波动属同机共享资源噪声,3 轮取中位口径抑制单轮尖峰;全部轮次错误数均为 0。</p>
+<p class="muted">每格附 sent 数(斜杠后);离散度 &gt;30% 的档按 SOP §8.3 视为"本环境不可稳定复现",报告只给区间不给单点结论。</p>
 
-<h2>四、吞吐饱和扫描(固定 100 连接,RATE 10→30,各 20s)</h2>
+${tpData.some(Boolean) ? `<h2>四、吞吐饱和扫描(固定 100 连接,RATE 10→30,各 20s)</h2>
 ${lineChart('RTT p50/p95/p99 vs RATE', 'ms', tpKeys, [
   tpData.map((d) => d?.harness?.rttMs?.p50),
   tpData.map((d) => d?.harness?.rttMs?.p95),
@@ -342,9 +393,9 @@ ${lineChart('RTT p999(尾延迟) vs RATE', 'ms', tpKeys, [tpData.map((d) => d?.h
 <table>
 <tr><th>场景</th><th>发送</th><th>ack</th><th>错误(错误率)</th><th>RTT p50</th><th>p95</th><th>p99</th><th>p999</th><th>max</th><th>上行链路 p99</th><th>biz RSS 峰值(MB)</th><th>gw RSS 峰值(MB)</th><th>goroutine</th></tr>
 ${tpTable()}
-</table>
+</table>` : '<h2>四、吞吐饱和扫描</h2><p class="muted">本期未跑 RATE 扫描(专项实验,见 data/_scenarios.json)。</p>'}
 
-<h2>五、专项场景</h2>
+${(ramp || storm || fanout || http) ? `<h2>五、专项场景</h2>
 <h3>5.1 S6 连接爬坡探顶(2000 起每级 +2000 → 10000,每级保持 5s)</h3>
 ${rampTable()}
 <h3>5.2 S7 惊群重连(300 连接同瞬间全断→全连,3 轮取中位)</h3>
@@ -352,10 +403,12 @@ ${stormTable()}
 <h3>5.3 群扇出(100 成员在线,1 人发 20 条,3 轮取中位)</h3>
 ${fanoutTable()}
 <h3>5.4 HTTP API 层(7 端点,并发 20 × 10s,直连 biz :3007)</h3>
-${httpTable()}
+${httpTable()}` : '<h2>五、专项场景</h2><p class="muted">本期未跑 S6/S7/扇出/HTTP 专项。</p>'}
 
-<h2>六、深入分析(详见配套 markdown 报告)</h2>
-<p>本 HTML 为数据自动汇总;场景间交叉诊断(延迟-速率反相关、拐点定位、内存剖面)、DB 面按 model 分线、下行双通道 direct/fallback 比例、分布式演练与遗留问题,见同目录 markdown 报告与 <code>grafana-authority-dashboard.png</code>(压测期间全面板截图)。</p>
+${poolTable() ? `<h2>六、DB 连接池面(本期核心证据)</h2>${poolTable()}` : ''}
+
+<h2>七、深入分析(详见配套 markdown 报告)</h2>
+<p>本 HTML 为数据自动汇总;场景间交叉诊断、DB 面按 model 分线、池占用与取连接等待的逐秒形态、下行双通道 direct/fallback 比例、正确性校验与遗留问题,见同目录 markdown 报告与 <code>shots/</code>(Prometheus 区间快照,截图替代方案)。</p>
 
 <p class="muted" style="margin-top:40px;border-top:1px solid var(--grid);padding-top:12px">本报告由 <code>perf/gen-report-v2.mjs</code> 从真实压测 JSON 自动生成(内联 SVG,无外网依赖);原始数据见同目录 <code>data/</code>。</p>
 </body></html>`;

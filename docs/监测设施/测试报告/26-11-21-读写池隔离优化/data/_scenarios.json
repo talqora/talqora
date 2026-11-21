@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "branch": "分支 main @ c3be1ae（perf(biz): 读写连接池物理隔离，方向 F）",
+    "topology": "单 biz 副本（:3007 HTTP / :3008 gRPC）+ 单 gateway（:8090）+ 单 PG 实例（colima 容器），压测端与 biz/gateway 同机；A/C 两臂用同一 gateway 与同一二进制，只切 PG_RO_ISOLATION"
+  },
+  "scenarios": [
+    {
+      "key": "s11_aa",
+      "title": "A/A 底噪",
+      "desc": "100 连接 × 20 msg/s × 20s / RAMP=8，无读注入，隔离开，连跑 2 次",
+      "why": "本轮噪声底噪（§6 阶段 2 前置）：判「哪些差异不构成结论」"
+    },
+    {
+      "key": "s12_pool_iso",
+      "title": "A 纯写·隔离",
+      "desc": "100 连接 × 20 msg/s × 20s / RAMP=8，无读注入，PG_RO_ISOLATION=1（读池 16 / 写池 32）",
+      "why": "写路径基线：读侧空闲时写路径的 RTT 与池占用"
+    },
+    {
+      "key": "s12_pool_iso_read",
+      "title": "B 混合·隔离",
+      "desc": "同写负载 + 开环注入 /user/messages?all=1（实测 81 rps，单请求 10ms/855KB），PG_RO_ISOLATION=1",
+      "why": "假设验证：读写池隔离后，慢读是否还拖累写路径"
+    },
+    {
+      "key": "s12_pool_shared_read",
+      "title": "C 混合·共享",
+      "desc": "与 B 完全同负载，但 PG_RO_ISOLATION=0（读池 = 写池 = 32）",
+      "why": "对照臂：未隔离时慢读与写路径抢同一个 32 连接池"
+    },
+    {
+      "key": "s13_pool_iso_conc",
+      "title": "D 高读·隔离",
+      "desc": "同写负载 + 40 常驻并发慢读（≈540 rps），PG_RO_ISOLATION=1",
+      "why": "补充强度：把读池真正打满（16/16），看隔离能否挡住写路径劣化"
+    },
+    {
+      "key": "s13_pool_shared_conc",
+      "title": "E 高读·共享",
+      "desc": "与 D 完全同负载，但 PG_RO_ISOLATION=0",
+      "why": "补充对照：读把共享 32 池占满时的写路径形态"
+    }
+  ]
+}
