@@ -44,6 +44,11 @@ const chatSlice = createSlice({
     initGlobalMessages(state, action: PayloadAction<Message[]>) {
       state.globalMessages = action.payload;
     },
+    // 向上翻历史:把更早的一页插到头部(必须是升序,调用方负责按 seq 排好序)
+    prependGlobalMessages(state, action: PayloadAction<Message[]>) {
+      if (action.payload.length === 0) return;
+      state.globalMessages = [...action.payload, ...state.globalMessages];
+    },
     addGlobalMessage(state, action: PayloadAction<Message>) {
       // globalMessages 是「当前打开会话」的消息数组（点开会话时由 initGlobalMessages 整体替换）。
       // 故收到 socket 新消息时，只有属于当前会话的才追加；其他会话的消息只更新 lastMessages 预览，
@@ -93,7 +98,7 @@ const chatSlice = createSlice({
 });
 
 //chatSlice.actions 是 createSlice 自动生成的一个对象，包含了所有的 action creators工厂函数，用于创建action修改state
-export const { initGlobalMessages, initGlobalUserConversations, initGlobalConversations, addGlobalMessage,
+export const { initGlobalMessages, prependGlobalMessages, initGlobalUserConversations, initGlobalConversations, addGlobalMessage,
                 addUserConversation, addConversation, initGlobalFriendList, addGlobalFriend, initGlobalFriendInfoList, addGlobalFriendInfo, initActiveConversation, 
                 initLastMessages, addLastMessage } = chatSlice.actions;
 

@@ -3,13 +3,12 @@ import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { Conversation } from '@/globalType/chat';
 import type { Message } from '@/globalType/message';
-import { List } from 'antd';
 import chatViewStyle from './style.module.scss';
 import { wsClient } from '@/ws/wsClient';
 import { reportRealtimeRtt } from '@/rum';
-import { getConversationMessages } from '@/globalApi/chatApi';
-import { initGlobalMessages, initActiveConversation, addConversation } from '@/store/chatStore';
-import type { ApiResponse } from '@/globalType/apiResponse';
+import { getConversationMessages, type MessagesPage } from '@/globalApi/chatApi';
+import { initGlobalMessages, prependGlobalMessages, initActiveConversation, addConversation } from '@/store/chatStore';
+import VirtualList from '@/globalComponents/virtualList';
 import type { RootState } from '@/store/rootStore';
 import DisplayItem from '@/globalComponents/displayItem';
 import SearchHeader from '@/globalComponents/searchHeader';
@@ -69,15 +68,56 @@ function ChatView() {
     const handleClickConversation = useCallback((conversationId: string) => {
         navigate(`/chat/${conversationId}`); // 仅改 URL,实际选中/拉取由下方 effect 统一处理
     }, [navigate]);
+    // 历史分页:服务端默认一页 50 条(报告问题03),滚动到顶部自动加载更早。
+    const [history, setHistory] = useState<{ hasMore: boolean; beforeSeq: number }>({ hasMore: false, beforeSeq: 0 });
+    const [loadingEarlier, setLoadingEarlier] = useState(false);
+
     // URL 是会话选中的单一入口:路由参数变 → 同步 Redux 当前会话 + 拉取消息。
     // 浏览器/移动端返回改变 URL,经此 effect 回灌 Redux,列表↔详情随之切换。
     useEffect(() => {
         dispatch(initActiveConversation(routeConversationId ?? null));
-        if (!routeConversationId) return;
-        getConversationMessages(routeConversationId).then((res: ApiResponse<Message[]>) => {
+        if (!routeConversationId) {
+            setHistory({ hasMore: false, beforeSeq: 0 });
+            return;
+        }
+        let alive = true;
+        getConversationMessages(routeConversationId).then((res: MessagesPage) => {
+            if (!alive) return;
             dispatch(initGlobalMessages(res.data ?? []));
+            setHistory({ hasMore: Boolean(res.hasMore), beforeSeq: res.beforeSeq ?? 0 });
         });
+        return () => {
+            alive = false;
+        };
     }, [routeConversationId, dispatch]);
+
+    // 向上翻历史:取 beforeSeq 之前的一页,反转成升序后插到头部,并按「距底部距离」锚定视口。
+    const loadEarlier = useCallback(async () => {
+        if (!routeConversationId || !history.hasMore || loadingEarlier) return;
+        setLoadingEarlier(true);
+        const box = chatBodyRef.current;
+        const fromBottom = box ? box.scrollHeight - box.scrollTop : 0;
+        try {
+            const res = await getConversationMessages(routeConversationId, {
+                beforeSeq: history.beforeSeq || undefined,
+            });
+            const asc = [...(res.data ?? [])].reverse(); // 该分支返回 seq DESC,反转成升序
+            if (asc.length === 0) {
+                setHistory({ hasMore: false, beforeSeq: 0 });
+                return;
+            }
+            dispatch(prependGlobalMessages(asc));
+            const oldest = asc[0].seq ?? 0;
+            setHistory({ hasMore: Boolean(res.hasMore) && oldest > 0, beforeSeq: oldest });
+            // 虚拟列表总高变化后,按「距底部距离」还原视口,避免内容跳动
+            requestAnimationFrame(() => {
+                const el = chatBodyRef.current;
+                if (el && fromBottom > 0) el.scrollTop = el.scrollHeight - fromBottom;
+            });
+        } finally {
+            setLoadingEarlier(false);
+        }
+    }, [routeConversationId, history.hasMore, history.beforeSeq, loadingEarlier, dispatch]);
     // 解析会话id，获取好友id
     const parseConversationId = (conversationId: string) => {
         const tp = conversationId.split('_');
@@ -114,15 +154,22 @@ function ChatView() {
         return d.toDateString() === now.toDateString() ? hhmm : `${d.getMonth() + 1}/${d.getDate()} ${hhmm}`;
     };
 
-    // 消息列表滚动条始终在底部
+    // 贴底策略:新消息 / 切换会话时滚到底;向上加载历史时不打扰当前视口位置
+    const lastStickRef = useRef<{ conv: string | null; lastId?: string | number }>({ conv: null });
     useEffect(() => {
-        // 注： ref不要绑定错了、一定要if判断存在，不然dom没渲染完成也会执行
-        if (chatBodyRef.current) {
-            // scrollTop：当前滚动条距离顶部的像素值（可读可写）
-            // scrollHeight：内容总高度（只读）
-            // clientHeight：可视区域高度（只读）
-            chatBodyRef.current.scrollTop = chatBodyRef.current.scrollHeight;
-        }
+        const el = chatBodyRef.current;
+        if (!el) return;
+        const lastId = messages.length > 0 ? messages[messages.length - 1].id : undefined;
+        const prev = lastStickRef.current;
+        const shouldStick = prev.conv !== (activeConversation ?? null) || prev.lastId !== lastId;
+        lastStickRef.current = { conv: activeConversation ?? null, lastId };
+        if (!shouldStick) return;
+        // 虚拟列表首帧按估算高度排版,测量回填后再贴一次底
+        el.scrollTop = el.scrollHeight;
+        requestAnimationFrame(() => {
+            const box = chatBodyRef.current;
+            if (box) box.scrollTop = box.scrollHeight;
+        });
     }, [messages, activeConversation]);
 
     // 点击外部关闭好友资料卡
@@ -435,46 +482,49 @@ function ChatView() {
                                 />
                             </div>
                         </div>
-                        {/* 消息列表 */}
-                        <div className={chatViewStyle.chat_body} ref={chatBodyRef}>
-                            <List
-                                className={chatViewStyle.message_list}
-                                dataSource={messages}
-                                renderItem={(msg: Message, index: number) => {
-                                    const isSelf = msg.senderId === userId;
-                                    const inGroup = isGroupConv(activeConversation!);
-                                    const friendId = parseConversationId(activeConversation!);
-                                    // 群聊:头像取「发送者」的;单聊取会话对方的
-                                    const peerId = inGroup ? msg.senderId : friendId;
-                                    const avatarSrc = isSelf
-                                        ? (userAvatar ? buildServerUrl(userAvatar) : defaultAvatar)
-                                        : (globalFriendInfoList[peerId]?.avatar ? buildServerUrl(globalFriendInfoList[peerId].avatar) : defaultAvatar);
-                                    return (
-                                        <List.Item className={chatViewStyle.msg_item}>
-                                            {shouldShowTime(messages, index) && (
-                                                <div className={chatViewStyle.time_sep}>{formatMsgTime(msg)}</div>
-                                            )}
-                                            <div className={isSelf ? chatViewStyle.self_msg : chatViewStyle.other_msg}>
-                                                <img
-                                                    className={chatViewStyle.msg_avatar}
-                                                    src={avatarSrc}
-                                                    alt=""
-                                                    onClick={isSelf || inGroup ? undefined : (e) => openFriendCard(friendId, e)}
-                                                />
-                                                <div className={chatViewStyle.msg_main}>
-                                                    {isGroupConv(activeConversation!) && !isSelf && (
-                                                        <div className={chatViewStyle.msg_sender}>
-                                                            {globalFriendInfoList[msg.senderId]?.username ?? ''}
-                                                        </div>
-                                                    )}
-                                                    {renderMessageContent(msg, isSelf)}
-                                                </div>
+                        {/* 消息列表:虚拟化渲染 + 滚动到顶自动加载更早历史 */}
+                        <VirtualList
+                            className={chatViewStyle.chat_body}
+                            containerRef={chatBodyRef}
+                            items={messages}
+                            estimateItemHeight={64}
+                            overscan={8}
+                            getItemKey={(msg) => msg.id ?? `seq-${msg.seq}`}
+                            onReachStart={loadEarlier}
+                            renderItem={(msg: Message, index: number) => {
+                                const isSelf = msg.senderId === userId;
+                                const inGroup = isGroupConv(activeConversation!);
+                                const friendId = parseConversationId(activeConversation!);
+                                // 群聊:头像取「发送者」的;单聊取会话对方的
+                                const peerId = inGroup ? msg.senderId : friendId;
+                                const avatarSrc = isSelf
+                                    ? (userAvatar ? buildServerUrl(userAvatar) : defaultAvatar)
+                                    : (globalFriendInfoList[peerId]?.avatar ? buildServerUrl(globalFriendInfoList[peerId].avatar) : defaultAvatar);
+                                return (
+                                    <div className={chatViewStyle.msg_item}>
+                                        {shouldShowTime(messages, index) && (
+                                            <div className={chatViewStyle.time_sep}>{formatMsgTime(msg)}</div>
+                                        )}
+                                        <div className={isSelf ? chatViewStyle.self_msg : chatViewStyle.other_msg}>
+                                            <img
+                                                className={chatViewStyle.msg_avatar}
+                                                src={avatarSrc}
+                                                alt=""
+                                                onClick={isSelf || inGroup ? undefined : (e) => openFriendCard(friendId, e)}
+                                            />
+                                            <div className={chatViewStyle.msg_main}>
+                                                {isGroupConv(activeConversation!) && !isSelf && (
+                                                    <div className={chatViewStyle.msg_sender}>
+                                                        {globalFriendInfoList[msg.senderId]?.username ?? ''}
+                                                    </div>
+                                                )}
+                                                {renderMessageContent(msg, isSelf)}
                                             </div>
-                                        </List.Item>
-                                    )
-                                }}
-                            />
-                        </div>
+                                        </div>
+                                    </div>
+                                )
+                            }}
+                        />
                         {/* 输入框:移动端用微信式输入栏 + ＋面板,桌面端用工具条 Composer */}
                         {isMobile ? (
                             <MobileComposer
