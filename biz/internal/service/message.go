@@ -148,47 +148,99 @@ func isSeqUniqueViolation(err error) bool {
 	return !strings.Contains(pgErr.ConstraintName, "idem")
 }
 
-// persistWithSeq 用给定 seq 完成一次落库事务(INSERT message + 参与者关系行)。
-func persistWithSeq(ctx context.Context, input PersistMessageInput, seq int64) (*PersistMessageResult, error) {
-	mentions, extra, fileInfo := normalizeJSON(input.Mentions, "[]"), normalizeJSON(input.Extra, "{}"), normalizeJSON(input.FileInfo, "{}")
+// insertMessageSQL 单条消息落库语句。
+//
+// 稳态只执行这一条:不在事务块里的语句由 PG 自动包一层隐式事务(autocommit),
+// 因此不需要 BEGIN/COMMIT —— 那两条是纯协议开销,却把连接池持有时间放大 3 倍
+// (方向 B,报告 §5.2:3 次往返 → 1 次,单副本上限 2800 → ~7000 msg/s)。
+// 注意:这里省的是往返与持有时间,**不是 fsync**;减少 fsync 要靠组提交。
+const insertMessageSQL = `
+	INSERT INTO messages
+		(conversation_id, sender_id, seq, client_msg_id, content, type, status, mentions, extra, file_info)
+	VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7, $8, $9)
+	ON CONFLICT (conversation_id, sender_id, client_msg_id) DO NOTHING
+	RETURNING id, conversation_id, sender_id, seq, client_msg_id, content, type, status,
+		mentions, is_edited, is_deleted, extra, file_info, edit_history, timestamp, created_at, updated_at`
+
+// insertArgs INSERT 的参数(JSON 列统一兜底默认值;type 缺省 text)。
+func insertArgs(input PersistMessageInput, seq int64) []any {
 	msgType := input.Type
 	if msgType == "" {
 		msgType = "text"
 	}
+	return []any{
+		input.ConversationID, input.SenderID, seq, input.ClientMsgID, input.Content, msgType,
+		normalizeJSON(input.Mentions, "[]"), normalizeJSON(input.Extra, "{}"), normalizeJSON(input.FileInfo, "{}"),
+	}
+}
 
-	// 事务:INSERT message + 参与者关系行(撞幂等唯一约束 → 查已有返回 deduped)
+// scanMessage 按 insertMessageSQL 的列序解码一行。
+func scanMessage(row pgx.Row) (*Message, error) {
+	var m Message
+	err := row.Scan(&m.ID, &m.ConversationID, &m.SenderID, &m.Seq, &m.ClientMsgID, &m.Content, &m.Type,
+		&m.Status, &m.Mentions, &m.IsEdited, &m.IsDeleted, &m.Extra, &m.FileInfo, &m.EditHistory,
+		&m.Timestamp.Time, &m.CreatedAt.Time, &m.UpdatedAt.Time)
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// missingParticipants 关系行缓存未命中的参与者(稳态为空;首条消息/新成员才非空)。
+func missingParticipants(input PersistMessageInput) []int64 {
+	var missing []int64
+	for _, uid := range input.ParticipantIDs {
+		if _, ok := ucExistsCache.Load(ucKey(uid, input.ConversationID)); !ok {
+			missing = append(missing, uid)
+		}
+	}
+	return missing
+}
+
+// persistWithSeq 用给定 seq 落库。
+//   - 稳态(关系行缓存全命中):单条 INSERT,1 次往返,不开事务;
+//   - 首条消息 / 新成员入群(每会话 1~2 次):显式事务,保住「消息 + 关系行」原子。
+//
+// 不用事务保护高频路径的代价是「关系行与消息不再原子」,而关系行缺失会让该用户
+// /user/sync 403,所以低频路径保留事务,而不是简单删掉 BEGIN/COMMIT。
+func persistWithSeq(ctx context.Context, input PersistMessageInput, seq int64) (*PersistMessageResult, error) {
+	missing := missingParticipants(input)
+	if len(missing) == 0 {
+		return persistSingleStatement(ctx, input, seq)
+	}
+	return persistWithTx(ctx, input, seq, missing)
+}
+
+// persistSingleStatement 稳态路径:一条语句,隐式事务。
+func persistSingleStatement(ctx context.Context, input PersistMessageInput, seq int64) (*PersistMessageResult, error) {
+	m, err := scanMessage(db.PG().QueryRow(ctx, insertMessageSQL, insertArgs(input, seq)...))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dedupedResult(ctx, input)
+	}
+	if isSeqUniqueViolation(err) {
+		return nil, errSeqConflict
+	}
+	if err != nil {
+		return nil, err
+	}
+	MarkIdempotent(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
+	return &PersistMessageResult{Message: m, Deduped: false}, nil
+}
+
+// persistWithTx 低频路径:消息与关系行同一事务(首条消息/新成员)。
+func persistWithTx(ctx context.Context, input PersistMessageInput, seq int64, missing []int64) (*PersistMessageResult, error) {
 	tx, err := db.PG().Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var m Message
-	err = tx.QueryRow(ctx, `
-		INSERT INTO messages
-			(conversation_id, sender_id, seq, client_msg_id, content, type, status, mentions, extra, file_info)
-		VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7, $8, $9)
-		ON CONFLICT (conversation_id, sender_id, client_msg_id) DO NOTHING
-		RETURNING id, conversation_id, sender_id, seq, client_msg_id, content, type, status,
-			mentions, is_edited, is_deleted, extra, file_info, edit_history, timestamp, created_at, updated_at`,
-		input.ConversationID, input.SenderID, seq, input.ClientMsgID, input.Content, msgType,
-		mentions, extra, fileInfo,
-	).Scan(&m.ID, &m.ConversationID, &m.SenderID, &m.Seq, &m.ClientMsgID, &m.Content, &m.Type,
-		&m.Status, &m.Mentions, &m.IsEdited, &m.IsDeleted, &m.Extra, &m.FileInfo, &m.EditHistory,
-		&m.Timestamp.Time, &m.CreatedAt.Time, &m.UpdatedAt.Time)
-
+	m, err := scanMessage(tx.QueryRow(ctx, insertMessageSQL, insertArgs(input, seq)...))
 	if errors.Is(err, pgx.ErrNoRows) {
-		// 撞幂等键:重发命中,取首次结果返回(message.ts:80-89)
 		tx.Rollback(ctx) //nolint:errcheck
-		MarkIdempotent(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
-		existed := findByIdemKey(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
-		if existed != nil {
-			return &PersistMessageResult{Message: existed, Deduped: true}, nil
-		}
-		return nil, errUnexpectedIdemMiss
+		return dedupedResult(ctx, input)
 	}
 	if isSeqUniqueViolation(err) {
-		// seq 被占用(唯一索引兜底命中):回滚,由调用方换号重试
 		tx.Rollback(ctx) //nolint:errcheck
 		return nil, errSeqConflict
 	}
@@ -197,33 +249,33 @@ func persistWithSeq(ctx context.Context, input PersistMessageInput, seq int64) (
 		return nil, err
 	}
 
-	// 参与者关系行(message.ts:66-72,createMany skipDuplicates 语义);
-	// 已确认存在的关系行跳过写入(热路径减一次 ON CONFLICT)。
-	var missing []int64
-	for _, uid := range input.ParticipantIDs {
-		if _, ok := ucExistsCache.Load(ucKey(uid, input.ConversationID)); !ok {
-			missing = append(missing, uid)
-		}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_conversations (user_id, conversation_id)
+		SELECT unnest($1::bigint[]), $2
+		ON CONFLICT (user_id, conversation_id) DO NOTHING`,
+		missing, input.ConversationID); err != nil {
+		tx.Rollback(ctx) //nolint:errcheck
+		return nil, err
 	}
-	if len(missing) > 0 {
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO user_conversations (user_id, conversation_id)
-			SELECT unnest($1::bigint[]), $2
-			ON CONFLICT (user_id, conversation_id) DO NOTHING`,
-			missing, input.ConversationID); err != nil {
-			tx.Rollback(ctx) //nolint:errcheck
-			return nil, err
-		}
-		for _, uid := range missing {
-			ucExistsCache.Store(ucKey(uid, input.ConversationID), struct{}{})
-		}
-	}
-
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	// 提交成功后才回填缓存(失败不回填,下次重试仍走事务路径)
+	for _, uid := range missing {
+		ucExistsCache.Store(ucKey(uid, input.ConversationID), struct{}{})
+	}
 	MarkIdempotent(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
-	return &PersistMessageResult{Message: &m, Deduped: false}, nil
+	return &PersistMessageResult{Message: m, Deduped: false}, nil
+}
+
+// dedupedResult 幂等命中:标记缓存并取首次落库结果(message.ts:80-89)。
+func dedupedResult(ctx context.Context, input PersistMessageInput) (*PersistMessageResult, error) {
+	MarkIdempotent(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
+	existed := findByIdemKey(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
+	if existed != nil {
+		return &PersistMessageResult{Message: existed, Deduped: true}, nil
+	}
+	return nil, errUnexpectedIdemMiss
 }
 
 var errUnexpectedIdemMiss = errors.New("幂等命中但首次消息缺失")

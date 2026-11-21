@@ -233,6 +233,23 @@ func TestRecoverSeqKey(t *testing.T) {
 	assert.Equal(t, int64(101), seq, "重建后必须从装载值继续，不得回退")
 }
 
+// TestMissingParticipants 关系行缓存全命中时返回空 → persistWithSeq 走单条语句路径
+// (方向 B 的分支条件:只有首条消息/新成员才开显式事务)。
+func TestMissingParticipants(t *testing.T) {
+	convID := "single_1_2"
+	t.Cleanup(func() {
+		ucExistsCache.Delete(ucKey(1, convID))
+		ucExistsCache.Delete(ucKey(2, convID))
+	})
+	in := PersistMessageInput{ConversationID: convID, ParticipantIDs: []int64{1, 2}}
+
+	assert.Len(t, missingParticipants(in), 2, "缓存全空时必须写关系行")
+	ucExistsCache.Store(ucKey(1, convID), struct{}{})
+	assert.Equal(t, []int64{2}, missingParticipants(in))
+	ucExistsCache.Store(ucKey(2, convID), struct{}{})
+	assert.Empty(t, missingParticipants(in), "缓存全命中时稳态不得开事务")
+}
+
 // TestDeriveParticipants 单聊双方解析/异常回落。
 func TestDeriveParticipants(t *testing.T) {
 	assert.Equal(t, []int64{1, 2}, DeriveParticipants("single_1_2", 1))

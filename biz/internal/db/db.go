@@ -4,7 +4,9 @@ package db
 
 import (
 	"context"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -66,7 +68,7 @@ func newPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	cfg.ConnConfig.Tracer = &queryTracer{}
-	cfg.MaxConns = 32
+	cfg.MaxConns = maxConnsFromEnv()
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -76,6 +78,18 @@ func newPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	return pool, nil
+}
+
+// defaultMaxConns 连接池默认上限。
+const defaultMaxConns = 32
+
+// maxConnsFromEnv 连接池上限,PG_MAX_CONNS 可配(默认 32)。
+// 报告 §4.5:2 副本 × 32 已占 max_connections=100 的 69%,扩副本前必须先能调这个值。
+func maxConnsFromEnv() int32 {
+	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv("PG_MAX_CONNS"))); err == nil && v > 0 {
+		return int32(v)
+	}
+	return defaultMaxConns
 }
 
 // NewRedis 建立 go-redis 客户端并 ping 验证。
