@@ -464,6 +464,9 @@ docs/监测设施/测试报告/<日期>-<本次优化/改进简述>/
 - **zsh 只读变量**:脚本变量避开 `UID`/`EUID`。
 - **warm-up**:每场景登录+建连阶段不计入稳态;开压后**丢弃前 10s** 数据;停发后宽限期 3s 收尾 ack,未收敛计入 ack_timeout(各期同口径)。
 - **counter 重置**:kill/重启 biz 会让该副本 counter 归零,`rate()` 在重置点会给出尖峰甚至负值。演练分析用 `increase()` 并分段查询,或 `sum(rate(...)) by (job)` 但避开重置窗口。
+- **短窗口禁止用 `increase()` 做"精确计数"**:Prometheus 抓取间隔 5 s,`increase(x[10s])` 只有 2~3 个样本点,它会**按斜率外推**,在负载起停边界系统性偏低或偏高。实测(26-11-21 合并 Lua 门禁):真值 **3.000 次/条**,`increase([14s])` 报 **2.457**(**偏低 18%**),差点据此误判"合并脚本没生效"。
+  **权威口径**:短轮(<60 s)或任何要报绝对条数/次数的地方,一律用**进程累计计数器的差值**——`db_pool_acquire_{count,wait_seconds}_total`、`redis_cmd_duration_seconds_{count,sum}`、`redis_errors_total`、`server_message_{in,out}_total` 都是纯累计量;换臂重启即归零,天然对齐窗口,无外推误差(取数:两次 instant query 相减,或跑完直接 `curl /metrics` 读差值)。
+  `increase()` 只用于**趋势**与**跨重启的近似**;`histogram_quantile` 同理会放大桶宽误差——短窗口的分位优先用 biz 自己暴露的 bucket/summary 在窗口两端的差值算,不要对 10 s 窗口直接 `histogram_quantile`。
 - **S6/S7 探针里的 `nodejs_eventloop_lag` 查询已失效**(指标不存在),`LAG_THRESHOLD_MS` 恒不触发,探针实际只剩"建连成功率 < 90%"一个判据;S6 拐点的正确判据见 §9.1 第 4 条。
 - **`http-bench.mjs` 已支持 `OUT_SUBDIR`**(V3 修复)。V2 里"输出落到 26-9-14、跑完拷回"的绕行说明作废;但仍需显式传 `OUT_SUBDIR`,否则默认仍是老日期。
 
