@@ -29,6 +29,7 @@ type EdgeFrame struct {
 	//	*EdgeFrame_Ack
 	//	*EdgeFrame_Closed
 	//	*EdgeFrame_Downlink
+	//	*EdgeFrame_Miss
 	Kind          isEdgeFrame_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -107,6 +108,15 @@ func (x *EdgeFrame) GetDownlink() *DownlinkFrame {
 	return nil
 }
 
+func (x *EdgeFrame) GetMiss() *DownlinkMiss {
+	if x != nil {
+		if x, ok := x.Kind.(*EdgeFrame_Miss); ok {
+			return x.Miss
+		}
+	}
+	return nil
+}
+
 type isEdgeFrame_Kind interface {
 	isEdgeFrame_Kind()
 }
@@ -127,6 +137,10 @@ type EdgeFrame_Downlink struct {
 	Downlink *DownlinkFrame `protobuf:"bytes,4,opt,name=downlink,proto3,oneof"` // server → gateway:下行帧(目标态,替代 Redis gw:downlink)
 }
 
+type EdgeFrame_Miss struct {
+	Miss *DownlinkMiss `protobuf:"bytes,5,opt,name=miss,proto3,oneof"` // gateway → server:下行投递未命中本地连接(问题 04,触发 pub/sub 补投)
+}
+
 func (*EdgeFrame_Uplink) isEdgeFrame_Kind() {}
 
 func (*EdgeFrame_Ack) isEdgeFrame_Kind() {}
@@ -134,6 +148,8 @@ func (*EdgeFrame_Ack) isEdgeFrame_Kind() {}
 func (*EdgeFrame_Closed) isEdgeFrame_Kind() {}
 
 func (*EdgeFrame_Downlink) isEdgeFrame_Kind() {}
+
+func (*EdgeFrame_Miss) isEdgeFrame_Kind() {}
 
 // 业务上行帧。raw_frame 为客户端信封 {type,data} 的 JSON(message.send / read.report / call:* / heartbeat 除外)。
 type UplinkFrame struct {
@@ -219,7 +235,10 @@ type UplinkAck struct {
 	//	空 = 仅收敛 pending 不回投(read.report 等 204 语义)。
 	RawResponse []byte `protobuf:"bytes,6,opt,name=raw_response,json=rawResponse,proto3" json:"raw_response,omitempty"`
 	// 确认归属的用户(网关据此定位分片内的等待者;与上行帧同值)。
-	UserId        int64 `protobuf:"varint,7,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId int64 `protobuf:"varint,7,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// 业务状态码(问题:429 在网关被折叠)。4xx=业务拒绝(如 429 限流/403 无权),网关原样回帧并计 rejected_biz;
+	// 0=成功;5xx=服务端错误,网关计 upstream_error。客户端据此区分"可退避重试"与"服务挂了"。
+	Code          int32 `protobuf:"varint,8,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -303,6 +322,13 @@ func (x *UplinkAck) GetUserId() int64 {
 	return 0
 }
 
+func (x *UplinkAck) GetCode() int32 {
+	if x != nil {
+		return x.Code
+	}
+	return 0
+}
+
 // 连接断开通知(fire-and-forget 语义,与 /internal/gateway/disconnect 等价)。
 type ConnClosed struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -364,6 +390,7 @@ type DownlinkFrame struct {
 	TargetDeviceId string                 `protobuf:"bytes,2,opt,name=target_device_id,json=targetDeviceId,proto3" json:"target_device_id,omitempty"` // 非空:仅投指定设备(call:rejoin);与 except 互斥
 	ExceptDeviceId string                 `protobuf:"bytes,3,opt,name=except_device_id,json=exceptDeviceId,proto3" json:"except_device_id,omitempty"` // 非空:投除指定设备外的全部连接(read.sync);与 target 互斥
 	RawFrame       []byte                 `protobuf:"bytes,4,opt,name=raw_frame,json=rawFrame,proto3" json:"raw_frame,omitempty"`                     // 客户端最终收到的 WS 帧信封 JSON
+	TraceId        string                 `protobuf:"bytes,5,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`                        // 投递关联号(问题 04):miss 原样带回,供业务层定位是哪次投递漏了
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -426,22 +453,84 @@ func (x *DownlinkFrame) GetRawFrame() []byte {
 	return nil
 }
 
+func (x *DownlinkFrame) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
+// 下行投递未命中:网关收到 DownlinkFrame 但本副本无该用户连接时回给业务层(问题 04)。
+// 语义仅为"补投信号"(发送方早已收到 ack),业务层据此清 pending 并回退 pub/sub,不回滚。
+type DownlinkMiss struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	TraceId       string                 `protobuf:"bytes,2,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DownlinkMiss) Reset() {
+	*x = DownlinkMiss{}
+	mi := &file_ourchat_edge_v1_realtime_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DownlinkMiss) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DownlinkMiss) ProtoMessage() {}
+
+func (x *DownlinkMiss) ProtoReflect() protoreflect.Message {
+	mi := &file_ourchat_edge_v1_realtime_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DownlinkMiss.ProtoReflect.Descriptor instead.
+func (*DownlinkMiss) Descriptor() ([]byte, []int) {
+	return file_ourchat_edge_v1_realtime_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *DownlinkMiss) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *DownlinkMiss) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
 var File_ourchat_edge_v1_realtime_proto protoreflect.FileDescriptor
 
 const file_ourchat_edge_v1_realtime_proto_rawDesc = "" +
 	"\n" +
-	"\x1eourchat/edge/v1/realtime.proto\x12\x0fourchat.edge.v1\"\xf0\x01\n" +
+	"\x1eourchat/edge/v1/realtime.proto\x12\x0fourchat.edge.v1\"\xa5\x02\n" +
 	"\tEdgeFrame\x126\n" +
 	"\x06uplink\x18\x01 \x01(\v2\x1c.ourchat.edge.v1.UplinkFrameH\x00R\x06uplink\x12.\n" +
 	"\x03ack\x18\x02 \x01(\v2\x1a.ourchat.edge.v1.UplinkAckH\x00R\x03ack\x125\n" +
 	"\x06closed\x18\x03 \x01(\v2\x1b.ourchat.edge.v1.ConnClosedH\x00R\x06closed\x12<\n" +
-	"\bdownlink\x18\x04 \x01(\v2\x1e.ourchat.edge.v1.DownlinkFrameH\x00R\bdownlinkB\x06\n" +
+	"\bdownlink\x18\x04 \x01(\v2\x1e.ourchat.edge.v1.DownlinkFrameH\x00R\bdownlink\x123\n" +
+	"\x04miss\x18\x05 \x01(\v2\x1d.ourchat.edge.v1.DownlinkMissH\x00R\x04missB\x06\n" +
 	"\x04kind\"\x84\x01\n" +
 	"\vUplinkFrame\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\"\n" +
 	"\rclient_msg_id\x18\x03 \x01(\tR\vclientMsgId\x12\x1b\n" +
-	"\traw_frame\x18\x04 \x01(\fR\brawFrame\"\xc7\x01\n" +
+	"\traw_frame\x18\x04 \x01(\fR\brawFrame\"\xdb\x01\n" +
 	"\tUplinkAck\x12\"\n" +
 	"\rclient_msg_id\x18\x01 \x01(\tR\vclientMsgId\x12\x0e\n" +
 	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x10\n" +
@@ -449,16 +538,21 @@ const file_ourchat_edge_v1_realtime_proto_rawDesc = "" +
 	"\rserver_msg_id\x18\x04 \x01(\x03R\vserverMsgId\x12\x14\n" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x12!\n" +
 	"\fraw_response\x18\x06 \x01(\fR\vrawResponse\x12\x17\n" +
-	"\auser_id\x18\a \x01(\x03R\x06userId\"B\n" +
+	"\auser_id\x18\a \x01(\x03R\x06userId\x12\x12\n" +
+	"\x04code\x18\b \x01(\x05R\x04code\"B\n" +
 	"\n" +
 	"ConnClosed\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\x99\x01\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\xb4\x01\n" +
 	"\rDownlinkFrame\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12(\n" +
 	"\x10target_device_id\x18\x02 \x01(\tR\x0etargetDeviceId\x12(\n" +
 	"\x10except_device_id\x18\x03 \x01(\tR\x0eexceptDeviceId\x12\x1b\n" +
-	"\traw_frame\x18\x04 \x01(\fR\brawFrame2P\n" +
+	"\traw_frame\x18\x04 \x01(\fR\brawFrame\x12\x19\n" +
+	"\btrace_id\x18\x05 \x01(\tR\atraceId\"B\n" +
+	"\fDownlinkMiss\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x19\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId2P\n" +
 	"\bRealtime\x12D\n" +
 	"\x06Stream\x12\x1a.ourchat.edge.v1.EdgeFrame\x1a\x1a.ourchat.edge.v1.EdgeFrame(\x010\x01B\xc9\x01\n" +
 	"\x13com.ourchat.edge.v1B\rRealtimeProtoP\x01ZEgithub.com/our-chat/biz/internal/contracts/gen/ourchat/edge/v1;edgev1\xa2\x02\x03OEX\xaa\x02\x0fOurchat.Edge.V1\xca\x02\x0fOurchat\\Edge\\V1\xe2\x02\x1bOurchat\\Edge\\V1\\GPBMetadata\xea\x02\x11Ourchat::Edge::V1b\x06proto3"
@@ -475,26 +569,28 @@ func file_ourchat_edge_v1_realtime_proto_rawDescGZIP() []byte {
 	return file_ourchat_edge_v1_realtime_proto_rawDescData
 }
 
-var file_ourchat_edge_v1_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_ourchat_edge_v1_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_ourchat_edge_v1_realtime_proto_goTypes = []any{
 	(*EdgeFrame)(nil),     // 0: ourchat.edge.v1.EdgeFrame
 	(*UplinkFrame)(nil),   // 1: ourchat.edge.v1.UplinkFrame
 	(*UplinkAck)(nil),     // 2: ourchat.edge.v1.UplinkAck
 	(*ConnClosed)(nil),    // 3: ourchat.edge.v1.ConnClosed
 	(*DownlinkFrame)(nil), // 4: ourchat.edge.v1.DownlinkFrame
+	(*DownlinkMiss)(nil),  // 5: ourchat.edge.v1.DownlinkMiss
 }
 var file_ourchat_edge_v1_realtime_proto_depIdxs = []int32{
 	1, // 0: ourchat.edge.v1.EdgeFrame.uplink:type_name -> ourchat.edge.v1.UplinkFrame
 	2, // 1: ourchat.edge.v1.EdgeFrame.ack:type_name -> ourchat.edge.v1.UplinkAck
 	3, // 2: ourchat.edge.v1.EdgeFrame.closed:type_name -> ourchat.edge.v1.ConnClosed
 	4, // 3: ourchat.edge.v1.EdgeFrame.downlink:type_name -> ourchat.edge.v1.DownlinkFrame
-	0, // 4: ourchat.edge.v1.Realtime.Stream:input_type -> ourchat.edge.v1.EdgeFrame
-	0, // 5: ourchat.edge.v1.Realtime.Stream:output_type -> ourchat.edge.v1.EdgeFrame
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	5, // 4: ourchat.edge.v1.EdgeFrame.miss:type_name -> ourchat.edge.v1.DownlinkMiss
+	0, // 5: ourchat.edge.v1.Realtime.Stream:input_type -> ourchat.edge.v1.EdgeFrame
+	0, // 6: ourchat.edge.v1.Realtime.Stream:output_type -> ourchat.edge.v1.EdgeFrame
+	6, // [6:7] is the sub-list for method output_type
+	5, // [5:6] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_ourchat_edge_v1_realtime_proto_init() }
@@ -507,6 +603,7 @@ func file_ourchat_edge_v1_realtime_proto_init() {
 		(*EdgeFrame_Ack)(nil),
 		(*EdgeFrame_Closed)(nil),
 		(*EdgeFrame_Downlink)(nil),
+		(*EdgeFrame_Miss)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -514,7 +611,7 @@ func file_ourchat_edge_v1_realtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ourchat_edge_v1_realtime_proto_rawDesc), len(file_ourchat_edge_v1_realtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

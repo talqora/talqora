@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -21,6 +22,61 @@ func IsConversationMember(ctx context.Context, userID int64, convID string) (boo
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// MemberConversationIDs 返回 userID 实际属于、且出现在 convIDs 里的会话 ID 集合。
+// 用于列表类读接口的授权过滤:一次 user_conversations 交集查询,避免逐会话打点。
+func MemberConversationIDs(ctx context.Context, userID int64, convIDs []string) ([]string, error) {
+	rows, err := db.RO().Query(ctx, `
+		SELECT conversation_id FROM user_conversations
+		WHERE user_id = $1 AND conversation_id = ANY($2::text[])`, userID, convIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// singleChatMembership 单聊成员判定(零 DB 查询)。
+//   - single=false:不是"严格形如 single_a_b"的单聊(群聊或畸形 ID),调用方必须走成员表兜底;
+//   - single=true:member 为最终判定(a、b 两方之一即成员)。
+//
+// 为什么必须严格判形如 single_a_b:DeriveParticipants 对群聊/畸形 ID 会回落成 [senderID],
+// 若只看"当前用户是否在结果里"会把群聊与畸形 ID 误判为有权(问题 08 §5.1 的边界)。
+//
+// 注意 len(parts)!=3 的先后顺序是安全前提:DeriveParticipants 对 single_1_2_extra 这类
+// 多段 ID 会取 parts[1:3] 返回长度 2,若不先拦掉"段数 != 3",多段 ID 会被误判为合法单聊。
+// 因此必须先判形态、再调 DeriveParticipants,顺序不能简化。
+func singleChatMembership(convID string, userID int64) (single, member bool) {
+	if !strings.HasPrefix(convID, "single_") || len(strings.Split(convID, "_")) != 3 {
+		return false, false
+	}
+	parts := DeriveParticipants(convID, userID)
+	if len(parts) != 2 {
+		return false, false
+	}
+	for _, p := range parts {
+		if p == userID {
+			return true, true
+		}
+	}
+	return true, false
+}
+
+// AuthorizeConversationMember 读接口成员授权:单聊零 DB,群聊/未知形态走 user_conversations。
+func AuthorizeConversationMember(ctx context.Context, userID int64, convID string) (bool, error) {
+	if single, member := singleChatMembership(convID, userID); single {
+		return member, nil
+	}
+	return IsConversationMember(ctx, userID, convID)
 }
 
 // AdvanceLastRead 已读单调推进:仅当上报位点更大时前移(WHERE lastReadSeq < upto,read.ts:17-27)。

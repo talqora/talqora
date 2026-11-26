@@ -117,6 +117,31 @@ var (
 		Name: "server_seq_conflict_total",
 		Help: "插入消息时撞 uq_messages_conv_seq 的次数",
 	})
+	// MessageRejectedTotal 因业务校验被拒绝的消息数(按原因,问题 03 正文长度是首个 reason)。
+	MessageRejectedTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "server_message_rejected_total",
+		Help: "因业务校验被拒绝的消息数(按 reason 分类)",
+	}, []string{"reason"})
+	// ReplicaInfo 本副本标识(信息型 gauge,恒 1;问题 06 把 REPLICA_ID 接上,多副本排障用)。
+	ReplicaInfo = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "server_replica_info",
+		Help: "业务层副本标识(恒 1,按 replica 标签区分)",
+	}, []string{"replica"})
+	// DownlinkMissTotal 定向下行 NACK 补投成功次数(问题 04:在线但投错副本 → pub/sub 补投成功)。
+	DownlinkMissTotal = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_downlink_miss_total",
+		Help: "定向下行未命中本地连接、pub/sub 补投成功的次数",
+	})
+	// DownlinkMissFailed NACK 补投失败次数(pub/sub publish 失败)。
+	DownlinkMissFailed = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_downlink_miss_failed_total",
+		Help: "定向下行 NACK 后 pub/sub 补投失败的次数",
+	})
+	// DownlinkMissUnknown NACK 无对应 pending 的次数(晚到/未知 trace)。
+	DownlinkMissUnknown = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_downlink_miss_unknown_total",
+		Help: "收到 DownlinkMiss 但查不到 pending 的次数(晚到/已清理)",
+	})
 )
 
 func init() {
@@ -128,6 +153,8 @@ func init() {
 		RumWebVitals, HTTPRequestDuration, DBQueryDuration,
 		RedisCmdDuration, RedisErrorsTotal,
 		SeqRebuildTotal, SeqConflictTotal,
+		MessageRejectedTotal, ReplicaInfo,
+		DownlinkMissTotal, DownlinkMissFailed, DownlinkMissUnknown,
 	)
 }
 
@@ -154,6 +181,9 @@ func IncSeqRebuild() { SeqRebuildTotal.Inc() }
 
 // IncSeqConflict 记一次 seq 唯一索引冲突。
 func IncSeqConflict() { SeqConflictTotal.Inc() }
+
+// SetReplica 记录本副本标识(问题 06:REPLICA_ID 接入排障链路)。
+func SetReplica(id string) { ReplicaInfo.WithLabelValues(id).Set(1) }
 
 // Register 注册自定义采集器(如 pgxpool 的 GaugeFunc)。
 func Register(c prometheus.Collector) { prometheus.MustRegister(c) }

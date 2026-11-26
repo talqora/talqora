@@ -22,7 +22,11 @@ export interface EdgeFrame {
     | ConnClosed
     | undefined;
   /** server → gateway:下行帧(目标态,替代 Redis gw:downlink) */
-  downlink?: DownlinkFrame | undefined;
+  downlink?:
+    | DownlinkFrame
+    | undefined;
+  /** gateway → server:下行投递未命中本地连接(问题 04,触发 pub/sub 补投) */
+  miss?: DownlinkMiss | undefined;
 }
 
 /** 业务上行帧。raw_frame 为客户端信封 {type,data} 的 JSON(message.send / read.report / call:* / heartbeat 除外)。 */
@@ -54,6 +58,11 @@ export interface UplinkAck {
   rawResponse: Uint8Array;
   /** 确认归属的用户(网关据此定位分片内的等待者;与上行帧同值)。 */
   userId: number;
+  /**
+   * 业务状态码(问题:429 在网关被折叠)。4xx=业务拒绝(如 429 限流/403 无权),网关原样回帧并计 rejected_biz;
+   * 0=成功;5xx=服务端错误,网关计 upstream_error。客户端据此区分"可退避重试"与"服务挂了"。
+   */
+  code: number;
 }
 
 /** 连接断开通知(fire-and-forget 语义,与 /internal/gateway/disconnect 等价)。 */
@@ -74,4 +83,15 @@ export interface DownlinkFrame {
   exceptDeviceId: string;
   /** 客户端最终收到的 WS 帧信封 JSON */
   rawFrame: Uint8Array;
+  /** 投递关联号(问题 04):miss 原样带回,供业务层定位是哪次投递漏了 */
+  traceId: string;
+}
+
+/**
+ * 下行投递未命中:网关收到 DownlinkFrame 但本副本无该用户连接时回给业务层(问题 04)。
+ * 语义仅为"补投信号"(发送方早已收到 ack),业务层据此清 pending 并回退 pub/sub,不回滚。
+ */
+export interface DownlinkMiss {
+  userId: number;
+  traceId: string;
 }

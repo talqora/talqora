@@ -156,19 +156,9 @@ func (c *Conn) dispatch(raw []byte) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
+	resp, code, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
 	metrics.UplinkDuration.Observe(time.Since(start).Seconds())
-	if err != nil {
-		metrics.Uplink.WithLabelValues("upstream_error").Inc()
-		c.hub.log.Warn("上行透传失败", "userId", c.userID, "err", err)
-		// 错误帧必须带 clientMsgId:客户端据此收敛 pending,不再依赖超时重发(26-9-16 根因 E3)。
-		c.enqueue(errorFrame("消息发送失败", f.clientMsgID()))
-		return
-	}
-	metrics.Uplink.WithLabelValues("ok").Inc()
-	if len(resp) > 0 {
-		c.enqueue(resp)
-	}
+	c.deliverForwardResult(resp, code, err, f.clientMsgID())
 }
 
 // dispatchConcurrent 并发上行(grpc 流模式):读循环非阻塞派发,由上游异步确认。
@@ -209,19 +199,41 @@ func (c *Conn) dispatchConcurrent(raw []byte) {
 		start := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		resp, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
+		resp, code, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
 		metrics.UplinkDuration.Observe(time.Since(start).Seconds())
-		if err != nil {
-			metrics.Uplink.WithLabelValues("upstream_error").Inc()
-			c.hub.log.Warn("上行透传失败", "userId", c.userID, "err", err)
-			c.enqueue(errorFrame("消息发送失败", cid))
-			return
+		c.deliverForwardResult(resp, code, err, cid)
+	}()
+}
+
+// deliverForwardResult 按 Forward 结果分类计数并回投(问题:429 在网关被折叠的修复落点)。
+//   - err != nil:传输/上游故障 → upstream_error + 通用错误帧;
+//   - 4xx:业务拒绝(429 限流/403 无权/400 参数) → rejected_biz + 原样回帧(含 clientMsgId);
+//   - 5xx:服务端错误 → upstream_error + 通用错误帧;
+//   - 其余:成功 → ok + 原样回帧。
+func (c *Conn) deliverForwardResult(resp []byte, code int32, err error, cid string) {
+	if err != nil {
+		metrics.Uplink.WithLabelValues("upstream_error").Inc()
+		c.hub.log.Warn("上行透传失败", "userId", c.userID, "err", err)
+		// 错误帧必须带 clientMsgId:客户端据此收敛 pending,不再依赖超时重发(26-9-16 根因 E3)。
+		c.enqueue(errorFrame("消息发送失败", cid))
+		return
+	}
+	switch {
+	case code >= 400 && code < 500:
+		metrics.Uplink.WithLabelValues("rejected_biz").Inc()
+		if len(resp) > 0 {
+			c.enqueue(resp)
 		}
+	case code >= 500:
+		metrics.Uplink.WithLabelValues("upstream_error").Inc()
+		c.hub.log.Warn("上行透传失败(服务端错误)", "userId", c.userID, "code", code)
+		c.enqueue(errorFrame("消息发送失败", cid))
+	default:
 		metrics.Uplink.WithLabelValues("ok").Inc()
 		if len(resp) > 0 {
 			c.enqueue(resp)
 		}
-	}()
+	}
 }
 
 func (c *Conn) writeLoop() {

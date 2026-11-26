@@ -63,6 +63,8 @@ type Config struct {
 	EdgeGrpcAddr        string
 	EdgeGrpcEnabled     bool
 	ReplicaID           string
+	MsgContentMaxBytes  int
+	DownlinkNackEnabled bool
 	OAuth               OAuthConfig
 	S3                  S3Config
 }
@@ -110,6 +112,10 @@ func Load() (*Config, error) {
 		EdgeGrpcAddr:    envOr("EDGE_GRPC_ADDR", "127.0.0.1:3008"),
 		EdgeGrpcEnabled: os.Getenv("EDGE_GRPC_ENABLED") != "false",
 		ReplicaID:       envOr("REPLICA_ID", host),
+		// 正文业务上限(问题 03):帧级物理上限是 1 MB,业务再收紧到 64 KB(组提交毒丸批的前置)。
+		MsgContentMaxBytes: envInt("MSG_CONTENT_MAX_BYTES", 64*1024),
+		// 定向下行 NACK 补投开关(问题 04):本仓同仓部署、先升网关再开业务开关,默认开。
+		DownlinkNackEnabled: os.Getenv("DOWNLINK_NACK_ENABLED") != "false",
 		OAuth: OAuthConfig{
 			IssuerBaseURL:  strings.TrimRight(envOr("OAUTH_ISSUER_BASE_URL", "http://localhost:3007"), "/"),
 			ActiveKid:      os.Getenv("OAUTH_ACTIVE_KID"),

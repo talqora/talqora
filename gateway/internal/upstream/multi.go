@@ -49,10 +49,10 @@ func (m *MultiGrpc) clientFor(userID int64) *GrpcClient {
 	return m.clients[idx]
 }
 
-// Forward 把上行帧交给 userId 对应的后端,等 ack 返回回投载荷。
-func (m *MultiGrpc) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, error) {
+// Forward 把上行帧交给 userId 对应的后端,等 ack 返回回投载荷与业务状态码。
+func (m *MultiGrpc) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, int32, error) {
 	if len(m.clients) == 0 {
-		return nil, fmt.Errorf("无可用 gRPC 后端")
+		return nil, 0, fmt.Errorf("无可用 gRPC 后端")
 	}
 	return m.clientFor(userID).Forward(ctx, userID, deviceID, frame)
 }

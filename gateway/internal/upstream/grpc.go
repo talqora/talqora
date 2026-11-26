@@ -23,7 +23,8 @@ import (
 )
 
 // DownlinkHandler 接收目标态下行帧(server → gateway)。生产装配为 hub 路由,测试可注入 fake。
-type DownlinkHandler func(*edgev1.DownlinkFrame)
+// 返回 false 表示本副本无该用户连接(问题 04),recvLoop 据此回 DownlinkMiss。
+type DownlinkHandler func(*edgev1.DownlinkFrame) bool
 
 // GrpcClient 是 Upstream 的 gRPC 流实现。
 type GrpcClient struct {
@@ -95,7 +96,7 @@ func (g *GrpcClient) IsHealthy() bool {
 
 // Forward 把一条客户端上行帧经 gRPC 流交给 Node,等 UplinkAck 后返回回投载荷(raw_response)。
 // 与 HTTP 实现语义一致:返回的 []byte 非空时网关原样回投给客户端连接。
-func (g *GrpcClient) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, error) {
+func (g *GrpcClient) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, int32, error) {
 	shard := g.shardFor(userID)
 	key := fmt.Sprintf("%d:%s", userID, extractClientMsgID(frame))
 	return shard.forward(ctx, key, userID, deviceID, frame)
@@ -143,17 +144,17 @@ func newStreamShard(id int, client edgev1.RealtimeClient, onDownlink DownlinkHan
 
 // forward 写上行帧并等待确认。ctx 超时(由 conn 层给出,默认 10s)即返回错误。
 // 流不可用(未建立/重建中)时快速失败,不自行拨号——流生命周期统一由 recvLoop 管理,避免并发拨号泄漏。
-func (s *streamShard) forward(ctx context.Context, key string, userID int64, deviceID string, frame []byte) ([]byte, error) {
+func (s *streamShard) forward(ctx context.Context, key string, userID int64, deviceID string, frame []byte) ([]byte, int32, error) {
 	ch := make(chan *edgev1.UplinkAck, 1)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		return nil, fmt.Errorf("上行通道已关闭")
+		return nil, 0, fmt.Errorf("上行通道已关闭")
 	}
 	stream := s.stream
 	if stream == nil {
 		s.mu.Unlock()
-		return nil, fmt.Errorf("上行流不可用(建立中),请重试")
+		return nil, 0, fmt.Errorf("上行流不可用(建立中),请重试")
 	}
 	s.pending[key] = ch
 	s.mu.Unlock()
@@ -173,20 +174,24 @@ func (s *streamShard) forward(ctx context.Context, key string, userID int64, dev
 	}}}
 	// grpc-go 保证 SendMsg 并发安全;同用户帧顺序由服务端 seq 发号保证,上行乱序无害(方案文档 §4.4)。
 	if err := stream.Send(uf); err != nil {
-		return nil, fmt.Errorf("上行写流失败: %w", err)
+		return nil, 0, fmt.Errorf("上行写流失败: %w", err)
 	}
 
 	select {
 	case ack := <-ch:
 		if ack == nil {
-			return nil, fmt.Errorf("上行流中断")
+			return nil, 0, fmt.Errorf("上行流中断")
 		}
 		if !ack.Ok {
-			return nil, fmt.Errorf("%s", ack.Error)
+			if ack.Code != 0 {
+				// 业务拒绝(4xx/5xx):透出状态码与回投载荷,不再当传输错误(问题:429 被折叠)。
+				return ack.RawResponse, ack.Code, nil
+			}
+			return nil, 0, fmt.Errorf("%s", ack.Error)
 		}
-		return ack.RawResponse, nil
+		return ack.RawResponse, 0, nil
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, 0, ctx.Err()
 	}
 }
 
@@ -243,8 +248,15 @@ func (s *streamShard) recvLoop(log *slog.Logger) {
 		case *edgev1.EdgeFrame_Ack:
 			s.deliverAck(k.Ack)
 		case *edgev1.EdgeFrame_Downlink:
-			if s.onDownlink != nil {
-				s.onDownlink(k.Downlink)
+			if s.onDownlink != nil && !s.onDownlink(k.Downlink) {
+				// 本副本无该用户连接:回 DownlinkMiss,业务层据此回退 pub/sub(问题 04)。
+				// Send 失败只记日志(坑3:NACK 是纯优化信号,发不出去就当成功,业务层靠 5s 清理)。
+				if err := stream.Send(&edgev1.EdgeFrame{Kind: &edgev1.EdgeFrame_Miss{Miss: &edgev1.DownlinkMiss{
+					UserId:  k.Downlink.UserId,
+					TraceId: k.Downlink.TraceId,
+				}}}); err != nil {
+					log.Warn("回送 DownlinkMiss 失败", "shard", s.id, "userId", k.Downlink.UserId, "traceId", k.Downlink.TraceId, "err", err)
+				}
 			}
 		}
 	}

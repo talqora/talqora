@@ -33,9 +33,9 @@ func NewRouter(cfg *config.Config, logger *slog.Logger) *gin.Engine {
 	bodyParser := &limitedBodyParser{}
 	_ = bodyParser
 
-	// Health:容器编排探针,不查 DB
+	// Health:容器编排探针,不查 DB(问题 06:附带 replica 便于多副本定位)
 	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok", "uptime": time.Since(startTime).Seconds()})
+		c.JSON(200, gin.H{"status": "ok", "uptime": time.Since(startTime).Seconds(), "replica": cfg.ReplicaID})
 	})
 
 	// Prometheus 抓取端点(在计时中间件之前,避免自监控自举)

@@ -66,7 +66,7 @@ func main() {
 	var grpcCloser interface{ Close() error }
 	if cfg.UpstreamMode == "grpc" {
 		// 多后端:EDGE_GRPC_ADDR 逗号分隔(业务层多副本),每地址一组流池。
-		onDownlink := func(f *edgev1.DownlinkFrame) { router.route(f) }
+		onDownlink := func(f *edgev1.DownlinkFrame) bool { return router.route(f) }
 		if len(cfg.EdgeGrpcAddrs) > 1 {
 			mc, merr := upstream.NewMultiGrpc(cfg.EdgeGrpcAddrs, cfg.EdgeGrpcStreams, cfg.InternalToken, cfg.ReplicaID, log, onDownlink)
 			if merr != nil {
@@ -146,8 +146,9 @@ type downlinkRouter struct {
 	h atomic.Pointer[hub.Hub]
 }
 
-func (r *downlinkRouter) route(f *edgev1.DownlinkFrame) {
+func (r *downlinkRouter) route(f *edgev1.DownlinkFrame) bool {
 	if h := r.h.Load(); h != nil {
-		h.RouteToUser(f.UserId, f.TargetDeviceId, f.ExceptDeviceId, f.RawFrame)
+		return h.RouteToUser(f.UserId, f.TargetDeviceId, f.ExceptDeviceId, f.RawFrame)
 	}
+	return false // hub 未就绪:视为未命中,触发 NACK
 }

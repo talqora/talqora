@@ -3,10 +3,15 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	edgev1 "github.com/our-chat/biz/internal/contracts/gen/ourchat/edge/v1"
-	"github.com/our-chat/biz/internal/metrics"
 	"github.com/our-chat/biz/internal/db"
+	"github.com/our-chat/biz/internal/metrics"
 )
 
 // downlink.go:下行投递双通道(V3 §4.3 定向下行落地):
@@ -46,70 +51,165 @@ func SetDirectDownlink(fn func(ctx context.Context, replica string, frame *edgev
 	directDownlink = fn
 }
 
-// tryDirect 对单个用户尝试定向下行:查 presence replica → 组 DownlinkFrame → 定向发送。
-// 成功返回 true;presence 无在线记录/无副本标识/发送失败返回 false(走 pub/sub 兜底)。
-func tryDirect(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) bool {
-	if directDownlink == nil {
-		return false
+// --- 04: 投递回执(trace + pending + NACK 补投) ---
+
+var (
+	downlinkTraceSeq   atomic.Int64
+	downlinkNackOn     atomic.Bool
+	pendingDownlinks   sync.Map // traceID → []byte(兜底载荷)
+)
+
+// SetDownlinkNackEnabled 开关定向下行 NACK 补投(问题 04 坑6:先升全部网关再开;本仓同仓部署,默认开)。
+func SetDownlinkNackEnabled(on bool) { downlinkNackOn.Store(on) }
+
+func nextTraceID() string { return strconv.FormatInt(downlinkTraceSeq.Add(1), 10) }
+
+// registerDownlinkTrace 登记一次定向投递的兜底载荷(供 NACK 补投);开关关闭时不登记。
+func registerDownlinkTrace(traceID string, fallback []byte) {
+	if !downlinkNackOn.Load() {
+		return
 	}
-	replica, err := ReplicaOf(ctx, userID)
-	if err != nil || replica == "" {
-		return false
+	pendingDownlinks.Store(traceID, fallback)
+	time.AfterFunc(5*time.Second, func() { pendingDownlinks.Delete(traceID) })
+}
+
+// HandleDownlinkMiss 收到网关 NACK:按 traceID 找回兜底载荷补投 pub/sub(坑1:只补投不回滚)。
+// NACK 是纯优化信号,查不到 pending(晚到/已清理)只记指标不报错——发送方早已收到 ack,/sync 是最终兜底。
+func HandleDownlinkMiss(ctx context.Context, traceID string) {
+	if !downlinkNackOn.Load() {
+		return
 	}
-	frameData, err := json.Marshal(DownlinkFrame{Type: typ, Data: data})
-	if err != nil {
-		return false
+	v, ok := pendingDownlinks.LoadAndDelete(traceID)
+	if !ok {
+		metrics.DownlinkMissUnknown.Inc()
+		slog.Default().Warn("下行 NACK 无对应 pending(晚到或已清理)", "traceID", traceID)
+		return
 	}
-	f := &edgev1.DownlinkFrame{UserId: userID, RawFrame: frameData}
+	payload, ok := v.([]byte)
+	if !ok {
+		slog.Default().Warn("下行 pending 载荷类型异常", "traceID", traceID)
+		return
+	}
+	if err := db.Redis().Publish(ctx, DownlinkChannel, payload).Err(); err != nil {
+		metrics.DownlinkMissFailed.Inc()
+		slog.Default().Warn("下行 NACK 补投失败", "traceID", traceID, "err", err)
+		return
+	}
+	metrics.DownlinkMissTotal.Inc()
+}
+
+// sendDirect 向单个副本定向发一帧;写流成功后登记 pending(供 NACK 补投)。返回是否写流成功。
+func sendDirect(ctx context.Context, replica string, userID int64, frameData []byte, opts *DownlinkOpts, fallback []byte) bool {
+	traceID := nextTraceID()
+	f := &edgev1.DownlinkFrame{UserId: userID, RawFrame: frameData, TraceId: traceID}
 	if opts != nil {
 		f.TargetDeviceId = opts.TargetDeviceID
 		f.ExceptDeviceId = opts.ExceptDeviceID
 	}
-	return directDownlink(ctx, replica, f)
+	if directDownlink(ctx, replica, f) {
+		registerDownlinkTrace(traceID, fallback) // 写成功才登记(写失败不会产生 NACK,避免残留)
+		metrics.DownlinkDirectTotal.Inc()
+		return true
+	}
+	return false
 }
 
-// PublishDownlink 把一条下行帧投给指定用户(handleUplink.ts:20-26 同语义)。
-// 定向优先,失败回退 pub/sub。
-func PublishDownlink(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
-	if tryDirect(ctx, userID, typ, data, opts) {
-		metrics.DownlinkDirectTotal.Inc()
-		return nil
-	}
-	metrics.DownlinkFallbackTotal.Inc()
+// fallbackPayload 构造 pub/sub 兜底载荷(供 NACK 补投复用)。
+func fallbackPayload(userID int64, typ string, data any, opts *DownlinkOpts) ([]byte, error) {
 	payload := downlinkPayload{UserID: userID, Frame: DownlinkFrame{Type: typ, Data: data}}
 	if opts != nil {
 		payload.TargetDeviceID = opts.TargetDeviceID
 		payload.ExceptDeviceID = opts.ExceptDeviceID
 	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
+	return json.Marshal(payload)
+}
+
+// publishRaw 走 pub/sub 兜底(计数 + 发布)。
+func publishRaw(ctx context.Context, raw []byte) error {
+	metrics.DownlinkFallbackTotal.Inc()
 	return db.Redis().Publish(ctx, DownlinkChannel, raw).Err()
 }
 
+// PublishDownlink 把一条下行帧投给指定用户(handleUplink.ts:20-26 同语义)。
+// 定向优先(问题 05:多设备跨副本时每个副本各投一次),失败/NACK 回退 pub/sub。
+func PublishDownlink(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
+	if directDownlink == nil {
+		raw, err := fallbackPayload(userID, typ, data, opts)
+		if err != nil {
+			return err
+		}
+		return publishRaw(ctx, raw)
+	}
+	frameData, err := json.Marshal(DownlinkFrame{Type: typ, Data: data})
+	if err != nil {
+		return err
+	}
+	fallback, err := fallbackPayload(userID, typ, data, opts)
+	if err != nil {
+		return err
+	}
+
+	// 定向场景(问题 05 §5.3):只查指定设备所在副本
+	if opts != nil && opts.TargetDeviceID != "" {
+		replica, rerr := ReplicaForDevice(ctx, userID, opts.TargetDeviceID)
+		if rerr == nil && replica != "" && sendDirect(ctx, replica, userID, frameData, opts, fallback) {
+			return nil
+		}
+		return publishRaw(ctx, fallback)
+	}
+
+	// 普通:查全部在线副本,每个副本各投一次(问题 05)。
+	//
+	// 多副本语义(问题 04×05 的取舍,已显式决策):
+	//   - 全部副本写流失败 → 立即 pub/sub 广播兜底;
+	//   - 至少一个副本写流成功 → 返回,由异步 NACK 触发补投(见 HandleDownlinkMiss);
+	//   - NACK 补投是 pub/sub 广播,presence 陈旧窗口内可能对"已送达副本"重复投一次,
+	//     这是文档 04 坑4 接受的代价(/sync 是最终兜底);不据此更新 presence。
+	replicas, rerr := ReplicaOf(ctx, userID)
+	if rerr != nil || len(replicas) == 0 {
+		return publishRaw(ctx, fallback)
+	}
+	sent := false
+	for _, rep := range replicas {
+		if sendDirect(ctx, rep, userID, frameData, opts, fallback) {
+			sent = true
+		}
+	}
+	if !sent {
+		return publishRaw(ctx, fallback)
+	}
+	return nil
+}
+
 // FanoutDownlink 把同一帧批量投给多个用户(群扇出/单聊双方)。
-// 定向成功者直发;其余回退 pub/sub pipeline 单次往返(O3 成果保留)。
+// 定向成功者直发(每个副本各一次,问题 05);其余回退 pub/sub pipeline 单次往返(O3 成果保留)。
 func FanoutDownlink(ctx context.Context, userIDs []int64, typ string, data any) {
 	if len(userIDs) == 0 {
 		return
 	}
-	// 批量查 replica(2 次 pipeline 往返:在线判定 + meta 解析)
+	// 批量查 replica(2 次 pipeline 往返:在线判定 + meta 解析);map[uid][]replica
 	replicas, _ := ReplicaOfBatch(ctx, userIDs)
 	fallback := make([]int64, 0, len(userIDs))
 	var frameData []byte
 	for _, uid := range userIDs {
-		rep, ok := replicas[uid]
-		if ok && rep != "" {
-			if frameData == nil {
-				frameData, _ = json.Marshal(DownlinkFrame{Type: typ, Data: data})
-			}
-			if directDownlink != nil && directDownlink(ctx, rep, &edgev1.DownlinkFrame{UserId: uid, RawFrame: frameData}) {
-				metrics.DownlinkDirectTotal.Inc()
-				continue
+		reps, ok := replicas[uid]
+		if !ok || len(reps) == 0 || directDownlink == nil {
+			fallback = append(fallback, uid)
+			continue
+		}
+		if frameData == nil {
+			frameData, _ = json.Marshal(DownlinkFrame{Type: typ, Data: data})
+		}
+		fb, _ := fallbackPayload(uid, typ, data, nil)
+		sent := false
+		for _, rep := range reps {
+			if sendDirect(ctx, rep, uid, frameData, nil, fb) {
+				sent = true
 			}
 		}
-		fallback = append(fallback, uid)
+		if !sent {
+			fallback = append(fallback, uid)
+		}
 	}
 	if len(fallback) == 0 {
 		return
@@ -119,8 +219,7 @@ func FanoutDownlink(ctx context.Context, userIDs []int64, typ string, data any) 
 	rdb := db.Redis()
 	pipe := rdb.Pipeline()
 	for _, uid := range fallback {
-		payload := downlinkPayload{UserID: uid, Frame: DownlinkFrame{Type: typ, Data: data}}
-		raw, err := json.Marshal(payload)
+		raw, err := fallbackPayload(uid, typ, data, nil)
 		if err != nil {
 			logDownlinkError(err)
 			continue

@@ -52,7 +52,17 @@ func handleConversations(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{}})
 		return
 	}
-	rows, err := chatSvc.ConversationsByIDs(c.Request.Context(), ids)
+	// 越权防护(问题 08):只返回当前用户实际属于的会话(部分成功语义)。
+	allowed, err := service.MemberConversationIDs(c.Request.Context(), CurrentUser(c).ID, ids)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话列表失败"})
+		return
+	}
+	if len(allowed) == 0 {
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{}})
+		return
+	}
+	rows, err := chatSvc.ConversationsByIDs(c.Request.Context(), allowed)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话列表失败"})
 		return
@@ -80,6 +90,17 @@ func handleMessages(c *gin.Context) {
 	conversationID := c.Query("conversationId")
 	if conversationID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少 conversationId 参数"})
+		return
+	}
+
+	// 越权防护(问题 08):单聊零 DB 推导、群聊/未知走成员表,非成员一律 403。
+	member, err := service.AuthorizeConversationMember(c.Request.Context(), CurrentUser(c).ID, conversationID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话消息失败"})
+		return
+	}
+	if !member {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权访问该会话"})
 		return
 	}
 
@@ -190,7 +211,17 @@ func handleLastMessages(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{}})
 		return
 	}
-	msgs, err := chatSvc.LastMessages(c.Request.Context(), ids)
+	// 越权防护(问题 08):只查询当前用户实际属于的会话。
+	allowed, err := service.MemberConversationIDs(c.Request.Context(), CurrentUser(c).ID, ids)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话列表失败"})
+		return
+	}
+	if len(allowed) == 0 {
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{}})
+		return
+	}
+	msgs, err := chatSvc.LastMessages(c.Request.Context(), allowed)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话列表失败"})
 		return

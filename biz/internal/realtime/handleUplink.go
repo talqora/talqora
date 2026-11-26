@@ -111,6 +111,15 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, raw []byte, uc
 		metrics.MessageDuration.Observe(time.Since(start).Seconds())
 	}()
 
+	// 正文业务上限(问题 03):在限流/幂等/发号之前拒绝,避免超长消息白占 seq。
+	if service.ContentTooLarge(in.Content) {
+		metrics.MessageRejectedTotal.WithLabelValues("content_too_large").Inc()
+		return UplinkResult{Status: 400, Body: map[string]any{
+			"type": "message.error", "message": "消息内容过长",
+			"data": map[string]any{"clientMsgId": in.ClientMsgID},
+		}}
+	}
+
 	// 会话热点限流(V3 §4.3):拒绝帧语义与其它 message.error 一致(带 clientMsgId 收敛 pending)。
 	// 合并 Lua 模式下限流在 PersistMessage 的分配脚本里原子完成(方向C);
 	// 这里只保留"整体回退三段式"时的前置检查,否则会重复计数(阈值被砍半)。

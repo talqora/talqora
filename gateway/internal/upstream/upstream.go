@@ -18,9 +18,10 @@ import (
 )
 
 // Upstream 上行通道抽象:Forward 把一条客户端上行帧交给 Node 处理并返回 ack/error 回投载荷;
+// 返回 code 为业务状态码(4xx=业务拒绝,0=成功,5xx=服务端错误),err 仅为传输/上游故障。
 // NotifyDisconnect 通知业务层一条连接已断开(通话 grace 重连等)。
 type Upstream interface {
-	Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, error)
+	Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, int32, error)
 	NotifyDisconnect(ctx context.Context, userID int64, deviceID string) error
 	// ConcurrentSafe 表示该实现支持每连接并发上行(读循环无需串行等回包):
 	// grpc 流实现为 true(异步确认,26-9-16 方案文档 §4.4);HTTP-per-message 为 false
@@ -56,10 +57,10 @@ func New(baseURL, internalToken string) *Client {
 // Forward 把原始上行帧 POST 给 Node /internal/gateway/uplink,带上验签得到的 userId 与内部令牌。
 // 返回 Node 的响应体(网关原样回投给发送方连接,如 message.ack / message.error)。
 // userId 走头部由网关注入——身份以网关验签为准,Node 不信任帧内自报的 senderId。
-func (c *Client) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, error) {
+func (c *Client) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, int32, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/internal/gateway/uplink", bytes.NewReader(frame))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Gateway-Token", c.internalToken)
@@ -68,18 +69,23 @@ func (c *Client) Forward(ctx context.Context, userID int64, deviceID string, fra
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("upstream 返回 %d: %s", resp.StatusCode, string(body))
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return body, 0, nil
+	case resp.StatusCode >= 400 && resp.StatusCode < 500:
+		// 业务拒绝(429/403/400):透出状态码与回投载荷,由 conn 层原样回帧计 rejected_biz
+		return body, int32(resp.StatusCode), nil
+	default:
+		return nil, 0, fmt.Errorf("upstream 返回 %d: %s", resp.StatusCode, string(body))
 	}
-	return body, nil
 }
 
 // ConcurrentSafe 返回 false:HTTP 实现保持每连接串行上行(既有行为,见接口注释)。

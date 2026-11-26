@@ -39,6 +39,9 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// 问题 06:REPLICA_ID 原来是死配置,接上 logger + 指标,多副本排障才能定位到副本。
+	logger = logger.With("replica", cfg.ReplicaID)
+	metrics.SetReplica(cfg.ReplicaID)
 
 	ctx := context.Background()
 
@@ -73,6 +76,10 @@ func run(logger *slog.Logger) error {
 
 	// 会话热点限流装配(0=禁用,见 internal/service/ratelimit.go)
 	service.SetConvRateLimit(cfg.ConvRateLimit.Max, cfg.ConvRateLimit.WindowMS)
+	// 正文业务上限装配(0=禁用,问题 03,见 internal/service/contentlimit.go)
+	service.SetMsgContentMaxBytes(cfg.MsgContentMaxBytes)
+	// 定向下行 NACK 补投开关(问题 04,见 internal/service/downlink.go)
+	service.SetDownlinkNackEnabled(cfg.DownlinkNackEnabled)
 
 	// OAuth IdP:seed 默认 client + 清理任务(密钥装载与端点挂载在 api 装配内完成)
 	if err := oauth.SeedDefaultClient(ctx, oauth.SeedClient{
