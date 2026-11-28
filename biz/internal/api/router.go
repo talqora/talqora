@@ -59,6 +59,7 @@ func NewRouter(cfg *config.Config, logger *slog.Logger) *gin.Engine {
 	mountUploadRoutes(r, cfg)        // /user/uploads/uploadImg + /api/upload/*
 	mountInternalRoutes(r, cfg)      // /internal: gateway/uplink、gateway/disconnect
 	mountRumRoutes(r)                // /api/rum
+	mountAdminRoutes(r, cfg)         // /api/admin/* + /api/internal/billing/*
 	mountOAuthRoutes(r, cfg, logger) // /.well-known/* + /oauth/*
 
 	// 错误处理(注册在所有路由之后;对齐 app.ts:107-114)

@@ -44,15 +44,16 @@ var (
 	usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_一-龥]+$`)
 )
 
-// registerBody 入参(可选字段原样透传)。
+// registerBody 入参(可选字段原样透传)。InviteCode 必填:注册必须消费有效邀请码。
 type registerBody struct {
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	Phone    string `json:"phone"`
-	Nickname string `json:"nickname"`
-	Avatar   string `json:"avatar"`
-	Bio      string `json:"bio"`
+	Username   string `json:"username"`
+	Email      string `json:"email"`
+	Password   string `json:"password"`
+	Phone      string `json:"phone"`
+	Nickname   string `json:"nickname"`
+	Avatar     string `json:"avatar"`
+	Bio        string `json:"bio"`
+	InviteCode string `json:"inviteCode"`
 }
 
 func handleRegister(c *gin.Context) {
@@ -66,6 +67,9 @@ func handleRegister(c *gin.Context) {
 	switch {
 	case b.Username == "" || b.Email == "" || b.Password == "":
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "用户名、邮箱和密码不能为空"})
+		return
+	case strings.TrimSpace(b.InviteCode) == "":
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请输入邀请码"})
 		return
 	case len(b.Username) < 2 || len(b.Username) > 50:
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "用户名长度必须在2-50个字符之间"})
@@ -135,11 +139,21 @@ func handleRegister(c *gin.Context) {
 	if b.Phone != "" {
 		phoneVal = &b.Phone
 	}
-	created, err := service.CreateUser(c.Request.Context(), repo.NewUser{
+	// 注册必须消费有效邀请码:事务内原子占用 + 建号(并发复用同一邀请码只会有一个成功)。
+	created, err := service.RegisterWithInviteCode(c.Request.Context(), strings.TrimSpace(b.InviteCode), repo.NewUser{
 		Username: b.Username, Email: b.Email, Phone: phoneVal, Password: hashed,
 		Nickname: &nickname, Avatar: optStr(b.Avatar), Bio: optStr(b.Bio),
 	})
 	if err != nil {
+		// 邀请码错误细分文案(400)
+		if errors.Is(err, repo.ErrInviteNotFound) {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "邀请码无效"})
+			return
+		}
+		if errors.Is(err, repo.ErrInviteUsed) {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "邀请码已被使用"})
+			return
+		}
 		// 唯一约束兜底(并发预检 race,register.ts:102-111):409
 		if errors.Is(err, repo.ErrConflict) {
 			c.JSON(http.StatusConflict, gin.H{

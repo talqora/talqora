@@ -87,6 +87,11 @@ services:
       OAUTH_ID_TTL_SEC: ${OAUTH_ID_TTL_SEC:-900}
       OAUTH_CODE_TTL_SEC: ${OAUTH_CODE_TTL_SEC:-60}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      # 管理后台:账号密码来自 GitHub Secrets(CI 写入 .env,env_file 注入)
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # token 计费:agent-server 上报/查询用的共享内部令牌(与 agent-server 侧一致)
+      BILLING_INTERNAL_TOKEN: ${BILLING_INTERNAL_TOKEN:-dev-billing-token}
     # 生产 OAuth 私钥由服务器 keys/ 只读挂载（Action 写入，不进镜像/仓库）。
     volumes:
       - ./keys:/app/keys:ro

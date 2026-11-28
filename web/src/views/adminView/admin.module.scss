@@ -1,0 +1,246 @@
+// 管理后台:深色仪表盘布局(侧边导航 + 内容区),配色沿用 auth 页 $dark-* token。
+// antd 组件主题由 index.tsx 的 ConfigProvider(darkAlgorithm)接管。
+
+.shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: $dark-bg-base;
+  color: $dark-ink;
+  font-family: $font-sans;
+  font-size: 1rem;
+}
+
+.center {
+  align-items: center;
+  justify-content: center;
+}
+
+// ── 登录卡 ──
+.loginCard {
+  width: min(24rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: $space-8 $space-6;
+  background: $dark-bg-elev1;
+  border: 1px solid $dark-border;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-lg;
+}
+
+.loginHead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $space-2;
+  margin-bottom: $space-6;
+  text-align: center;
+}
+
+.loginIcon {
+  font-size: 2rem;
+  color: $brand-indigo;
+}
+
+.loginTitle {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.loginSub {
+  margin: 0;
+  font-size: 0.85rem;
+  color: $dark-ink-dim;
+}
+
+.loginForm {
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+}
+
+// ── 布局:侧边栏 + 内容 ──
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 13.5rem;
+  flex-shrink: 0;
+  padding: $space-5 $space-3;
+  background: $dark-bg-elev1;
+  border-right: 1px solid $dark-border;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-1 $space-2 $space-5;
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: $dark-ink;
+
+  :global(.anticon) {
+    color: $brand-indigo;
+    font-size: 1.2rem;
+  }
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+  flex: 1;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-3;
+  border-radius: $radius-md;
+  color: $dark-ink-dim;
+  text-decoration: none;
+  transition:
+    background $dur-base $ease-out,
+    color $dur-base $ease-out;
+
+  :global(.anticon) {
+    font-size: 1rem;
+  }
+
+  &:hover {
+    background: $dark-bg-elev2;
+    color: $dark-ink;
+  }
+}
+
+.navActive,
+.navActive:hover {
+  background: $brand-indigo-soft;
+  color: $brand-indigo-hover;
+}
+
+.sidebarFoot {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+  padding-top: $space-4;
+  border-top: 1px solid $dark-border;
+}
+
+.adminBadge {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: 0 $space-2;
+  font-size: 0.85rem;
+  color: $dark-ink-dim;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adminDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: $radius-pill;
+  background: $color-success;
+  flex-shrink: 0;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: $space-6 $space-7;
+}
+
+// ── 页面头 + 表格 ──
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+}
+
+.pageHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-4;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  color: $dark-ink;
+}
+
+.table {
+  background: $dark-bg-elev1;
+  border: 1px solid $dark-border;
+  border-radius: $radius-md;
+}
+
+.code {
+  font-family: $font-mono;
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+}
+
+.userName {
+  font-weight: 600;
+}
+
+.cost {
+  font-family: $font-mono;
+  font-size: 0.85rem;
+}
+
+.limit {
+  font-family: $font-mono;
+  font-size: 0.85rem;
+  color: $dark-ink;
+}
+
+.limitUnlimited {
+  font-size: 0.85rem;
+  color: $dark-ink-faint;
+}
+
+// ── 用户搜索框 ──
+.searchBox {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  width: 16rem;
+  padding: $space-1 $space-3;
+  background: $dark-bg-elev2;
+  border: 1px solid $dark-border;
+  border-radius: $radius-md;
+  transition: border-color $dur-base $ease-out;
+
+  &:focus-within {
+    border-color: $brand-indigo;
+  }
+}
+
+.searchIcon {
+  color: $dark-ink-faint;
+  font-size: 0.9rem;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: $dark-ink;
+  font-size: 0.9rem;
+
+  &::placeholder {
+    color: $dark-ink-faint;
+  }
+}

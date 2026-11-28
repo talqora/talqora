@@ -80,6 +80,13 @@ func run(logger *slog.Logger) error {
 	service.SetMsgContentMaxBytes(cfg.MsgContentMaxBytes)
 	// 定向下行 NACK 补投开关(问题 04,见 internal/service/downlink.go)
 	service.SetDownlinkNackEnabled(cfg.DownlinkNackEnabled)
+	// token 计费单价装配(agent-server 上报的 tokens 按此折价)
+	service.SetTokenPricing(cfg.Billing.PromptPricePer1K, cfg.Billing.CompletionPricePer1K)
+	// 管理员账号 seed(env:ADMIN_USERNAME/ADMIN_PASSWORD,来自 GitHub Secrets;
+	// 未配置时管理端登录不可用,不影响其它功能)
+	if err := service.SeedAdminAccount(ctx, cfg.AdminUsername, cfg.AdminPassword); err != nil {
+		return err
+	}
 
 	// OAuth IdP:seed 默认 client + 清理任务(密钥装载与端点挂载在 api 装配内完成)
 	if err := oauth.SeedDefaultClient(ctx, oauth.SeedClient{

@@ -47,6 +47,13 @@ type S3Config struct {
 	PublicBaseURL  string
 }
 
+// BillingConfig token 计费:单价(每 1K tokens 的美元价)+ agent-server 上报/查询用的共享令牌。
+type BillingConfig struct {
+	InternalToken         string
+	PromptPricePer1K      float64
+	CompletionPricePer1K  float64
+}
+
 type Config struct {
 	Port                string
 	IsProduction        bool
@@ -67,6 +74,9 @@ type Config struct {
 	DownlinkNackEnabled bool
 	OAuth               OAuthConfig
 	S3                  S3Config
+	AdminUsername       string
+	AdminPassword       string
+	Billing             BillingConfig
 }
 
 // Load 装载全部配置。JWT_SECRET 缺失 fail-fast(与 gateway/Node 同语义)。
@@ -137,6 +147,14 @@ func Load() (*Config, error) {
 			ForcePathStyle: envOr("S3_FORCE_PATH_STYLE", "true") == "true",
 			PublicBaseURL:  strings.TrimRight(envOr("S3_PUBLIC_BASE_URL", s3Endpoint+"/"+s3Bucket), "/"),
 		},
+		// 管理员账号(来自 GitHub Secrets 注入的环境变量;dev 在 docker/.env.debug 配置)
+		AdminUsername: os.Getenv("ADMIN_USERNAME"),
+		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+		Billing: BillingConfig{
+			InternalToken:        envOr("BILLING_INTERNAL_TOKEN", "dev-billing-token"),
+			PromptPricePer1K:     envFloat("TOKEN_PRICE_PROMPT_PER_1K", 0.001),
+			CompletionPricePer1K: envFloat("TOKEN_PRICE_COMPLETION_PER_1K", 0.002),
+		},
 	}
 
 	if isProd {
@@ -163,6 +181,15 @@ func envOr(key, def string) string {
 func envInt(key string, def int) int {
 	if v := os.Getenv(key); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return def
+}
+
+func envFloat(key string, def float64) float64 {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
 			return n
 		}
 	}

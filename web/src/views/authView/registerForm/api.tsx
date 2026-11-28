@@ -12,6 +12,7 @@ export const registerUser = async (userData: RegisterFormModel) => {
     avatar: userData.avatar || '',
     bio: userData.bio || '',
     status: 'online',
+    inviteCode: userData.inviteCode || '',
   });
 };
 

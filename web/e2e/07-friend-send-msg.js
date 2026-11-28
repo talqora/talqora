@@ -14,7 +14,30 @@ async page => {
     }
     return false
   }
+  // 注册强制邀请码:用管理员账号经 API 生成(dev 凭据,见 docker/.env.debug)
+  const genInvite = async () => {
+    return await page.evaluate(async () => {
+      const csrf = (document.cookie.match(/csrfToken=([^;]+)/) || [])[1] || ''
+      const login = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ username: 'admin', password: 'dev-admin-password' }),
+      })
+      if (!login.ok) return ''
+      const lcsrf = (document.cookie.match(/csrfToken=([^;]+)/) || [])[1] || ''
+      const r = await fetch('/api/admin/invite-codes', {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': lcsrf },
+      })
+      const j = await r.json()
+      return (j.data && j.data.code) || ''
+    })
+  }
   try {
+    // 预生成两枚邀请码(A/B 各一;生成会把会话切到管理员,故在注册前一次性生成)
+    const inviteA = await genInvite()
+    const inviteB = await genInvite()
+    ok('预生成两枚邀请码', !!inviteA && !!inviteB)
     // ── 0) 确保登录(A)。未登录则注册一个随机用户并登录 ──
     await page.goto('https://localhost:5173/chat')
     await page.waitForTimeout(2000)
@@ -26,8 +49,9 @@ async page => {
       const ins = page.locator('input:not([type=checkbox])')
       await ins.nth(0).fill(u)
       await ins.nth(1).fill(u + '@e2e.test')
-      await ins.nth(2).fill(pwd)
+      await ins.nth(2).fill(inviteA)
       await ins.nth(3).fill(pwd)
+      await ins.nth(4).fill(pwd)
       await page.getByText(/我已阅读并同意|I have read and agree/).first().click()
       await page.locator('button[type=submit]').first().click()
       await page.waitForTimeout(3200)
@@ -56,8 +80,9 @@ async page => {
     const rins = page.locator('input:not([type=checkbox])')
     await rins.nth(0).fill(bName)
     await rins.nth(1).fill(bName + '@e2e.test')
-    await rins.nth(2).fill(pwd)
+    await rins.nth(2).fill(inviteB)
     await rins.nth(3).fill(pwd)
+    await rins.nth(4).fill(pwd)
     await page.getByText(/我已阅读并同意|I have read and agree/).first().click()
     await page.locator('button[type=submit]').first().click()
     await page.waitForTimeout(3200)

@@ -21,6 +21,7 @@ type FullUser struct {
 	Bio       *string   `json:"bio"`
 	Gender    *string   `json:"gender"`
 	Status    string    `json:"status"`
+	IsAdmin   bool      `json:"isAdmin"`
 	LastSeen  *JSONTime `json:"lastSeen"`
 	CreatedAt JSONTime  `json:"createdAt"`
 	UpdatedAt JSONTime  `json:"updatedAt"`
@@ -38,6 +39,7 @@ func (u *FullUser) WithoutPassword(token string) map[string]any {
 		"bio":       u.Bio,
 		"gender":    u.Gender,
 		"status":    u.Status,
+		"isAdmin":   u.IsAdmin,
 		"lastSeen":  u.LastSeen,
 		"createdAt": u.CreatedAt,
 		"updatedAt": u.UpdatedAt,
@@ -49,10 +51,10 @@ func (u *FullUser) WithoutPassword(token string) map[string]any {
 func FindUserByUsername(ctx context.Context, username string) (*FullUser, error) {
 	var u FullUser
 	err := db.RO().QueryRow(ctx, `
-		SELECT id, username, email, phone, password, nickname, avatar, bio, gender, status, last_seen, created_at, updated_at
+		SELECT id, username, email, phone, password, nickname, avatar, bio, gender, status, is_admin, last_seen, created_at, updated_at
 		FROM users WHERE username = $1`, username,
 	).Scan(&u.ID, &u.Username, &u.Email, &u.Phone, &u.Password, &u.Nickname, &u.Avatar,
-		&u.Bio, &u.Gender, &u.Status, &u.LastSeen, &u.CreatedAt, &u.UpdatedAt)
+		&u.Bio, &u.Gender, &u.Status, &u.IsAdmin, &u.LastSeen, &u.CreatedAt, &u.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

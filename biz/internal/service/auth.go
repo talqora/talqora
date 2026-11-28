@@ -126,15 +126,16 @@ type UserProfile struct {
 	Nickname *string `json:"nickname"`
 	Avatar   *string `json:"avatar"`
 	Status   string  `json:"status"`
+	IsAdmin  bool    `json:"isAdmin"`
 }
 
 // FindActiveUser 按 id 查未删除用户(auth.ts:58-61)。不存在返回 nil。
 func FindActiveUser(ctx context.Context, id int64) (*UserProfile, error) {
 	var u UserProfile
 	err := db.RO().QueryRow(ctx, `
-		SELECT id, username, email, nickname, avatar, status
+		SELECT id, username, email, nickname, avatar, status, is_admin
 		FROM users WHERE id = $1 AND status <> 'deleted'`, id,
-	).Scan(&u.ID, &u.Username, &u.Email, &u.Nickname, &u.Avatar, &u.Status)
+	).Scan(&u.ID, &u.Username, &u.Email, &u.Nickname, &u.Avatar, &u.Status, &u.IsAdmin)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil

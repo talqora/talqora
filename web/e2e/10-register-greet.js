@@ -13,6 +13,25 @@ async page => {
     await page.goto('https://localhost:5173/auth')
     await page.waitForTimeout(1500)
 
+    // 注册强制邀请码:管理员经 API 生成一枚(dev 凭据,见 docker/.env.debug)
+    const invite = await page.evaluate(async () => {
+      const csrf = (document.cookie.match(/csrfToken=([^;]+)/) || [])[1] || ''
+      const login = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ username: 'admin', password: 'dev-admin-password' }),
+      })
+      if (!login.ok) return ''
+      const lcsrf = (document.cookie.match(/csrfToken=([^;]+)/) || [])[1] || ''
+      const r = await fetch('/api/admin/invite-codes', {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': lcsrf },
+      })
+      const j = await r.json()
+      return (j.data && j.data.code) || ''
+    })
+    ok('预生成邀请码', !!invite)
+
     // 注册全新用户
     const u = 'greet' + Date.now().toString(36)
     const pwd = 'Aa123456'
@@ -21,8 +40,9 @@ async page => {
     const ins = page.locator('input:not([type=checkbox])')
     await ins.nth(0).fill(u)
     await ins.nth(1).fill(u + '@e2e.test')
-    await ins.nth(2).fill(pwd)
+    await ins.nth(2).fill(invite)
     await ins.nth(3).fill(pwd)
+    await ins.nth(4).fill(pwd)
     await page.getByText(/我已阅读并同意|I have read and agree/).first().click()
     await page.locator('button[type=submit]').first().click()
     await page.waitForTimeout(3500)

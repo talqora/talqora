@@ -7,6 +7,7 @@ export interface RegisterFormModel {
     nickname?: string;
     avatar?: string;
     bio?: string;
+    inviteCode?: string; // 注册必填:管理员后台生成的邀请码
 }
   
 // 注册响应数据类型

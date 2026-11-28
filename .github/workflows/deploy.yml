@@ -55,9 +55,12 @@ jobs:
           S3_PUBLIC_BASE_URL: ${{ secrets.S3_PUBLIC_BASE_URL }}
           TURN_SECRET: ${{ secrets.TURN_SECRET }}
           GF_ADMIN_PASSWORD: ${{ secrets.GF_ADMIN_PASSWORD }}
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          BILLING_INTERNAL_TOKEN: ${{ secrets.BILLING_INTERNAL_TOKEN }}
         run: |
           miss=0
-          for v in SSH_HOST SSH_USER SSH_PRIVATE_KEY POSTGRES_PASSWORD JWT_SECRET GATEWAY_INTERNAL_TOKEN S3_ACCESS_KEY S3_SECRET_KEY OAUTH_PRIVATE_KEY_B64 WEB_PUBLIC_ORIGIN OAUTH_ACTIVE_KID S3_ENDPOINT S3_REGION S3_BUCKET S3_PUBLIC_BASE_URL TURN_SECRET GF_ADMIN_PASSWORD; do
+          for v in SSH_HOST SSH_USER SSH_PRIVATE_KEY POSTGRES_PASSWORD JWT_SECRET GATEWAY_INTERNAL_TOKEN S3_ACCESS_KEY S3_SECRET_KEY OAUTH_PRIVATE_KEY_B64 WEB_PUBLIC_ORIGIN OAUTH_ACTIVE_KID S3_ENDPOINT S3_REGION S3_BUCKET S3_PUBLIC_BASE_URL TURN_SECRET GF_ADMIN_PASSWORD ADMIN_USERNAME ADMIN_PASSWORD BILLING_INTERNAL_TOKEN; do
             if [ -z "${!v:-}" ]; then echo "❌ 缺少 Secret：$v"; miss=1; else echo "✓ Secret $v 已设置"; fi
           done
           if [ "$miss" -ne 0 ]; then
@@ -109,6 +112,11 @@ jobs:
           TURN_EXTERNAL_IP: ${{ secrets.TURN_EXTERNAL_IP || secrets.SSH_HOST }}
           # Grafana admin 密码(监控栈)
           GF_ADMIN_PASSWORD: ${{ secrets.GF_ADMIN_PASSWORD }}
+          # 管理后台账号(邀请码/token 限额管理)
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          # token 计费共享内部令牌(与 agent-server 部署 .env 一致)
+          BILLING_INTERNAL_TOKEN: ${{ secrets.BILLING_INTERNAL_TOKEN }}
           # web 构建期拉 @talqora 私有包(GitHub Packages)的鉴权 token。
           # 不能用 GITHUB_TOKEN:@talqora/agent-contracts 发布在 agent-server 仓库,
           # 跨仓库读包 403(GITHUB_TOKEN 的 packages 权限仅限本仓库);必须用 PAT(read:packages)。
@@ -118,7 +126,7 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: GIT_SHA,DEPLOY_PATH,POSTGRES_PASSWORD,JWT_SECRET,GATEWAY_INTERNAL_TOKEN,S3_ACCESS_KEY,S3_SECRET_KEY,OAUTH_PRIVATE_KEY_B64,WEB_PUBLIC_ORIGIN,OAUTH_ACTIVE_KID,S3_ENDPOINT,S3_REGION,S3_BUCKET,S3_PUBLIC_BASE_URL,POSTGRES_USER,POSTGRES_DB,TURN_SECRET,TURN_EXTERNAL_IP,NODE_AUTH_TOKEN,GF_ADMIN_PASSWORD
+          envs: GIT_SHA,DEPLOY_PATH,POSTGRES_PASSWORD,JWT_SECRET,GATEWAY_INTERNAL_TOKEN,S3_ACCESS_KEY,S3_SECRET_KEY,OAUTH_PRIVATE_KEY_B64,WEB_PUBLIC_ORIGIN,OAUTH_ACTIVE_KID,S3_ENDPOINT,S3_REGION,S3_BUCKET,S3_PUBLIC_BASE_URL,POSTGRES_USER,POSTGRES_DB,TURN_SECRET,TURN_EXTERNAL_IP,NODE_AUTH_TOKEN,GF_ADMIN_PASSWORD,ADMIN_USERNAME,ADMIN_PASSWORD,BILLING_INTERNAL_TOKEN
           # ssh-action 内是轮询(每 10s tail 一次,顺便给 SSH 通道喂流量防弱网空闲被重置),
           # 实际 build+up 由 ci-deploy.sh 用 setsid 脱离本会话后台跑(断连也跑完)。放宽到 35m 覆盖轮询上限。
           command_timeout: 35m

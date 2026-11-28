@@ -84,6 +84,25 @@ const router = createBrowserRouter([
         path: "auth",
         lazy: lazyComponent(() => import("@/views/authView/index.tsx")),
     },
+    // 管理后台:邀请码管理 / token 管理(会话鉴权在 adminView 内部做,不依赖 redux 登录态)
+    {
+        path: "admin",
+        lazy: lazyComponent(() => import("@/views/adminView/index.tsx")),
+        children: [
+            {
+                index: true,
+                element: <Navigate to="/admin/invites" replace />,
+            },
+            {
+                path: "invites",
+                lazy: lazyComponent(() => import("@/views/adminView/invites.tsx")),
+            },
+            {
+                path: "tokens",
+                lazy: lazyComponent(() => import("@/views/adminView/tokens.tsx")),
+            },
+        ],
+    },
 
     // 开发调试路由（生产构建中为空数组，被静态消除）
     ...devOnlyRoutes

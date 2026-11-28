@@ -42,6 +42,11 @@ chmod 644 keys/oauth-private-prod.pem
   echo "S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL}"
   echo "S3_ACCESS_KEY=${S3_ACCESS_KEY}"
   echo "S3_SECRET_KEY=${S3_SECRET_KEY}"
+  # 管理后台账号(token 计费限额也由它管);未配置时 biz 启动跳过 seed、管理端登录不可用
+  echo "ADMIN_USERNAME=${ADMIN_USERNAME:-}"
+  echo "ADMIN_PASSWORD=${ADMIN_PASSWORD:-}"
+  # token 计费:agent-server 上报/查询的共享内部令牌(与 agent-server 部署 .env 一致)
+  echo "BILLING_INTERNAL_TOKEN=${BILLING_INTERNAL_TOKEN:-dev-billing-token}"
   # WebRTC TURN(coturn):server 用 TURN_SECRET/TURN_HOST 生成短期凭据;coturn 用 TURN_SECRET/TURN_EXTERNAL_IP。
   # TURN_HOST 由 WEB_PUBLIC_ORIGIN 剥掉协议/端口/路径得到(如 https://tujiang.tech → tujiang.tech)。
   echo "TURN_SECRET=${TURN_SECRET:-}"

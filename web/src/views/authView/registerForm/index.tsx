@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { UserOutlined, LockOutlined, MailOutlined, UserAddOutlined } from '@ant-design/icons';
+import { UserOutlined, LockOutlined, MailOutlined, UserAddOutlined, GiftOutlined } from '@ant-design/icons';
 import { registerUser, checkUsernameExists, checkEmailExists } from './api.tsx';
 import { type RegisterFormModel } from './type.tsx';
 import { useLang } from '@/i18n';
@@ -15,6 +15,7 @@ interface FieldErr {
   email?: string;
   password?: string;
   confirmPassword?: string;
+  inviteCode?: string;
   agreement?: string;
 }
 
@@ -31,6 +32,7 @@ function RegisterForm({ switchModel }: { switchModel: () => void }) {
   // nickname 输入暂时移除,后端入参 fallback 到 username;后续要恢复时在此重建 useState
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [agreement, setAgreement] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FieldErr>({});
@@ -49,6 +51,8 @@ function RegisterForm({ switchModel }: { switchModel: () => void }) {
 
     if (!confirmPassword) e.confirmPassword = t('auth.validate.confirmRequired');
     else if (confirmPassword !== password) e.confirmPassword = t('auth.validate.confirmMismatch');
+
+    if (!inviteCode.trim()) e.inviteCode = t('auth.validate.inviteCodeRequired');
 
     if (!agreement) e.agreement = t('auth.validate.agreementRequired');
     return e;
@@ -83,6 +87,7 @@ function RegisterForm({ switchModel }: { switchModel: () => void }) {
         phone: null,
         nickname: username, // nickname 输入暂未启用,fallback 到 username
         avatar: '', bio: '',
+        inviteCode: inviteCode.trim(),
       };
       await registerUser(payload);
       toast.ok(t('auth.signup.ok'));
@@ -117,6 +122,14 @@ function RegisterForm({ switchModel }: { switchModel: () => void }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
+        />
+        <TextInput
+          label={t('auth.fields.inviteCode')}
+          prefix={<GiftOutlined />}
+          autoComplete="off"
+          value={inviteCode}
+          onChange={(e) => setInviteCode(e.target.value)}
+          error={errors.inviteCode}
         />
         {/* <TextInput
           label={t('auth.fields.nickname')}

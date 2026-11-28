@@ -40,3 +40,6 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 - 脚本文件**结尾不能带分号**:`playwright-cli run-code` 会把文件包成 `await (<code>)(page)`,多余分号会报 `Unexpected token ';'`。
 - 断言结果写 `window.__e2eN`,不要依赖 `console.log`(CLI 只回传 code 预览)。
 - 账号:涂将(userId 10301);`03` 脚本里硬编码了该 id,换账号需同步改。
+- **注册强制邀请码**(2026-11):注册表单 input 顺序为 `username / email / inviteCode / password / confirmPassword`;
+  需邀请码的脚本(`07`/`10`)先用管理员账号(dev 凭据 `admin/dev-admin-password`,见 `docker/.env.debug`)
+  经 `/api/admin/login` + `POST /api/admin/invite-codes` 预生成,再填进第 3 个输入框。
