@@ -51,6 +51,9 @@ function GamePanel() {
   const dragRef = useRef<'left' | 'right' | 'terminal' | null>(null);
   const closeRef = useRef<(() => void) | null>(null);
   const msgEndRef = useRef<HTMLDivElement | null>(null);
+  // 当前激活会话的同步镜像:异步回调(setTimeout/loadDetail/事件流)里读它,
+  // 防止切会话/刷新后过期回调把旧会话的状态写回面板。
+  const activeIdRef = useRef<number | null>(null);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -66,46 +69,20 @@ function GamePanel() {
   }, [toast, t]);
 
   const loadDetail = useCallback(
-    async (sessionId: number) => {
+    async (sessionId: number): Promise<GameSessionDetail | null> => {
       try {
-        setDetail(await getGameSession(sessionId));
+        const d = await getGameSession(sessionId);
+        // 已切到别的会话/别的作品:丢弃过期详情,不覆盖当前面板
+        if (activeIdRef.current !== sessionId) return null;
+        setDetail(d);
+        return d;
       } catch (e) {
         toast.err(`${t('game.loadFail')}: ${e instanceof Error ? e.message : String(e)}`);
+        return null;
       }
     },
     [toast, t],
   );
-
-  // 首次进入:无会话 → 自动创建默认会话并选中(用户需求:默认会话)
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      let list = await loadSessions();
-      if (cancelled) return;
-      if (list == null || list.length === 0) {
-        try {
-          const created = await createGameSession();
-          if (cancelled) return;
-          list = [created];
-          setSessions([created]);
-          setListState('ready');
-        } catch (e) {
-          if (!cancelled) {
-            toast.err(`${t('game.loadFail')}: ${e instanceof Error ? e.message : String(e)}`);
-          }
-          return;
-        }
-      }
-      if (!cancelled && list.length > 0) {
-        setActiveId(list[0].sessionId);
-        void loadDetail(list[0].sessionId);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => () => closeRef.current?.(), []);
 
@@ -148,12 +125,22 @@ function GamePanel() {
     document.body.style.userSelect = 'none';
   };
 
-  // 选择作品 → 载入会话详情(消息历史)→ 中区切 iframe 试玩
+  // 断开当前事件流并重置轮询状态(切会话/新建会话/卸载共用)
+  const detachRunStream = useCallback(() => {
+    closeRef.current?.();
+    closeRef.current = null;
+  }, []);
+
+  // 选择作品 → 载入会话详情(消息历史)→ 中区切 iframe 试玩;
+  // 若该作品的最新 run 仍在生成中 → 续播事件流(切走再切回不丢状态)
   const selectSession = (s: GameSessionSummary) => {
+    detachRunStream();
+    activeIdRef.current = s.sessionId; // 同步更新镜像,异步回调立即可见
     setActiveId(s.sessionId);
     setTimeline([]);
     setGenDone(false);
-    void loadDetail(s.sessionId);
+    setBusy(false);
+    void activateSession(s.sessionId);
   };
 
   // 新建空会话(手动入口:与"首次自动建默认会话"并存,随时另起一个作品)
@@ -163,11 +150,13 @@ function GamePanel() {
       const created = await createGameSession();
       setSessions((xs) => [created, ...xs]);
       setListState('ready');
+      detachRunStream();
+      activeIdRef.current = created.sessionId;
       setActiveId(created.sessionId);
       setTimeline([]);
       setGenDone(false);
       setDetail(null);
-      void loadDetail(created.sessionId);
+      void activateSession(created.sessionId);
     } catch (e) {
       toast.err(`${t('game.loadFail')}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -200,10 +189,97 @@ function GamePanel() {
     async (sessionId: number) => {
       await loadSessions();
       await loadDetail(sessionId);
-      setRefreshAt(Date.now());
+      // 只有仍是当前激活会话时才刷新 iframe(防过期回调串台)
+      if (activeIdRef.current === sessionId) setRefreshAt(Date.now());
     },
     [loadSessions, loadDetail],
   );
+
+  // 订阅 run 事件流(首轮/多轮/续播共用):全量重建时间线,busy 保持到终态事件。
+  // SSE 从 seq 0 回放全部历史事件,断线后浏览器 EventSource 自动带 Last-Event-ID 续传。
+  const attachRunStream = useCallback(
+    (sessionId: number, runId: string) => {
+      detachRunStream();
+      setTimeline([]);
+      setGenDone(false);
+      closeRef.current = streamGameRun(runId, (evt) => {
+        const payload = (evt.data?.payload ?? {}) as Record<string, unknown>;
+        setTimeline((xs) => [
+          ...xs,
+          { id: `${evt.id}-${evt.type}`, type: evt.type, detail: toDetail(evt.type, payload) },
+        ]);
+        if (evt.type === 'run_completed') {
+          setGenDone(true);
+          setBusy(false);
+          detachRunStream();
+          // 事件先于状态落库:延迟刷新详情/列表,让 assistant 消息与产物出现
+          setTimeout(() => {
+            if (activeIdRef.current === sessionId) void afterRunDone(sessionId);
+          }, 600);
+        } else if (evt.type === 'run_failed') {
+          setGenDone(true);
+          setBusy(false);
+          detachRunStream();
+          if (activeIdRef.current === sessionId) {
+            toast.err(t('game.evt.failed'));
+            // 失败也有 assistant 说明消息落库(worker 侧),延迟刷详情展示
+            setTimeout(() => {
+              if (activeIdRef.current === sessionId) void loadDetail(sessionId);
+            }, 600);
+          }
+        }
+      });
+    },
+    [detachRunStream, toDetail, afterRunDone, loadDetail, toast, t],
+  );
+
+  // 激活会话:载入详情;若最新 run 仍在生成中(queued/running)→ 续播事件流。
+  // 刷新页面、切走再切回,都走这里恢复生成中状态,不丢时间线与 busy 态。
+  const activateSession = useCallback(
+    async (sessionId: number) => {
+      const d = await loadDetail(sessionId);
+      if (d == null || activeIdRef.current !== sessionId) return; // 已切走或加载失败
+      const run = d.latestRun;
+      if (run != null && (run.status === 'queued' || run.status === 'running')) {
+        setBusy(true);
+        attachRunStream(sessionId, run.runId);
+      }
+    },
+    [loadDetail, attachRunStream],
+  );
+
+  // 首次进入:无会话 → 自动创建默认会话并选中(用户需求:默认会话);
+  // 选中后若该会话有生成中的 run(如刷新页面)→ 续播恢复状态
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      let list = await loadSessions();
+      if (cancelled) return;
+      if (list == null || list.length === 0) {
+        try {
+          const created = await createGameSession();
+          if (cancelled) return;
+          list = [created];
+          setSessions([created]);
+          setListState('ready');
+        } catch (e) {
+          if (!cancelled) {
+            toast.err(`${t('game.loadFail')}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+          return;
+        }
+      }
+      if (!cancelled && list.length > 0) {
+        activeIdRef.current = list[0].sessionId;
+        setActiveId(list[0].sessionId);
+        void activateSession(list[0].sessionId);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── 唯一输入入口(右侧对话面板):首轮生成与多轮修改共用 ───────────────
   const hasProduct = detail != null && detail.session.playUrl != null;
@@ -215,7 +291,7 @@ function GamePanel() {
       return;
     }
     const sessionId = activeId;
-    setBusy(true);
+    setBusy(true); // 保持到 run_completed / run_failed 才解除(生成期间禁止连发)
     setTimeline([]);
     setGenDone(false);
     try {
@@ -223,27 +299,12 @@ function GamePanel() {
       const { runId } = hasProduct
         ? await submitGameEdit(sessionId, text)
         : await submitGameGenerate(text, sessionId);
-      closeRef.current?.();
-      closeRef.current = streamGameRun(runId, (evt) => {
-        const payload = (evt.data?.payload ?? {}) as Record<string, unknown>;
-        setTimeline((xs) => [
-          ...xs,
-          { id: `${evt.id}-${evt.type}`, type: evt.type, detail: toDetail(evt.type, payload) },
-        ]);
-        if (evt.type === 'run_completed') {
-          setGenDone(true);
-          closeRef.current?.();
-          closeRef.current = null;
-          setTimeout(() => void afterRunDone(sessionId), 600);
-        } else if (evt.type === 'run_failed') {
-          setGenDone(true);
-          toast.err(t('game.evt.failed'));
-        }
-      });
+      // 服务端在提交时已同步落库 user 消息:立即刷详情,让对话区马上显示刚发送的文本
+      void loadDetail(sessionId);
+      attachRunStream(sessionId, runId);
     } catch (e) {
-      toast.err(`${t('game.submitFail')}: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
       setBusy(false);
+      toast.err(`${t('game.submitFail')}: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 

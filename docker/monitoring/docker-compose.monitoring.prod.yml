@@ -1,0 +1,50 @@
+name: our-chat-monitoring-prod
+
+# 生产监测栈:Prometheus + Grafana。
+# 与本地版(docker-compose.monitoring.yml)的差异:
+#   - 网络接 oc-shared(与 biz/gateway/rag/game 同网,用容器名抓取,不依赖 host.docker.internal);
+#   - Grafana 禁匿名登录,admin 密码由 CI 按 Secret 注入(GF_ADMIN_PASSWORD);
+#   - Grafana 以子路径托管(https://tujiang.tech/monitor/),由主 nginx 反代;
+#   - 不暴露宿主机端口(9090/3000 仅内网可达),唯一入口是 nginx。
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: oc-monitor-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - oc-shared
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: oc-monitor-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD 未设置}
+      # 生产禁匿名;登录后自行创建只读账号分发给团队
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      # 子路径托管:nginx /monitor/ 反代到本容器,grafana 生成的所有链接自带前缀
+      GF_SERVER_ROOT_URL: ${GF_ROOT_URL:-https://tujiang.tech/monitor/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - oc-shared
+
+networks:
+  oc-shared:
+    external: true
+
+volumes:
+  prometheus-data:
+    name: our-chat-monitoring-prod-prometheus-data
+  grafana-data:
+    name: our-chat-monitoring-prod-grafana-data

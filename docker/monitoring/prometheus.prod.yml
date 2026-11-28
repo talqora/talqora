@@ -1,0 +1,30 @@
+# 生产抓取配置:全部经 oc-shared 网络用容器名访问
+# (容器名契约与两个 compose 的 container_name 严格对应,改名要同步)。
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # our-chat 业务层(Go)
+  - job_name: biz
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['our-chat-biz:3007']
+
+  # our-chat 长连接网关(Go)
+  - job_name: gateway
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['our-chat-gateway:8090']
+
+  # rag-server(agent-server 仓库,挂载自 agent_core.metrics)
+  - job_name: rag
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['agent-rag-http:3101']
+
+  # game-server(agent-server 仓库,挂载自 agent_core.metrics)
+  - job_name: game
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['agent-game-http:3102']

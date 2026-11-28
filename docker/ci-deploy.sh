@@ -70,6 +70,16 @@ export WEB_PUBLIC_ORIGIN
 # 空值安全:.npmrc 的 _authToken 为空时仅该作用域失败,公开 registry 包不受影响。
 export NODE_AUTH_TOKEN
 
+# ── 生产监控栈(Grafana admin 密码 + up,幂等)──
+# compose 从同目录 .env 插值;GF_ADMIN_PASSWORD 由 CI 按 Secret 注入,服务器零手工维护。
+mkdir -p monitoring
+cat > monitoring/.env <<MONITOR_EOF
+GF_ADMIN_PASSWORD=${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD 未设置}
+GF_ROOT_URL=${WEB_PUBLIC_ORIGIN}/monitor/
+MONITOR_EOF
+chmod 600 monitoring/.env
+( cd monitoring && docker compose -f docker-compose.monitoring.prod.yml up -d )
+
 # —— 后台(脱离 SSH 会话)跑 build+up;结果码落 deploy.rc ——
 rm -f deploy.rc deploy.log
 setsid bash -c 'bash deploy-build.sh >deploy.log 2>&1; echo $? >deploy.rc' </dev/null >/dev/null 2>&1 &
