@@ -12,6 +12,7 @@
 //     未终态的 run 续播(streamRun),终态 run 的答案已在 messages 中,不重复渲染。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatComposer from '@/globalComponents/chatComposer';
+import MessageBubble from '@/globalComponents/messageBubble';
 import { useToast } from '@/globalComponents/toast';
 import { useLang } from '@/i18n';
 import {
@@ -36,6 +37,18 @@ type ChatItem =
       pending?: boolean;
     }
   | { kind: 'run'; id: string; runId: string; events: RunEvent[]; done: boolean };
+
+// 本地临时消息 id:负数且单调递减。
+// 为什么不用 -Date.now():同一毫秒内两次调用可能相等(且跨毫秒边界时
+// placeholderId 与 user id 可能撞车 → React key 冲突、token 追加串到用户消息上,
+// 实测出现过"AI 文本覆盖我的消息")。单调递减计数器彻底杜绝撞车,也与服务端
+// 自增正 id 天然不冲突。
+let nextLocalId = -1;
+function localId(): number {
+  const id = nextLocalId;
+  nextLocalId -= 1;
+  return id;
+}
 
 function ChatTab() {
   const { t } = useLang();
@@ -166,14 +179,14 @@ function ChatTab() {
     setSending(true);
 
     // 占位:fast 轮是 assistant 消息占位;agent 轮收到 run_created 后切换为 run 气泡
-    const placeholderId = -(Date.now() + 1);
+    const placeholderId = localId();
     let runIdRef: string | null = null;
     const isPlaceholder = (it: ChatItem): boolean =>
       (it.kind === 'msg' && it.id === placeholderId) || (it.kind === 'run' && it.runId === runIdRef);
 
     setItems((xs) => [
       ...xs,
-      { kind: 'msg', id: -Date.now(), role: 'user', content: q },
+      { kind: 'msg', id: localId(), role: 'user', content: q },
       { kind: 'msg', id: placeholderId, role: 'assistant', content: '', pending: true },
     ]);
 
@@ -324,12 +337,15 @@ function MsgBubble({ msg }: { msg: Extract<ChatItem, { kind: 'msg' }> }) {
   const isUser = msg.role === 'user';
   return (
     <div className={`${styles.msgRow} ${isUser ? styles.msgRowSelf : ''}`}>
-      <div className={`${styles.bubble} ${isUser ? styles.bubbleSelf : styles.bubbleOther}`}>
-        <div className={styles.bubbleContent}>
-          {msg.content || (msg.pending ? '…' : '')}
-        </div>
-        {msg.citations && msg.citations.length > 0 && <Citations cs={msg.citations} />}
-      </div>
+      <MessageBubble
+        role={isUser ? 'self' : 'other'}
+        content={
+          <>
+            {msg.content || (msg.pending ? '…' : '')}
+            {msg.citations && msg.citations.length > 0 && <Citations cs={msg.citations} />}
+          </>
+        }
+      />
     </div>
   );
 }

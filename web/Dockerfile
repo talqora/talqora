@@ -22,6 +22,10 @@ ENV VITE_SERVER_ORIGIN=$VITE_SERVER_ORIGIN
 # 例: http://1.2.3.4:8080/agent/api  或  https://chat.example.com/agent/api
 ARG VITE_AGENT_API_BASE=
 ENV VITE_AGENT_API_BASE=$VITE_AGENT_API_BASE
+# game-server 同源接入:前端调 {公开origin}/game/api,nginx 反代剥 /game/ → game-http 的 /api。
+# 例: http://1.2.3.4:8080/game/api 或 https://chat.example.com/game/api
+ARG VITE_GAME_API_BASE=
+ENV VITE_GAME_API_BASE=$VITE_GAME_API_BASE
 RUN pnpm build
 
 # 运行阶段:nginx 托管静态资源 + 反向代理

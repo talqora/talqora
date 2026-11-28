@@ -6,6 +6,7 @@
 // 首次进入无会话 → 自动创建默认会话并选中。底部终端面板为服务端日志占位(P2 接入)。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatComposer from '@/globalComponents/chatComposer';
+import MessageBubble from '@/globalComponents/messageBubble';
 import { useToast } from '@/globalComponents/toast';
 import { useLang } from '@/i18n';
 import {
@@ -355,14 +356,12 @@ function GamePanel() {
             )}
             {detail != null && detail.messages.map((m: GameMessage) => (
               <div key={m.id} className={`${styles.msgRow} ${m.role === 'user' ? styles.msgRowSelf : ''}`}>
-                <div className={`${styles.msgBubble} ${m.role === 'user' ? styles.msgBubbleSelf : ''}`}>
-                  {m.content}
-                </div>
+                <MessageBubble role={m.role === 'user' ? 'self' : 'other'} content={m.content} />
               </div>
             ))}
             {busy && (
               <div className={styles.msgRow}>
-                <div className={styles.msgBubble}>{t('game.thinking')}</div>
+                <MessageBubble role="other" content={t('game.thinking')} />
               </div>
             )}
             <div ref={msgEndRef} />

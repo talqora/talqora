@@ -21,6 +21,7 @@ import type { FileItem } from '@/utils/upload';
 import ChatComposer, { type ComposerAction } from '@/globalComponents/chatComposer';
 import MobileComposer, { type PanelAction } from '@/globalComponents/mobileComposer';
 import ActionSheet from '@/globalComponents/actionSheet';
+import MessageBubble from '@/globalComponents/messageBubble';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n';
 import ProfileCard from '@/globalComponents/profileCard';
@@ -205,9 +206,20 @@ function ChatView() {
                 console.error('消息发送未确认:', err.message);
             });
     };
+    // 会话列表搜索:本地按「显示名」过滤(群聊标题 / 单聊好友备注或用户名),
+    // 大小写不敏感;清空即恢复全量(微信会话搜索同款交互)。
+    const [searchValue, setSearchValue] = useState('');
     const handleSearchChange = (value: string) => {
-        console.log(value);
+        setSearchValue(value);
     }
+    const keyword = searchValue.trim().toLowerCase();
+    const visibleConversations = Object.values(globalConversations).filter((item: Conversation) => {
+        if (!keyword) return true;
+        const name = isGroupConv(item.id)
+            ? (item.title || '')
+            : (friendDisplayName(parseConversationId(item.id)) || '');
+        return name.toLowerCase().includes(keyword);
+    });
     // 按钮点击事件
     const handleClickHeaderIcon = (method: string) => {
         switch(method) {
@@ -362,11 +374,9 @@ function ChatView() {
             }
         }
         
-        // 文本消息
+        // 文本消息:统一走共享 MessageBubble(微信式气泡本体)
         return (
-            <div className={`${chatViewStyle.bubble} ${isSelf ? chatViewStyle.bubbleSelf : chatViewStyle.bubbleOther}`}>
-                {msg.content}
-            </div>
+            <MessageBubble role={isSelf ? 'self' : 'other'} content={msg.content} />
         );
     };
 
@@ -422,7 +432,10 @@ function ChatView() {
             <div className={chatViewStyle.chat_view_left}>
                 <SearchHeader onSearchChange={handleSearchChange} placeholder={t('chat.searchPlaceholder')} />
                 <div className={chatViewStyle.chat_view_left_body}>
-                        {Object.values(globalConversations).map((item: Conversation) => {
+                        {keyword && visibleConversations.length === 0 && (
+                            <div className={chatViewStyle.search_empty}>{t('chat.noSearchResult')}</div>
+                        )}
+                        {visibleConversations.map((item: Conversation) => {
                             const group = isGroupConv(item.id);
                             const fid = parseConversationId(item.id);
                             const last = lastMessages[item.id];

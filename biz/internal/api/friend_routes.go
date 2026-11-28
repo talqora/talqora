@@ -97,16 +97,20 @@ func handleSearchUser(c *gin.Context) {
 // handleAddFriend 发起好友请求(双向写入 + 推送接收方)。
 func handleAddFriend(c *gin.Context) {
 	var body struct {
-		UserID   string `json:"userId"`
-		FriendID string `json:"friendId"`
+		UserID   any `json:"userId"`
+		FriendID any `json:"friendId"`
 	}
 	_ = c.ShouldBindJSON(&body)
-	if strconvFormatInt(CurrentUser(c).ID) != body.UserID {
+	// 前端以 JSON number 发 userId/friendId(string 绑定会让 unmarshal 报错被吞、字段留空 → 误判 403),
+	// 与 user_routes/sync_routes 一致用 toStr 宽松归一(number/string 双兼容)。
+	userID := toStr(body.UserID)
+	friendID := toStr(body.FriendID)
+	if strconvFormatInt(CurrentUser(c).ID) != userID {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权代替其他用户发起好友请求"})
 		return
 	}
-	fid, _ := strconv.ParseInt(body.FriendID, 10, 64)
-	uid, _ := strconv.ParseInt(body.UserID, 10, 64)
+	fid, _ := strconv.ParseInt(friendID, 10, 64)
+	uid, _ := strconv.ParseInt(userID, 10, 64)
 	if err := friendSvc.AddFriend(c.Request.Context(), uid, fid); err != nil {
 		// 撞唯一约束等:与 Node createMany 异常一致,默认 200 信封
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "发起好友请求失败"})
@@ -121,17 +125,20 @@ func handleAddFriend(c *gin.Context) {
 // handleUpdateRemark 更新备注(空串/全空白 → 清空)。
 func handleUpdateRemark(c *gin.Context) {
 	var body struct {
-		UserID   string `json:"userId"`
-		FriendID string `json:"friendId"`
+		UserID   any    `json:"userId"`
+		FriendID any    `json:"friendId"`
 		Remark   string `json:"remark"`
 	}
 	_ = c.ShouldBindJSON(&body)
-	if strconvFormatInt(CurrentUser(c).ID) != body.UserID {
+	// 同 handleAddFriend:toStr 宽松归一,兼容前端 number 形态
+	userID := toStr(body.UserID)
+	friendID := toStr(body.FriendID)
+	if strconvFormatInt(CurrentUser(c).ID) != userID {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权修改其他用户的好友备注"})
 		return
 	}
-	fid, _ := strconv.ParseInt(body.FriendID, 10, 64)
-	uid, _ := strconv.ParseInt(body.UserID, 10, 64)
+	fid, _ := strconv.ParseInt(friendID, 10, 64)
+	uid, _ := strconv.ParseInt(userID, 10, 64)
 	var remark *string
 	if trimmed := strings.TrimSpace(body.Remark); trimmed != "" {
 		remark = &trimmed
@@ -175,17 +182,20 @@ func handleGetFriendReqs(c *gin.Context) {
 // handleReplyFriendReq 同意/拒绝好友请求(双向改状态 + 通知 + 自动招呼语)。
 func handleReplyFriendReq(c *gin.Context) {
 	var body struct {
-		UserID   string `json:"userId"`
-		FriendID string `json:"friendId"`
+		UserID   any    `json:"userId"`
+		FriendID any    `json:"friendId"`
 		Status   string `json:"status"`
 	}
 	_ = c.ShouldBindJSON(&body)
-	if strconvFormatInt(CurrentUser(c).ID) != body.UserID {
+	// 同 handleAddFriend:toStr 宽松归一,兼容前端 number 形态
+	userID := toStr(body.UserID)
+	friendID := toStr(body.FriendID)
+	if strconvFormatInt(CurrentUser(c).ID) != userID {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权代替其他用户回复好友请求"})
 		return
 	}
-	uid, _ := strconv.ParseInt(body.UserID, 10, 64)
-	fid, _ := strconv.ParseInt(body.FriendID, 10, 64)
+	uid, _ := strconv.ParseInt(userID, 10, 64)
+	fid, _ := strconv.ParseInt(friendID, 10, 64)
 	if err := friendSvc.Reply(c.Request.Context(), uid, fid, body.Status); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "回复好友请求失败"})
 		return

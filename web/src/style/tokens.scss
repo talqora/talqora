@@ -74,6 +74,29 @@ $bp-2xl: 96rem;  // 1536px
   background-color: var(--sidebar-selected);
 }
 
+// 微信式悬浮细滚动条(通讯录列表等滚动容器用,微信 macOS 实测样式):
+// 轨道透明、thumb 是 4px 宽的圆角胶囊、距容器右缘留 3px 间隙——
+// 用 10px 轨道 + 3px 透明 border + background-clip: content-box 实现「细而悬浮」;
+// 颜色走主题变量(--scrollbar-thumb),浅色半透明黑 / 深色半透明白,hover 加深。
+// Firefox 走 scrollbar-color 单行适配;WebKit 走 ::-webkit-scrollbar。
+@mixin wc-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+
+  &::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border: 3px solid transparent;
+    border-radius: $radius-pill;
+    background-clip: content-box;
+  }
+  &::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover); }
+}
+
 // 响应式 mixin —— 移动端临界统一为 $bp-md(768px),断点单一真相源。
 // 用法:.foo { @include mobile { width: 100%; } }
 // 该文件被 vite additionalData 全局注入,故任意 *.scss 直接可用,无需 @use。

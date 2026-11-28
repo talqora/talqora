@@ -156,6 +156,13 @@ func handleRegister(c *gin.Context) {
 	phone := created.Phone
 	createdAt := service.JSONTime{Time: created.CreatedAt}
 
+	// 新用户默认与官方账号(涂将)互为好友(DB 触发器 seed_official_friend 建关系与会话),
+	// 这里由官方账号同步补发一条招呼消息,让新用户登录后 chat 列表立即出现会话;
+	// best-effort:招呼消息失败不影响注册成功。
+	if err := service.GreetNewUser(c.Request.Context(), id); err != nil {
+		service.LogWarn("注册后官方招呼消息失败", err)
+	}
+
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
 		"message": "注册成功",

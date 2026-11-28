@@ -75,10 +75,10 @@ const zh = {
     cells: {
       identity: '身份',
       track: '方向',
-      award: '荣誉',
+      award: '最新经历',
       online: '在线',
-      targetingRoles: '移动端/前端的全栈岗位',
-      nationalLevel: '全国级别',
+      targetingRoles: '求职意向',
+      nationalLevel: '腾讯 · IEG 技术公线',
       githubJuejin: 'GitHub · 稀土掘金',
       email: '邮箱',
       phone: '电话',
@@ -143,6 +143,7 @@ const zh = {
     sentFile: '发送了文件',
     noConversation: '请选择一个会话',
     searchPlaceholder: '搜索',
+    noSearchResult: '没有找到相关结果',
     iconLabels: {
       emoji: '表情',
       file: '文件',

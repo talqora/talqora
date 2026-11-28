@@ -1,0 +1,47 @@
+- generic [ref=f21e4]:
+  - generic [ref=f21e5]:
+    - generic [ref=f21e6] [cursor=pointer]
+    - link "" [ref=f21e7] [cursor=pointer]:
+      - /url: /chat
+    - link "" [ref=f21e9] [cursor=pointer]:
+      - /url: /directory
+    - link "" [ref=f21e11] [cursor=pointer]:
+      - /url: /agent
+    - link "" [ref=f21e13] [cursor=pointer]:
+      - /url: /game
+    - text: 
+    - generic [ref=f21e15]: 
+  - generic [ref=f21e17]:
+    - generic [ref=f21e18]:
+      - generic [ref=f21e20]:
+        - generic [ref=f21e21]: 
+        - textbox "搜索" [ref=f21e22]
+      - generic [ref=f21e23]:
+        - generic [ref=f21e26] [cursor=pointer]:
+          - generic [ref=f21e27]:
+            - generic [ref=f21e28]: 涂将
+            - generic [ref=f21e29]: 14:39
+          - generic [ref=f21e30]: 这是一条用于验证气泡宽度的长文本消息,验证文字不再竖排换行
+        - generic [ref=f21e33] [cursor=pointer]:
+          - generic [ref=f21e34]:
+            - generic [ref=f21e35]: e2ebmx008zyi
+            - generic [ref=f21e36]: 14:05
+          - generic [ref=f21e37]: 我是e2ebmx008zyi
+    - generic [ref=f21e38]:
+      - generic [ref=f21e39]:
+        - generic [ref=f21e40]: 涂将
+        - generic [ref=f21e41]:
+          - generic "语音聊天" [ref=f21e42] [cursor=pointer]: 
+          - generic "视频聊天" [ref=f21e43] [cursor=pointer]: 
+          - generic [ref=f21e44] [cursor=pointer]: 
+      - generic [ref=f21e48]:
+        - generic [ref=f21e49]: 14:39
+        - generic [ref=f21e50]: 这是一条用于验证气泡宽度的长文本消息,验证文字不再竖排换行
+      - generic [ref=f21e54]:
+        - textbox [active] [ref=f21e55]
+        - generic [ref=f21e56]:
+          - generic [ref=f21e57]:
+            - generic "表情" [ref=f21e58] [cursor=pointer]: 
+            - generic "文件" [ref=f21e59] [cursor=pointer]: 
+            - generic "截图" [ref=f21e60] [cursor=pointer]: 
+          - button "发送" [disabled] [ref=f21e62]

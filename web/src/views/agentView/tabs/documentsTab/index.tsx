@@ -75,9 +75,16 @@ function DocumentsTab() {
       <header className={styles.head}>
         <h3 className={styles.title}>{t('agent.docs.title')}</h3>
         <div className={styles.actions}>
-          <Button variant="ghost" size="sm" onClick={() => void refresh()} loading={loading}>
-            {t('agent.docs.refresh')}
-          </Button>
+          <button
+            type="button"
+            className={styles.refreshBtn}
+            onClick={() => void refresh()}
+            disabled={loading}
+            title={t('agent.docs.refresh')}
+            aria-label={t('agent.docs.refresh')}
+          >
+            <i className={`iconfont icon-reload ${loading ? styles.spinning : ''}`} />
+          </button>
           <Button variant="primary" size="sm" onClick={onPick} loading={uploading}>
             {t('agent.docs.upload')}
           </Button>

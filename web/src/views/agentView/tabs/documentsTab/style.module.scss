@@ -22,8 +22,46 @@
 }
 .actions {
   display: inline-flex;
+  align-items: center;
   gap: $space-2;
 }
+
+// 刷新:与上传按钮同高的方形图标按钮;加载中图标原地旋转
+.refreshBtn {
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition:
+    color $dur-base $ease-out,
+    border-color $dur-base $ease-out,
+    background $dur-base $ease-out;
+
+  &:hover:not(:disabled) {
+    color: var(--primary-color);
+    border-color: var(--primary-color);
+    background: var(--color-primary-soft);
+  }
+  &:active:not(:disabled) { transform: translateY(0.0625rem); }
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--text-3);
+    border-color: transparent;
+  }
+}
+.spinning {
+  display: inline-block;
+  animation: refreshSpin 720ms linear infinite;
+}
+@keyframes refreshSpin { to { transform: rotate(360deg); } }
 
 .empty {
   flex: 1;

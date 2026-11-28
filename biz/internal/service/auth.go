@@ -97,6 +97,26 @@ func ComparePassword(hash, pw string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw)) == nil
 }
 
+// OfficialAccountID 官方账号「涂将」的 id。
+// 与 DB 触发器 seed_official_friend(migrations/0008)中硬编码的 10301 保持一致:
+// 新用户注册时触发器自动建双向好友 + 会话 single_10301_<uid>。
+const OfficialAccountID int64 = 10301
+
+// GreetNewUser 新用户注册后由官方账号补发一条招呼消息(best-effort):
+// 触发器只建好友与会话、不发消息,chat 列表(读 user_conversations)因此看不到该会话;
+// 这里复用消息落库链(会顺带 ensure 双方 user_conversations 行),让新用户登录后
+// 会话列表立即出现「涂将:hello~快来和我聊天!」。
+func GreetNewUser(ctx context.Context, newUserID int64) error {
+	_, err := PersistAndBroadcastMessage(ctx, PersistMessageInput{
+		ConversationID: SingleConvID(OfficialAccountID, newUserID),
+		SenderID:       OfficialAccountID,
+		ClientMsgID:    newUUID(),
+		Content:        "hello~快来和我聊天!",
+		Type:           "text",
+	})
+	return err
+}
+
 // UserProfile 鉴权中间件挂到请求上的用户资料(auth.ts:60 的 select 字段集)。
 // nullable 字段用 *string 直接输出 null(与 Prisma→JSON 行为一致)。
 type UserProfile struct {

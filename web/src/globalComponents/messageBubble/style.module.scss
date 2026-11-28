@@ -1,0 +1,39 @@
+// 微信式文本气泡本体(与好友聊天一致:圆角 4、内边距 8×12、带指向头像的小尾巴)。
+// 限宽默认自身 60%;若外层已做限宽(如 chatView 的 msg_main 60%),外层把
+// --bubble-max-w 置 100% 即可——避免「外层 60% × 气泡 60%」的百分比循环导致宽度塌陷。
+.bubble {
+  position: relative;
+  max-width: var(--bubble-max-w, 60%);
+  padding: 8px 12px;
+  border-radius: $wc-bubble-radius;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  word-break: break-word;
+  white-space: pre-wrap;
+
+  // 小尾巴(6px 三角,指向头像一侧)
+  &::after {
+    content: '';
+    position: absolute;
+    top: 12px;
+    border: $wc-bubble-tail solid transparent;
+  }
+}
+.bubbleSelf {
+  background: var(--bubble-self);
+  color: var(--bubble-self-text);
+  &::after {
+    right: -10px;
+    border-left-color: var(--bubble-self);
+  }
+  // 自己消息是绿底:选中覆盖层用半透明白提亮,避免绿色叠加绿色看不出区别
+  &::selection { background: var(--selection-self-bg); }
+}
+.bubbleOther {
+  background: var(--bubble-other);
+  color: var(--bubble-other-text);
+  &::after {
+    left: -10px;
+    border-right-color: var(--bubble-other);
+  }
+}

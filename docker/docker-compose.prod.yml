@@ -136,13 +136,14 @@ services:
 
   web:
     # 服务器本地构建(镜像不跨墙)。上下文 = ../web；VITE_* 在编译期内联进 bundle。
-    # VITE_SERVER_ORIGIN/VITE_AGENT_API_BASE 由 WEB_PUBLIC_ORIGIN 派生(部署脚本 export 后注入 build)。
+    # VITE_SERVER_ORIGIN/VITE_AGENT_API_BASE/VITE_GAME_API_BASE 由 WEB_PUBLIC_ORIGIN 派生(部署脚本 export 后注入 build)。
     build:
       context: ../web
       args:
         NPM_REGISTRY: https://registry.npmmirror.com
         VITE_SERVER_ORIGIN: ${WEB_PUBLIC_ORIGIN:?WEB_PUBLIC_ORIGIN 未设置（应由 CI export）}
         VITE_AGENT_API_BASE: ${WEB_PUBLIC_ORIGIN}/agent/api
+        VITE_GAME_API_BASE: ${WEB_PUBLIC_ORIGIN}/game/api
         # 拉取 @talqora/agent-contracts(GitHub Packages 私有作用域)所需 token；由 CI 按 Secret 注入。
         NODE_AUTH_TOKEN: ${NODE_AUTH_TOKEN:-}
     image: our-chat-web:local

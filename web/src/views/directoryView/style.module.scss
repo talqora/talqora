@@ -12,13 +12,15 @@
     background-color: var(--sidebar-bg);
     display: flex;
     flex-direction: column;
-    // 列表体不再整体滚动:头部(管理按钮/分组行)固定,联系人由虚拟列表自己滚
+    // 「新朋友」+「联系人」共用一个滚动容器:整栏一条滚动条(产品要求),
+    // 不再由各列表各自滚动。分页按需加载,滚动到底部由容器 onScroll 触发补页。
     .left_body {
         flex: 1;
         min-height: 0;
         display: flex;
         flex-direction: column;
-        overflow: hidden;
+        overflow-y: auto;
+        @include wc-scrollbar;
     }
 }
 .left_header_add_user_container {
@@ -100,11 +102,9 @@
     line-height: 16px;
     text-align: center;
 }
-// 新朋友展开区:原地列出请求,最高占列表 40%,超出自己滚
+// 新朋友展开区:原地列出请求(高度随内容,不再自己滚动——滚动交给共同容器)
 .req_list {
-    max-height: 40vh;
     flex-shrink: 0;
-    overflow-y: auto;
     padding: 0 0 4px;
 }
 .req_row {
@@ -178,10 +178,9 @@
     font-size: 0.75rem;
     color: var(--text-3);
 }
-// 虚拟列表在左栏里吃掉剩余高度
+// 联系人列表:高度随内容(不再自己滚动——滚动交给共同容器 .left_body)
 .vlist {
-    flex: 1;
-    min-height: 0;
+    flex-shrink: 0;
 }
 
 // 右侧

@@ -6,7 +6,6 @@ import type { RootState } from '@/store/rootStore';
 import DisplayItem from '@/globalComponents/displayItem';
 import SearchHeader from '@/globalComponents/searchHeader';
 import { searchUser, replyFriendReq, getFriendListPage, getFriendReqsPage } from '@/globalApi/friendApi';
-import VirtualList from '@/globalComponents/virtualList';
 import CreateGroupModal from '@/globalComponents/createGroupModal';
 import AddFriendModal from '@/globalComponents/addFriendModal';
 import { setFriendReqStatus } from '@/store/friendStore';
@@ -226,6 +225,19 @@ function DirectoryView() {
         ? contacts.filter((c) => (c.remark || c.username).includes(searchValue))
         : contacts;
 
+    // 统一滚动容器(「新朋友」+「联系人」共用一个滚动条):滚到底部时补下一页。
+    // 原实现是两个列表各自虚拟滚动;产品要求整栏一条滚动条 → 目录页改为普通渲染
+    // (分页每页 50/30 条兜底数据量,通讯录规模可控),滚动事件挂在共同容器上。
+    const leftBodyRef = useRef<HTMLDivElement>(null);
+    const handleBodyScroll = () => {
+        const el = leftBodyRef.current;
+        if (!el) return;
+        if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return;
+        // 触底:联系人是主列表,始终尝试补页;新朋友展开时一并补(各自 loadingRef 防重)
+        loadPage();
+        if (reqOpen) loadReqPage();
+    };
+
     // TSX
     return (
         <div className={`${directoryViewStyle.container} ${(activeFriend || activeReq || isCheckingFriendReq) ? directoryViewStyle.has_active : ''}`}>
@@ -267,8 +279,8 @@ function DirectoryView() {
                         </div>
                     }
                 />
-                {/* 列表展示 */}
-                <div className={directoryViewStyle.left_body}>
+                {/* 列表展示(「新朋友」+「联系人」共用一个滚动容器) */}
+                <div className={directoryViewStyle.left_body} ref={leftBodyRef} onScroll={handleBodyScroll}>
                     {
                         isAddingFriend 
                         ? (
@@ -315,12 +327,8 @@ function DirectoryView() {
                                     {pendingReqs > 0 && <span className={directoryViewStyle.badge}>{pendingReqs}</span>}
                                 </div>
                                 {reqOpen && (
-                                    <VirtualList
-                                        items={reqs}
-                                        itemHeight={48}
-                                        className={directoryViewStyle.req_list}
-                                        onReachEnd={loadReqPage}
-                                        renderItem={(r) => (
+                                    <div className={directoryViewStyle.req_list}>
+                                        {reqs.map((r) => (
                                             <div
                                                 className={`${directoryViewStyle.req_row} ${activeReq?.key === r.key ? directoryViewStyle.req_row_active : ''}`}
                                                 key={r.key}
@@ -343,15 +351,14 @@ function DirectoryView() {
                                                     </span>
                                                 )}
                                             </div>
+                                        ))}
+                                        {reqs.length === 0 && (
+                                            <div className={directoryViewStyle.empty_row}>{t('directory.noRequests')}</div>
                                         )}
-                                        footer={
-                                            reqs.length === 0
-                                                ? <div className={directoryViewStyle.empty_row}>{t('directory.noRequests')}</div>
-                                                : reqLoading
-                                                    ? <div className={directoryViewStyle.loading_row}>{t('common.loading')}</div>
-                                                    : null
-                                        }
-                                    />
+                                        {reqs.length > 0 && reqLoading && (
+                                            <div className={directoryViewStyle.loading_row}>{t('common.loading')}</div>
+                                        )}
+                                    </div>
                                 )}
                                 {/* 联系人:展开后走虚拟列表;滚到底部自动取下一页 */}
                                 <div className={directoryViewStyle.group_row} onClick={() => setContactsOpen(v => !v)}>
@@ -362,12 +369,8 @@ function DirectoryView() {
                                     </span>
                                 </div>
                                 {contactsOpen && (
-                                    <VirtualList
-                                        items={visibleContacts}
-                                        itemHeight={44}
-                                        className={directoryViewStyle.vlist}
-                                        onReachEnd={loadPage}
-                                        renderItem={(c) => (
+                                    <div className={directoryViewStyle.vlist}>
+                                        {visibleContacts.map((c) => (
                                             <DisplayItem
                                                 key={c.id}
                                                 id={String(c.id)}
@@ -378,9 +381,11 @@ function DirectoryView() {
                                                 handleClick={() => handleFriendClick({ friendId: c.id, remark: c.remark })}
                                                 avatar={c.avatar ? buildServerUrl(c.avatar) : defaultAvatar}
                                             />
+                                        ))}
+                                        {loadingMore && (
+                                            <div className={directoryViewStyle.loading_row}>{t('common.loading')}</div>
                                         )}
-                                        footer={loadingMore ? <div className={directoryViewStyle.loading_row}>{t('common.loading')}</div> : null}
-                                    />
+                                    </div>
                                 )}
                             </>
                         )

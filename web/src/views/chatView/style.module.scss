@@ -47,6 +47,13 @@
         overflow-y: auto;
         scrollbar-width: none;
     }
+    // 会话搜索无结果空态
+    .search_empty {
+        padding: 24px 0;
+        text-align: center;
+        font-size: 0.8125rem;
+        color: var(--text-3);
+    }
 }
 
 // 右侧
@@ -121,39 +128,8 @@
             flex-shrink: 0;
             cursor: pointer;
         }
-        // 气泡(带指向头像的小尾巴)
-        .bubble {
-            position: relative;
-            max-width: 100%;
-            padding: 8px 12px;
-            border-radius: $wc-bubble-radius;
-            font-size: 0.875rem;
-            line-height: 1.5;
-            word-break: break-word;
-            white-space: pre-wrap;
-            &::after {
-                content: '';
-                position: absolute;
-                top: 12px;
-                border: $wc-bubble-tail solid transparent;
-            }
-        }
-        .bubbleSelf {
-            background: var(--bubble-self);
-            color: var(--bubble-self-text);
-            &::after {
-                right: -10px;
-                border-left-color: var(--bubble-self);
-            }
-        }
-        .bubbleOther {
-            background: var(--bubble-other);
-            color: var(--bubble-other-text);
-            &::after {
-                left: -10px;
-                border-right-color: var(--bubble-other);
-            }
-        }
+        // 气泡本体已统一到共享 MessageBubble(globalComponents/messageBubble),
+        // 此处不再自写气泡样式,避免两处漂移。
 
     // 文件消息:微信是「内容卡片」,图片直接铺、文件带文件名/大小
     .file_message {
@@ -304,12 +280,15 @@
     }
 }
 
-// 群聊:他人消息在气泡上方显示发送者昵称(微信样式:12px 灰字,左对齐)
+// 群聊:他人消息在气泡上方显示发送者昵称(微信样式:12px 灰字,左对齐)。
+// 限宽在这一层做(60%),气泡本体通过 --bubble-max-w 放开到 100%:
+// 若气泡自身再限 60%,「60% × 60%」互为基准的百分比循环会把宽度塌到 min-content(文字竖排)。
 .msg_main {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    max-width: 60%;   // 气泡宽度约束上移到这一层,内部气泡吃满
+    max-width: 60%;
+    --bubble-max-w: 100%;
 }
 .msg_sender {
     font-size: 0.75rem;

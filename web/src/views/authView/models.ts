@@ -5,6 +5,8 @@
 //
 // 纯 UI 文案(按钮、标题、校验提示等)统一在 src/locales/{zh,en}.ts,由
 // react-i18next 的 useTranslation('translation', { keyPrefix: 'auth' }) 读取。
+//
+// 内容对齐最新简历(简历_涂将_v5.docx,2026-11 版)。
 import type { AppLang } from '@/i18n';
 
 export interface I18nText { zh: string; en: string }
@@ -13,11 +15,11 @@ export type I18nBullets = { zh: string[]; en: string[] };
 export const PROFILE = {
   name:   { zh: '涂将', en: 'Tu Jiang' },
   pinyin: 'TU JIANG',
-  age:    { zh: '20 岁', en: '20 y/o' },
+  age:    { zh: '21 岁', en: '21 y/o' },
   school: { zh: '东华理工大学 · 28 届本科', en: 'East China Univ. of Tech · Class of 2028' },
-  intent: { zh: '全栈开发 · 偏前端', en: 'Full-stack · Front-end leaning' },
+  intent: { zh: '全栈开发 / 后端开发', en: 'Full-stack / Back-end' },
   slogan: { zh: 'Hi!', en: 'Hi!' },
-  award:  { zh: '蓝桥杯算法竞赛 · 国奖', en: 'Lanqiao Algorithm Contest · National Award' },
+  latest: { zh: '全栈工程师 · 2026.07 — 2026.11', en: 'Full-stack Engineer · 2026.07 — 2026.11' },
   phone:  '+86 185 7919 4952',
   email:  '3235159187@qq.com',
   github: 'fdahk',
@@ -35,48 +37,54 @@ export interface WorkItem {
 
 export const WORKS: WorkItem[] = [
   {
+    role:     { zh: '全栈工程师(云渲染)', en: 'Full-stack Engineer (Cloud Rendering)' },
+    company:  { zh: '腾讯科技(深圳)有限公司 · IEG 技术公线', en: 'Tencent (Shenzhen) · IEG Tech Group' },
+    period:   '2026.07 — 2026.11',
+    location: { zh: '深圳', en: 'Shenzhen' },
+    highlights: {
+      zh: [
+        '任务调度公平性:限定用户优先级上限并预留调度窗口,提交时动态提升持有优先帧任务的优先级;task 后处理基于 SMB 文件锁的无锁分解,消除优先帧完成检测的并发死锁,实现「任意作业优先帧恒先于任意作业序列帧」',
+        '负责 agent 全部开发:结合业务架构与处理经验设计 agent 系统——规则引擎、Deadline / worker 双源数据获取、基于蓝鲸 Job 平台的 toolUse、RAG 数据飞轮、分析模型设计、部署拓扑与提示词工程',
+        'UNC 资源支持:梳理「美术机采集 → 资产清单 → COS 存储 → 调度机同步 → itfs 挂载 → DCC 处理」流水线,迭代三条技术路线后确立最小改动方案;itfs 自挂载设计消除用户资产冲突',
+        '客户端日志查看器性能优化:行级虚拟化 ListBox → 自绘 Canvas 虚拟化(布局仅「行数×行高」、绘制只产出视口、按行缓存 + 窗口化淘汰、拖选/全选/复制 O(1));万行日志滚动,平均 FPS 20.4→36.1(+77%)、最低 4.0→7.5(+87.5%)、掉帧率 71.6%→32.6%、GC 减少约 6 倍',
+        '渲染缩略图:由资源 COS key 哈希派生 thumb.jpg,数据库零改动,仅新增 thumb 接口即完成需求',
+        'DCC 插件开发(Maya / Houdini):节点树解析、依赖树解析、TOP 处理、Deadline 渲染作业编排;Houdini 复用解算/缓存中间节点,减少重复渲染',
+      ],
+      en: [
+        'Scheduling fairness: capped user priority with reserved windows, dynamically boosting jobs holding priority frames at submit; SMB file-lock based lock-free decomposition in task post-processing eliminated concurrency deadlocks, guaranteeing "any job\'s priority frames always beat any job\'s sequence frames"',
+        'Sole owner of the agent system: designed from business architecture and ops experience — rule engine, dual-source data (Deadline/worker), toolUse on the BlueKing Job platform, RAG data flywheel, analysis model, deployment topology and prompt engineering',
+        'UNC resource support: paved the "artist collection → asset manifest → COS → scheduler sync → itfs mount → DCC processing" pipeline, iterated three technical routes and settled on the minimal-diff one; itfs self-mount design eliminated user asset conflicts',
+        'Client log-viewer performance: row-level virtualized ListBox → self-drawn Canvas virtualization (layout driven by rows×height, draws only the viewport, per-line caching + windowed eviction, O(1) drag/select/copy); 10K-line scrolling: avg FPS 20.4→36.1 (+77%), min 4.0→7.5 (+87.5%), dropped-frame rate 71.6%→32.6%, GC ~6× less',
+        'Render thumbnails: derived thumb.jpg from the asset COS key hash — zero DB changes, one new thumb endpoint',
+        'DCC plugin development (Maya / Houdini): node-tree parsing, dependency-tree parsing, TOP processing, Deadline job orchestration; Houdini reuses solve/cache intermediates to cut redundant rendering',
+      ],
+    },
+    stack: ['C# / WPF', 'Python', 'React', 'Maya / Houdini', 'Deadline', 'MySQL', 'Redis', 'Docker'],
+  },
+  {
     role:     { zh: '全栈工程师', en: 'Full-stack Engineer' },
     company:  { zh: '北京智源人工智能研究院', en: 'Beijing Academy of AI (BAAI)' },
-    period:   '2025.09 — 2026.05',
+    period:   '2025.09 — 2026.07',
     location: { zh: '北京', en: 'Beijing' },
     highlights: {
       zh: [
-        '全栈 owner 十余个模块:实时定位/电子围栏、性能压测体系、可观测性、鉴权账号、推送、AI Camera/ChatBot、对象存储客户端等(Flutter + React + Node/Python)',
-        '硬件↔服务端实时定位:裸 TCP + MQTTS 双通信链路、多源定位融合、WGS84↔GCJ02 坐标变换(椭球 + 不动点迭代求逆保证往返不漂移)、Ray Casting 电子围栏判定',
-        '账号与鉴权体系:AuthIdentity 纯身份模型 + AT/RT 双 token;服务端校验三方登录(Apple 拉 JWKS 验签、Google verifyIdToken、Facebook Graph);邮箱撞号二次确认防账号接管',
-        '后端性能与稳定:k6 + WebSocket + 微基准三层压测,对 335 条路由建分层延迟基准;熔断器 + 指数退避重试 + Keep-Alive 连接池;热读路径引入 fail-open Redis 缓存,缓解 MySQL 连接池耗尽',
-        '可观测性闭环:Prometheus + Grafana + 前端 RUM + 飞书告警;自建基于 Dart VM Service 的帧耗时诊断工具定位 jank',
-        'BLE 通信与端侧性能:自定义二进制协议(per-opcode Completer 关联请求/响应 + 分包重组)、串行命令队列 + 退避自动重连;图片解码移出主 isolate 消除掉帧、相机 Texture RepaintBoundary 隔离重绘',
-        '自研 COS 分片上传器(自适应并发 + 指数退避 + 断点续传);独立负责一个 React 营销网站从开发到部署上线(路由懒加载 + 内容哈希长缓存 / shell no-cache 即时发版)',
+        '移动端(Android / iOS)+ 前端 + 后端全栈:蓝牙管理器、硬件实时定位、可观测性体系、鉴权与账号体系、推送通知、AI 相机、COS 客户端及其他常规业务模块',
+        '硬件↔服务端实时定位与电子围栏:裸 TCP 与 MQTTS 双通信链路、基站 / WiFi / 蓝牙多源定位融合、WGS84↔GCJ02 双地图协议坐标变换、平面坐标围栏判定、谷歌/腾讯地图开发',
+        '账号与鉴权体系:AuthIdentity 身份模型(可绑定邮箱 / Google / Apple / Facebook / X 等第三方账号)、AT / RT 双 token 权限',
+        '对象存储客户端:自研 COS 分片上传器(自适应并发 / 指数退避 / 断点续传),按资源类型与大小做图片/视频压缩并调整超时与分片策略',
+        '硬件↔APP BLE 通信:自研二进制协议、串行命令队列、iOS 平台差异化发送优化(丢包)、任务去重、退避重试、连接状态机',
+        'SRE 可靠性工程:Prometheus + Grafana 移动端/Web/服务端埋点可视化,飞书异常监控告警,压测脚本维护;独立负责一个 React 网站立项—开发—部署—维护全流程',
       ],
       en: [
-        'Full-stack owner of 10+ modules: realtime locating/geofencing, load-testing, observability, auth & accounts, push, AI Camera/ChatBot, object-storage client — across Flutter + React + Node/Python',
-        'Device↔backend realtime locating: raw TCP + MQTTS dual link, multi-source fusion, WGS84↔GCJ02 coordinate transform (ellipsoid + fixed-point inverse for drift-free round-trips), Ray-Casting geofence checks',
-        'Auth & account system: AuthIdentity pure-identity model + access/refresh tokens; server-side verification of Apple (JWKS) / Google (verifyIdToken) / Facebook sign-in; identity-collision re-confirmation against account takeover',
-        'Backend perf & resilience: 3-tier load testing (k6 + WebSocket + micro-bench) baselining latency for 335 routes; circuit breaker + exponential-backoff retry + Keep-Alive pool; fail-open Redis cache on hot reads easing MySQL pool exhaustion',
-        'Observability loop: Prometheus + Grafana + web RUM + Feishu alerting; a self-built Dart VM Service frame-time profiler to locate jank',
-        'BLE protocol & client perf: custom binary protocol (per-opcode Completer correlation + packet reassembly), serial command queue + backoff auto-reconnect; image decode moved off the main isolate, camera Texture isolated via RepaintBoundary',
-        'A self-built COS chunked uploader (adaptive concurrency + exponential backoff + resumable); solely shipped a React marketing site end-to-end (lazy routes + content-hash long-cache / shell no-cache for instant releases)',
+        'Full-stack across mobile (Android/iOS), web and backend: BLE manager, hardware realtime locating, observability, auth & accounts, push, AI camera, COS client and other business modules',
+        'Device↔backend realtime locating & geofencing: raw TCP + MQTTS dual link, base-station/WiFi/BLE multi-source fusion, WGS84↔GCJ02 coordinate transform, planar geofence checks, Google/Tencent Maps',
+        'Auth & account system: AuthIdentity identity model (bindable to email / Google / Apple / Facebook / X), access & refresh token permissions',
+        'Object-storage client: self-built COS chunked uploader (adaptive concurrency / exponential backoff / resumable); image & video compression by type and size with tuned timeout & chunking policies',
+        'Device↔app BLE: custom binary protocol, serial command queue, iOS-specific send optimization (packet loss), task dedupe, backoff retry, connection state machine',
+        'SRE: Prometheus + Grafana dashboards across mobile/web/server, Feishu alerting, load-test script maintenance; sole ownership of a React site from inception to deploy to maintenance',
       ],
     },
     stack: ['Flutter', 'React', 'Node / Express', 'Python / FastAPI', 'TCP / MQTT', 'Redis', 'Prometheus', 'Grafana', 'k6'],
-  },
-  {
-    role:     { zh: '前端工程师', en: 'Front-end Engineer' },
-    company:  { zh: '成都小来空间科技', en: 'Chengdu Xiaolai Space Tech' },
-    period:   '2025.08 — 2025.09',
-    location: { zh: '成都', en: 'Chengdu' },
-    highlights: {
-      zh: [
-        '微信小程序前端开发(Uniapp + Vue 3)',
-        '搭建并桥接影视服务商与终端用户的业务模块',
-      ],
-      en: [
-        'WeChat mini-program front-end development (Uniapp + Vue 3)',
-        'Built modules bridging film/TV service providers with end users',
-      ],
-    },
-    stack: ['Uniapp', 'Vue 3'],
   },
 ];
 
@@ -93,58 +101,30 @@ export interface ProjectItem {
 export const PROJECTS: ProjectItem[] = [
   {
     name:    { zh: 'our-chat · 实时 IM + 知识库 AI 助手', en: 'our-chat · Realtime IM + KB AI Assistant' },
-    tagline: { zh: '自研实时 IM + 个人知识库 Agent:分布式全 Go 实时层 + 双仓库工程治理', en: 'A self-built realtime IM + personal-knowledge agent: distributed all-Go realtime tier, two-repo engineering governance' },
+    tagline: { zh: '仿微信实时 IM + 知识库 AI 助手:Go 长连接网关、单机多副本无状态业务层、React 前端,单机支持 1 万连接', en: 'A WeChat-style realtime IM + personal-knowledge assistant: Go long-connection gateway, multi-replica stateless business tier, React front-end — 10K connections on a single box' },
     detail: {
-      zh: '横跨双仓库(our-chat + agent-server)的全栈系统:Go 长连接网关 + Go 无状态业务层 + React Web + iOS 端。消息链路、IdP 鉴权、ReAct Agent、RAG 摄入、压测体系全部自研;架构演进由实测压测数据驱动——从 Node 单点逐步演进出分布式全 Go 实时层。',
-      en: 'A two-repo full-stack system (our-chat + agent-server): a Go long-connection gateway + stateless Go business tier + React web + iOS. The messaging path, IdP, ReAct agent, RAG pipeline and load-testing harness are all built from scratch; the architecture evolved under measured load-test data — from a single Node instance to a distributed all-Go realtime tier.',
+      zh: '全栈系统:Go 长连接网关 + 无状态业务层 + React Web + iOS 端;消息链路、自建 OAuth2.1/OIDC IdP、ReAct Agent、RAG 摄入、压测体系全部自研,架构演进由实测压测数据驱动。',
+      en: 'A full-stack system: Go long-connection gateway + stateless business tier + React web + iOS. The messaging path, self-built OAuth2.1/OIDC IdP, ReAct agent, RAG pipeline and load-testing harness are all built from scratch; the architecture evolved under measured load-test data.',
     },
     highlights: {
       zh: [
-        '实时消息链路(Go):原生 WebSocket 网关 + gRPC 双向流接入业务层(userId 哈希分片、in-flight 背压);业务层无状态多副本,seq 发号/幂等/通话态/presence 全部外置 Redis/PG,副本故障自动降级零失败;下行按 presence 定位网关副本定向直发(实测 direct 占比 99.9998%),pub/sub 兜底',
-        '性能优化闭环(实测驱动):三轮压测定位「seq 发号 DB 行锁」为 p99 2 秒根源 → Redis INCR 发号 + messages 哈希 64 分区(359 万行回填原子切换)+ 读写分离(25 处读切只读池)+ 四级进程内缓存;最终 33 轮 32.5 万条消息零错误、p99 2075ms→65ms、过载错误率 79.9%→0%',
-        '分布式健壮性与监测:kill 副本演练 980/980 零失败、1 万连接爬坡 100% 成功(31.5KB/连接)、300 连接惊群重连 p99=42ms;会话热点限流、慢消费者逐出、keepalive 治理;Prometheus + Grafana 10 面权威面板,压测 SOP 化',
-        '账号与鉴权:自建 OAuth2.1/OIDC IdP(授权码 + PKCE S256、Discovery、JWKS 分发、refresh token 轮换 + 重用检测);会话经 /oauth/agent-token 铸下游 scope token,agent-server 用 JWKS 验签,两端解耦独立扩缩容',
-        '自建 ReAct Agent(不依赖 LangChain/LangGraph):Reason-Act-Observation 循环 + function calling(检索/列文档/摘要/筛选);工具异常包成 observation 喂回模型自纠不崩、MAX_ITERATIONS 防失控烧 token、参数 JSON 兜底解析;每步事件落库 + 广播,断线按事件序列号回放',
-        'RAG 摄入管线:pdf/docx/html 解析 → 递归字符切分(段落/行/空格/字符分隔符层级 + overlap)→ 批量 embedding → PG 元数据 + Milvus 向量双写(先写 PG 拿 chunkId 再 upsert);Pulsar 异步消费,开写前按 document_id 清场保证重试幂等;多租户 user 过滤收口唯一检索出口',
-        '大文件上传:MD5 秒传去重 + S3 multipart 分片上传 + 断点续传(查询 S3 已传 part 只补缺片)+ 流式/压缩端点',
-        'IDL 工程治理:Protobuf 单一契约源,经 buf 生成 TS(web/server)、Go(gateway/biz)、Python(rag-server)多端类型,发布 @talqora/agent-contracts 类型包,CI 校验生成物不漂移;前端路由懒加载、输入框草稿态下沉隔离重渲染、RUM(Web Vitals + 实时 RTT)三层性能防线',
+        'IM 系统设计(Go 全栈实时层):客户端 WS→gateway(原生 WebSocket + JWT 验签)→gRPC 双向流(每副本 4 流、userId 哈希分片、in-flight 背压、同帧去重)→业务层→ack 原路返回;seq 发号/幂等/限流/通话态/presence 外置 Redis/PG,副本任意水平扩缩容;下行按 presence 定向直发(>99.99%),pub/sub 兜底不丢帧;WebRTC 通话:WS 信令 + Redis 状态机 + 12s grace 重连 + Lua 原子忙线裁决 + TURN 兜底',
+        '系统优化:Redis INCR 发号(启动装载 + 60s checkpoint + 失联降级 DB + 防回卷)、四级进程内缓存、幂等键 SET NX、messages 哈希 64 分区、读写分离、群扇出 Pipeline 批量 PUBLISH、keepalive 修复(5min→20s)、双副本 + health + failover、热点限流(fail-open)、json.Valid 替代全量解析;实测 3000 msg/s:错误率 79.9%→0%、p99 2086ms→61ms、群扇出 span p99 111ms→1ms',
+        '账号与鉴权(自建 OAuth2.1/OIDC IdP):授权码 + PKCE S256、Discovery、JWKS 分发(RS256)、AT/RT/ID Token 签发、refresh token 轮换 + 重用检测;跨服务鉴权:前端会话铸 agent-server 范围 token,agent-server 用 JWKS 验签,两端解耦独立扩缩容,联邦身份按 (iss, sub) 映射',
+        'Agent 微服务 RAG:双进程同代码库(rag-http FastAPI + SSE / rag-worker Pulsar 消费)+ agent-core 共享库,Docker Compose 全栈(自建 Pulsar/Milvus,对象存储接腾讯 COS);自建 ReAct 循环 + 四工具 function calling,工具异常包成 observation 自纠、MAX_ITERATIONS 防失控、参数 JSON 兜底;事件溯源:先落库再广播,断线按事件序列号经 SSE 回放;摄入 pdf/docx/html→递归切分→批量 embedding→PG + Milvus 双写,重试幂等 + 多租户过滤',
+        '工程治理:Protobuf 单一契约源,buf 生成 TS/Go/Python 多端类型,发布 @talqora/agent-contracts,CI 校验生成物零漂移;大文件上传 MD5 秒传 + S3 multipart + 断点续传(只补缺片);nginx 同源反代 + Docker + GitHub Actions CI/CD;前端路由懒加载、草稿态下沉隔离重渲染、会话列表记忆化、RUM(web-vitals + 实时消息 RTT 打点)',
       ],
       en: [
-        'Realtime messaging (Go): raw-WebSocket gateway + gRPC bidi streams into the business tier (userId-hash sharding, in-flight backpressure); stateless multi-replica business tier with seq/idempotency/call/presence state fully externalized to Redis/PG — replicas fail over with zero loss; downlink routed directly to the gateway replica owning the peer (99.9998% direct), pub/sub as fallback',
-        'Measurement-driven performance loop: three load-test rounds pinpointed the DB row-lock seq generator as the 2s-p99 root cause → Redis INCR sequencing + 64-way hash-partitioned messages table (3.59M rows backfilled with atomic cutover) + read/write split (25 reads on a read-only pool) + 4-tier in-process caches; end state: 325K messages across 33 rounds with zero errors, p99 2075ms→65ms, overload error rate 79.9%→0%',
-        'Distributed robustness & observability: kill-replica drills 980/980 zero failures, 10K-connection ramp 100% success (31.5KB/conn), 300-connection thundering-herd reconnect p99=42ms; per-conversation hot-path rate limiting, slow-consumer eviction, keepalive tuning; a 10-row authoritative Grafana board plus SOP-ized load-test reporting',
-        'AuthN/AuthZ: self-built OAuth2.1/OIDC IdP (authorization code + PKCE S256, Discovery, JWKS, refresh-token rotation + reuse detection); the session mints a downstream scoped token via /oauth/agent-token, verified by agent-server through JWKS — decoupled and independently scalable',
-        'From-scratch ReAct agent (no LangChain/LangGraph): Reason-Act-Observation loop + function calling (retrieve / list documents / summarize / filter); tool errors wrapped as observations for self-correction, MAX_ITERATIONS guard against token burn, lenient JSON arg parsing; every tool_called/tool_result/final_answer persisted + broadcast, replayable after disconnects by sequence number',
-        'RAG ingestion: pdf/docx/html parsing → recursive character splitting (paragraph/line/space/char separators + overlap) → batched embedding → dual-write PG metadata + Milvus vectors (PG first for chunkId, then upsert); async via Pulsar, idempotent via per-document cleanup before writing; multi-tenant user filtering funneled into a single retrieval exit',
-        'Large-file upload: MD5 instant-dedupe + S3 multipart + resumable (probe uploaded parts, send only the gaps) + streaming/compression endpoints',
-        'IDL governance: Protobuf as the single contract source, buf-generating TS (web/server), Go (gateway/biz) and Python (rag-server) types, publishing the @talqora/agent-contracts package with drift-checked CI; front-end perf: lazy routes, draft-state push-down isolating hot inputs, RUM (Web Vitals + realtime RTT) defense line',
+        'IM design (all-Go realtime tier): client WS → gateway (raw WebSocket + JWT) → gRPC bidi streams (4 streams/replica, userId-hash sharding, in-flight backpressure, same-frame dedupe) → business tier → ack back along the same path; seq/idempotency/rate-limit/call/presence externalized to Redis/PG for horizontal scaling; downlink routed directly by presence (>99.99%), pub/sub fallback with zero frame loss; WebRTC calls: WS signaling + Redis state machine + 12s grace reconnect + Lua atomic busy arbitration + TURN fallback',
+        'System optimization: Redis INCR sequencing (boot load + 60s checkpoint + DB fallback + anti-regression), 4-tier in-process caches, SET NX idempotency keys, 64-way hash-partitioned messages, read/write split, pipelined group fan-out PUBLISH, keepalive fix (5min→20s), dual replicas + health + failover, hot-path rate limiting (fail-open), json.Valid instead of full parse; measured at 3000 msg/s: error rate 79.9%→0%, p99 2086ms→61ms, group fan-out span p99 111ms→1ms',
+        'Auth (self-built OAuth2.1/OIDC IdP): auth code + PKCE S256, Discovery, JWKS (RS256), AT/RT/ID token issuance, refresh-token rotation + reuse detection; cross-service auth: session mints an agent-server-scoped token verified via JWKS — decoupled, independently scalable; federated identities keyed by (iss, sub)',
+        'Agent microservice RAG: two processes sharing one codebase (rag-http FastAPI + SSE / rag-worker Pulsar consumer) + agent-core shared lib, full stack on Docker Compose (self-hosted Pulsar/Milvus, Tencent COS storage); from-scratch ReAct loop + 4-tool function calling, tool errors wrapped as observations for self-correction, MAX_ITERATIONS guard, lenient JSON parsing; event sourcing: persist-then-broadcast, replay over SSE by sequence number after disconnects; ingestion pdf/docx/html → recursive chunking → batched embedding → PG + Milvus dual write, idempotent retries + multi-tenant filtering',
+        'Engineering governance: Protobuf single contract source, buf-generating TS/Go/Python types, publishing @talqora/agent-contracts with CI drift checks; large-file upload: MD5 instant dedupe + S3 multipart + resumable (send only the gaps); same-origin nginx reverse proxy + Docker + GitHub Actions CI/CD; front-end: lazy routes, draft-state push-down, memoized conversation list, RUM (web-vitals + realtime message RTT)',
       ],
     },
     role:  { zh: '独立开发', en: 'Solo' },
     stack: ['Go', 'TypeScript', 'React', 'Redux Toolkit', 'gRPC / Protobuf', 'Python / FastAPI', 'PostgreSQL', 'Redis', 'Pulsar', 'Milvus', 'Docker', 'Nginx'],
     year:  '2025 — 2026',
-  },
-  {
-    name:    { zh: '掘金风格技术博客', en: 'Juejin-style Tech Blog' },
-    tagline: { zh: '把技术博客的核心从零重写一遍', en: 'Re-implementing the core of a tech-blog site' },
-    detail: {
-      zh: 'Vue 全家桶,从内容管理、评论、关注到搜索的全链路,练手关系型数据建模与缓存策略。',
-      en: 'A full Vue stack: content, comments, follows, search — practice on relational modeling and caching strategy.',
-    },
-    role:  { zh: '独立开发', en: 'Solo' },
-    stack: ['Vue', 'ElementPlus', 'Pinia', 'MySQL', 'Redis'],
-    year:  '2024',
-  },
-  {
-    name:    { zh: '电商小程序', en: 'E-commerce Mini-program' },
-    tagline: { zh: '把云开发跑通的一次轻量练习', en: 'A lightweight pass on WeChat Cloud Dev' },
-    detail: {
-      zh: '基于 Uniapp 与微信云开发的简易电商小程序,跑通商品-购物车-下单闭环。',
-      en: 'A simple e-commerce mini-program on Uniapp + WeChat Cloud Dev, covering the catalog-cart-order flow.',
-    },
-    role:  { zh: '独立开发', en: 'Solo' },
-    stack: ['Uniapp', 'WeChat CloudDev', 'uvui'],
-    year:  '2024',
   },
 ];
 
@@ -152,20 +132,20 @@ export interface SkillGroup { title: I18nText; items: string[] }
 
 export const SKILLS: SkillGroup[] = [
   {
-    title: { zh: '前端', en: 'Front-end' },
-    items: ['Vue', 'React', 'Flutter', 'Uniapp', 'TypeScript', 'Tailwind', 'SCSS', 'ElementPlus', 'AntD', 'WebRTC'],
+    title: { zh: '用户端', en: 'Client' },
+    items: ['Vue', 'React', 'Flutter (iOS / Android)', 'Uniapp', 'TypeScript'],
   },
   {
-    title: { zh: '后端', en: 'Back-end' },
-    items: ['Go', 'Node (Express / Nest)', 'Python (FastAPI / Flask)'],
+    title: { zh: '服务端', en: 'Server' },
+    items: ['Go (Gin)', 'Node (Express)', 'Python (FastAPI / Flask)'],
   },
   {
-    title: { zh: '工程化', en: 'Tooling' },
-    items: ['Vite', 'Git', 'Docker', 'Prisma', 'GitHub Actions', 'Nginx', 'Linux', 'Shell', 'Cursor / Claude', 'gRPC / Protobuf', 'Prometheus / Grafana'],
+    title: { zh: '工程技术', en: 'Tooling' },
+    items: ['Git', 'Docker', 'Nginx', 'Linux', 'Shell'],
   },
   {
-    title: { zh: '数据与中间件', en: 'Data & Middleware' },
-    items: ['MySQL', 'MongoDB', 'PostgreSQL', 'Redis', 'Milvus', 'Neo4j', 'BullMQ', 'RabbitMQ', 'Pulsar'],
+    title: { zh: 'DB 与数据中间件', en: 'Data & Middleware' },
+    items: ['MySQL', 'PostgreSQL', 'Redis', 'Neo4j', 'Pulsar', 'Kafka'],
   },
 ];
 

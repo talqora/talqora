@@ -264,24 +264,8 @@
   justify-content: flex-start;
 }
 .msgRowSelf { justify-content: flex-end; }
-.msgBubble {
-  max-width: 82%;
-  padding: $space-2 $space-3;
-  border-radius: $radius-md;
-  border-bottom-left-radius: $radius-xs;
-  background: var(--surface);
-  color: var(--text-1);
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.msgBubbleSelf {
-  background: var(--primary-color);
-  color: #fff;
-  border-bottom-left-radius: $radius-md;
-  border-bottom-right-radius: $radius-xs;
-}
+// 气泡本体统一到共享 MessageBubble(globalComponents/messageBubble):微信式
+// 圆角 4、绿(自己)/白(对方)配色、带小尾巴,与好友聊天/智能助手一致。
 
 // ── 拖拽缩放手柄(左栏/右栏共用) ──
 .resizer {

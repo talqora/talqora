@@ -51,7 +51,7 @@ function Home() {
         <div className={styles.aboutGrid}>
           <Cell title={t('auth.cells.identity')} value={`${pick(lang, PROFILE.name)} · ${pick(lang, PROFILE.age)}`} hint={pick(lang, PROFILE.school)} />
           <Cell title={t('auth.cells.track')} value={pick(lang, PROFILE.intent)} hint={t('auth.cells.targetingRoles')} />
-          <Cell title={t('auth.cells.award')} value={pick(lang, PROFILE.award)} hint={t('auth.cells.nationalLevel')} />
+          <Cell title={t('auth.cells.award')} value={pick(lang, PROFILE.latest)} hint={t('auth.cells.nationalLevel')} />
           <Cell title={t('auth.cells.online')} value={`@${PROFILE.github}`} hint={t('auth.cells.githubJuejin')} />
         </div>
       </section>

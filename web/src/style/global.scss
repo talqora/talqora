@@ -57,6 +57,8 @@
   --bubble-self-text:  rgba(0, 0, 0, 0.9);
   --bubble-other:      #ffffff;
   --bubble-other-text: rgba(0, 0, 0, 0.9);
+  // 选中高亮:普通消息用绿色覆盖;自己消息是绿底,绿色叠加看不出,改用半透明白提亮
+  --selection-self-bg: rgba(255, 255, 255, 0.5);
   --text-1:            rgba(0, 0, 0, 0.9);
   --text-2:            rgba(0, 0, 0, 0.55);
   --text-3:            rgba(0, 0, 0, 0.35);
@@ -66,6 +68,9 @@
   --popover-bg:        #ffffff;
   --popover-shadow:    0 8px 30px rgba(0, 0, 0, 0.16);
   --input-bg:          #ffffff;
+  // 列表细滚动条(微信式,见 tokens.scss @mixin wc-scrollbar)
+  --scrollbar-thumb:        rgba(0, 0, 0, 0.22);
+  --scrollbar-thumb-hover:  rgba(0, 0, 0, 0.36);
 
   // ── 遗留变量重映射到 token(向后兼容,随主题切换)──
   --primary-color:          var(--accent);
@@ -132,7 +137,8 @@
   --bubble-self:       #37d18c;   // 实机采样(此前推定 #3eb575 偏暗)
   --bubble-self-text:  rgba(0, 0, 0, 0.85);
   --bubble-other:      #2c2c2c;
-  --bubble-other-text: hsla(0, 0%, 100%, 0.8);
+  --bubble-other-text: #ffffff;   // 深色下对方消息文字纯白(此前 0.8 透明度发灰)
+  --selection-self-bg: rgba(255, 255, 255, 0.45);
   --text-1:            hsla(0, 0%, 100%, 0.9);
   --text-2:            hsla(0, 0%, 100%, 0.55);
   --text-3:            hsla(0, 0%, 100%, 0.35);
@@ -142,6 +148,8 @@
   --popover-bg:        #303030;
   --popover-shadow:    0 8px 30px rgba(0, 0, 0, 0.55);
   --input-bg:          #2c2c2c;
+  --scrollbar-thumb:        hsla(0, 0%, 100%, 0.3);
+  --scrollbar-thumb-hover:  hsla(0, 0%, 100%, 0.45);
 }
 // ╰───────────────────────────────────────────────────────────────────────────╯
 
@@ -206,9 +214,8 @@ table {
 article, aside, details, figcaption, figure,
 footer, header, hgroup, menu, nav, section { display: block; }
 
-// 选区色
+// 选区色:只叠一层绿色高亮,保持文字本色(浅色黑字 / 深色白字都不变)
 ::selection {
   background: var(--ui-accent-soft);
-  color: var(--ui-ink);
 }
 // ╰───────────────────────────────────────────────────────────────────────────╯

@@ -188,15 +188,18 @@ func pageAsc(rows []service.Message, limit int) (out []service.Message, hasMore 
 func handleUpdateConversationTime(c *gin.Context) {
 	var body struct {
 		ConversationID string `json:"conversationId"`
-		UserID         string `json:"userId"`
+		UserID         any    `json:"userId"`
 	}
 	_ = c.ShouldBindJSON(&body)
-	if strconvFormatInt(CurrentUser(c).ID) != body.UserID {
+	// 前端以 JSON number 发 userId(string 绑定会让 unmarshal 报错被吞、字段留空 → 误判 403),
+	// 与 user_routes/sync_routes 一致用 toStr 宽松归一(number/string 双兼容)。
+	userID := toStr(body.UserID)
+	if strconvFormatInt(CurrentUser(c).ID) != userID {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权更新其他用户的会话"})
 		return
 	}
 	// 会话与「我的」视图各自幂等 upsert(chat.ts:76-87 语义)
-	if err := chatSvc.Touch(c.Request.Context(), body.UserID, body.ConversationID); err != nil {
+	if err := chatSvc.Touch(c.Request.Context(), userID, body.ConversationID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "更新会话时间失败"})
 		return
 	}

@@ -64,10 +64,10 @@ const en: LocaleSchema = {
     cells: {
       identity: 'Identity',
       track: 'Track',
-      award: 'Award',
+      award: 'Latest',
       online: 'Online',
-      targetingRoles: 'Mobile / front-end full-stack roles',
-      nationalLevel: 'National level',
+      targetingRoles: 'Job intent',
+      nationalLevel: 'Tencent · IEG Tech Group',
       githubJuejin: 'GitHub · Juejin',
       email: 'Email',
       phone: 'Phone',
@@ -132,6 +132,7 @@ const en: LocaleSchema = {
     sentFile: 'sent a file',
     noConversation: 'Pick a conversation to start',
     searchPlaceholder: 'Search',
+    noSearchResult: 'No results found',
     iconLabels: {
       emoji: 'Emoji',
       file: 'File',
