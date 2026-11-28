@@ -66,6 +66,9 @@ fi
 
 # web 镜像构建期需 WEB_PUBLIC_ORIGIN(compose build-arg 从 shell env 取);导出供后台 build 继承。
 export WEB_PUBLIC_ORIGIN
+# 私有包 @talqora/agent-contracts 的 GitHub Packages 鉴权(compose build-arg 同名插值);
+# 空值安全:.npmrc 的 _authToken 为空时仅该作用域失败,公开 registry 包不受影响。
+export NODE_AUTH_TOKEN
 
 # —— 后台(脱离 SSH 会话)跑 build+up;结果码落 deploy.rc ——
 rm -f deploy.rc deploy.log

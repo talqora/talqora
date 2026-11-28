@@ -18,6 +18,9 @@ on:
 
 permissions:
   contents: read
+  # GITHUB_TOKEN 需要 packages 读权限:web 构建期从 GitHub Packages 拉私有包
+  # @talqora/agent-contracts(npm.pkg.github.com 401 的根因就是缺这个)
+  packages: read
 
 jobs:
   deploy:
@@ -103,12 +106,15 @@ jobs:
           # (没单独配 TURN_EXTERNAL_IP 时用 SSH_HOST——它就是公网 IP)。
           TURN_SECRET: ${{ secrets.TURN_SECRET }}
           TURN_EXTERNAL_IP: ${{ secrets.TURN_EXTERNAL_IP || secrets.SSH_HOST }}
+          # web 构建期拉 @talqora 私有包(GitHub Packages)的鉴权 token;
+          # 用 workflow 自带的 GITHUB_TOKEN(短时有效,拉完即失效),无需再配 PAT。
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: GIT_SHA,DEPLOY_PATH,POSTGRES_PASSWORD,JWT_SECRET,GATEWAY_INTERNAL_TOKEN,S3_ACCESS_KEY,S3_SECRET_KEY,OAUTH_PRIVATE_KEY_B64,WEB_PUBLIC_ORIGIN,OAUTH_ACTIVE_KID,S3_ENDPOINT,S3_REGION,S3_BUCKET,S3_PUBLIC_BASE_URL,POSTGRES_USER,POSTGRES_DB,TURN_SECRET,TURN_EXTERNAL_IP
+          envs: GIT_SHA,DEPLOY_PATH,POSTGRES_PASSWORD,JWT_SECRET,GATEWAY_INTERNAL_TOKEN,S3_ACCESS_KEY,S3_SECRET_KEY,OAUTH_PRIVATE_KEY_B64,WEB_PUBLIC_ORIGIN,OAUTH_ACTIVE_KID,S3_ENDPOINT,S3_REGION,S3_BUCKET,S3_PUBLIC_BASE_URL,POSTGRES_USER,POSTGRES_DB,TURN_SECRET,TURN_EXTERNAL_IP,NODE_AUTH_TOKEN
           # ssh-action 内是轮询(每 10s tail 一次,顺便给 SSH 通道喂流量防弱网空闲被重置),
           # 实际 build+up 由 ci-deploy.sh 用 setsid 脱离本会话后台跑(断连也跑完)。放宽到 35m 覆盖轮询上限。
           command_timeout: 35m
