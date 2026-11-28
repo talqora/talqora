@@ -29,9 +29,12 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD 未设置}
       # 生产禁匿名;登录后自行创建只读账号分发给团队
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
       # 子路径托管:nginx /monitor/ 反代到本容器,grafana 生成的所有链接自带前缀
       GF_SERVER_ROOT_URL: ${GF_ROOT_URL:-https://tujiang.tech/monitor/}
       GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
+      # 登录后默认落到唯一权威面板(全栈只维护这一份看板)
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/talqora-overview.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

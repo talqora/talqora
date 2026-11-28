@@ -63,8 +63,8 @@ flowchart TD
         M3[(S3: 本地为 LocalStack,容器名 our-chat-s3)]
     end
     subgraph mon["监测栈 docker compose monitoring"]
-        P1[Prometheus :9090 job=server/biz2/gateway]
-        P2[Grafana :3001 面板 realtime-system-authority]
+        P1[Prometheus :9090 job=our-chat-biz/our-chat-gateway]
+        P2[Grafana :3001 面板 talqora-overview]
     end
 
     C1 -->|WS 握手| G1
@@ -175,7 +175,7 @@ flowchart TD
 | `perf/harness.mjs`、`node-run.mjs`、`ramp-probe.mjs`、`storm-reconnect.mjs`、`fanout-bench.mjs`、`err-probe.mjs` | **已删除**(socket.io 时代) | `harness-gw.mjs` / `gw-*.mjs` |
 | `server/` 目录、`REALTIME_MODE` | **已删除** | 无(全 Go) |
 
-Grafana 权威面板 `docker/monitoring/grafana/dashboards/realtime-system-authority.json`(「Realtime: 系统权威监测」)已按上表组织 row;旧面板 `realtime-node-vs-go.json` 保留作历史归档,其中 Node 侧序列已无数据源、显示为空图,属预期。
+Grafana 唯一权威面板 `docker/monitoring/grafana/dashboards/talqora-overview.json`(「Talqora 服务监控总览」)已按上表组织 row;Node 时代面板 `realtime-node-vs-go.json` 已随 Node 退役删除。job 统一为 `our-chat-biz`(副本看 `replica` 标签)与 `our-chat-gateway`。
 
 ## 五、关键业务流程监测点(异常形态长什么样)
 
@@ -608,8 +608,8 @@ node perf/redis-rtt-diag.mjs both   # 裸 TCP 打 Redis PING,自动测"背靠背
 ## 十、验收清单(交付前逐项打勾)
 
 - [ ] **`环境说明.md` 独立成文**(§2.1),含硬件/系统/colima/commit/中间件版本/关键 env/压测参数,以及**"与上期差异"**一栏
-- [ ] 新 Grafana 面板 `realtime-system-authority.json` provision 成功,旧面板一字未动;压测期间全面板截图存档
-- [ ] `prometheus.yml` 三 target(server/biz2/gateway)全 up;单副本轮次已说明 biz2 down 属预期
+- [ ] Grafana 面板 `talqora-overview.json` provision 成功;压测期间全面板截图存档
+- [ ] `prometheus.yml` target 全 up(`job=our-chat-biz` 的 biz-2 除外,单副本轮次 down 属预期)
 - [ ] 冒烟:probe 通 + direct>0/fallback≈0 + harness 20×5×10 零错误
 - [ ] **噪声底噪 A/A 复跑已做**,底噪比例写进报告
 - [ ] 主跑批 11 场景 ×3 轮 + 专项(S6/S7/扇出/HTTP)全落盘(`<key>_gateway.json` + `_rN`)

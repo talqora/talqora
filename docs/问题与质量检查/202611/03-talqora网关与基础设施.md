@@ -185,7 +185,7 @@ go func(f *edgev1.EdgeFrame) {
 | 链路追踪 | **无**。全仓搜不到 `opentelemetry`/`otel`/`jaeger`/`tempo`/`trace_id` 的任何引用 |
 | 告警规则 | **无**。`docker/monitoring/prometheus.yml` 只有 `global` + `scrape_configs`，没有 `rule_files`，也没有 `alerting` |
 | SLO | **无**。没有任何地方定义「消息发送成功率」的目标值 |
-| Grafana | 两块看板：`realtime-node-vs-go.json`、`realtime-system-authority.json` |
+| Grafana | 一块看板：`talqora-overview.json`（our-chat + agent-server 全栈总览；旧 Node 对比面板与 realtime-system-authority 已合并删除） |
 
 **原理。** 指标能回答「现在怎么样」，追踪才能回答「这一条为什么慢/为什么错」。当前一个用户报「消息发不出去」，排查路径是：看 Grafana 有没有异常 → 没有 → SSH 上机翻 `docker logs` → 在网关和业务层两份日志里靠 `userId` 手工拼接。没有 `requestId`/`traceId` 贯穿，就没有「1 分钟内定位全链路」的可能。
 

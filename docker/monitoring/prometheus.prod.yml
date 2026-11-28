@@ -1,30 +1,52 @@
-# 生产抓取配置:全部经 oc-shared 网络用容器名访问
-# (容器名契约与两个 compose 的 container_name 严格对应,改名要同步)。
+# 生产抓取配置:全部经 oc-shared 网络用容器名访问。
+#
+# 命名规范(统一口径,面板/文档/查询都按这套):
+#   job 名 = 容器名(container_name),看到 target 就能直接 docker logs/exec 对应容器;
+#   stack/service(/replica) 标签由本文件补齐,面板按标签聚合,不再依赖 job 名里的副本后缀。
+#     - our-chat-biz / our-chat-gateway     → stack=ourchat
+#     - agent-rag-http / agent-game-http    → stack=agent
+#   多副本:同一个 job 下加 static_configs 条目,只改 targets 与 replica,不再新建 biz2 之类的 job。
+#
+# 注意:job/target 是跨仓契约。本文件在 our-chat 仓库,但抓取 agent-server 的容器;
+#   任一侧改容器名都要同步这里,否则对应 target 会 DOWN。
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
 scrape_configs:
-  # our-chat 业务层(Go)
-  - job_name: biz
+  # our-chat 业务层(Go,gin HTTP + gRPC edge);指标全集见 biz/internal/metrics/metrics.go
+  - job_name: our-chat-biz
     metrics_path: /metrics
     static_configs:
       - targets: ['our-chat-biz:3007']
+        labels:
+          stack: ourchat
+          service: biz
+          replica: biz-1
 
-  # our-chat 长连接网关(Go)
-  - job_name: gateway
+  # our-chat 长连接网关(Go,WS);指标见 gateway/internal/metrics/metrics.go
+  - job_name: our-chat-gateway
     metrics_path: /metrics
     static_configs:
       - targets: ['our-chat-gateway:8090']
+        labels:
+          stack: ourchat
+          service: gateway
 
-  # rag-server(agent-server 仓库,挂载自 agent_core.metrics)
-  - job_name: rag
+  # rag-server(agent-server 仓库,agent_core.metrics 挂载 /metrics)
+  - job_name: agent-rag-http
     metrics_path: /metrics
     static_configs:
       - targets: ['agent-rag-http:3101']
+        labels:
+          stack: agent
+          service: rag-http
 
-  # game-server(agent-server 仓库,挂载自 agent_core.metrics)
-  - job_name: game
+  # game-server(agent-server 仓库,agent_core.metrics 挂载 /metrics)
+  - job_name: agent-game-http
     metrics_path: /metrics
     static_configs:
       - targets: ['agent-game-http:3102']
+        labels:
+          stack: agent
+          service: game-http

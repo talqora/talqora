@@ -186,8 +186,8 @@ async function main() {
   // 采样 server 资源(压测后峰值)
   const [rss, lag, cpu] = await Promise.all([
     rssMB(serverPid),
-    promInstant('nodejs_eventloop_lag_p99_seconds{job="server"}'),
-    promInstant('process_cpu_seconds_total{job="server"}'),
+    promInstant('nodejs_eventloop_lag_p99_seconds{job="our-chat-biz"}'),
+    promInstant('process_cpu_seconds_total{job="our-chat-biz"}'),
   ]);
 
   const result = {

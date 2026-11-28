@@ -30,8 +30,8 @@ const step = 5;
 // 面板行 → 查询(SOP §5:连接面 / 上行链路 / 下行双通道 / Go 运行时 / 本项另加 DB 面)
 const PANELS = {
   '连接面': {
-    gateway_connections: 'gateway_connections{job="gateway"}',
-    server_ws_connections: 'server_ws_connections{job="server"}',
+    gateway_connections: 'gateway_connections{job="our-chat-gateway"}',
+    server_ws_connections: 'server_ws_connections{job="our-chat-biz"}',
     gateway_handshakes_ok: 'rate(gateway_handshakes_total{result="ok"}[1m])',
     gateway_evicted: 'rate(gateway_evicted_total[1m])',
   },
@@ -39,20 +39,20 @@ const PANELS = {
     uplink_ok_rps: 'rate(gateway_uplink_total{result="ok"}[1m])',
     uplink_upstream_error_rps: 'rate(gateway_uplink_total{result="upstream_error"}[1m])',
     uplink_p99_ms: '1000 * histogram_quantile(0.99, sum(rate(gateway_uplink_duration_seconds_bucket[1m])) by (le))',
-    message_in_rps: 'rate(server_message_in_total{job="server"}[1m])',
-    message_out_ok_rps: 'rate(server_message_out_total{job="server",result="ok"}[1m])',
+    message_in_rps: 'rate(server_message_in_total{job="our-chat-biz"}[1m])',
+    message_out_ok_rps: 'rate(server_message_out_total{job="our-chat-biz",result="ok"}[1m])',
     server_message_p99_ms: '1000 * histogram_quantile(0.99, sum(rate(server_message_duration_seconds_bucket[1m])) by (le))',
   },
   '下行双通道': {
-    downlink_direct_rps: 'rate(server_downlink_direct_total{job="server"}[1m])',
-    downlink_fallback_rps: 'rate(server_downlink_fallback_total{job="server"}[1m])',
+    downlink_direct_rps: 'rate(server_downlink_direct_total{job="our-chat-biz"}[1m])',
+    downlink_fallback_rps: 'rate(server_downlink_fallback_total{job="our-chat-biz"}[1m])',
     gateway_downlink_delivered_rps: 'rate(gateway_downlink_total{result="delivered"}[1m])',
     gateway_downlink_dropped_rps: 'rate(gateway_downlink_total{result="dropped"}[1m])',
   },
   'Go运行时': {
-    goroutines_gateway: 'go_goroutines{job="gateway"}',
-    goroutines_biz: 'go_goroutines{job="server"}',
-    gc_total_gateway: 'go_gc_duration_seconds_sum{job="gateway"}',
+    goroutines_gateway: 'go_goroutines{job="our-chat-gateway"}',
+    goroutines_biz: 'go_goroutines{job="our-chat-biz"}',
+    gc_total_gateway: 'go_gc_duration_seconds_sum{job="our-chat-gateway"}',
   },
   'DB面': {
     pool_max_write: 'db_pool_max{pool="write"}',

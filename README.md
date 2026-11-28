@@ -152,7 +152,7 @@ docker compose -f docker/monitoring/docker-compose.monitoring.yml up -d
 
 ## 压测与监测
 
-- **权威面板**:Grafana「Realtime: 系统权威监测」(`docker/monitoring/grafana/dashboards/realtime-system-authority.json`)覆盖连接/上行/消息/下行双通道/保护/通话/HTTP/DB/Go 运行时/副本 10 面。
+- **权威面板**:Grafana「Talqora 服务监控总览」(`docker/monitoring/grafana/dashboards/talqora-overview.json`),单一面板覆盖 our-chat(biz/gateway)与 agent-server(rag/game):连接/上行/消息/下行双通道/保护/通话/HTTP/DB/运行时/抓取健康。
 - **压测工具链**:`perf/`(harness-gw 实现生产客户端等价协议:ack/5s 重发×3/25s 心跳/断线重连)、`run-gw-ab.sh`(11 场景×3 轮取中位)、`gen-report-v2.mjs`(单边深度 HTML,深色模式)。
 - **SOP 与报告**:`docs/监测设施/压测分析SOPV2.md`(流程/红线/坑位)、`docs/监测设施/测试报告/<日期>/`(数据+报告)、`docs/音视频模块/debug/`(音视频排障记录)。
 

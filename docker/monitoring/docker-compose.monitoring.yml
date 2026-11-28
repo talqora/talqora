@@ -36,6 +36,8 @@ services:
       # 本地看板方便起见允许匿名访问(Viewer 权限),生产环境不要照搬这份配置。
       GF_AUTH_ANONYMOUS_ENABLED: 'true'
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # 打开 http://localhost:3001 直接落到唯一权威面板
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/talqora-overview.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

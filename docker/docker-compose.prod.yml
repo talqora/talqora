@@ -132,7 +132,9 @@ services:
       retries: 3
     # 关闭时要向存量连接发 1012 并等 send 缓冲排空(内部上限 10s),默认 10s 会被 SIGKILL 打断。
     stop_grace_period: 15s
-    networks: [our-chat]
+    # our-chat: nginx 反代 /ws → gateway；oc-shared: 供监控栈 Prometheus 按容器名抓 /metrics
+    # (monitoring compose 只加入 oc-shared;网关不加入则生产 metric target 恒 DOWN)。
+    networks: [our-chat, oc-shared]
 
   web:
     # 服务器本地构建(镜像不跨墙)。上下文 = ../web；VITE_* 在编译期内联进 bundle。

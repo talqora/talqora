@@ -97,11 +97,11 @@ async function main() {
   const poll = setInterval(async () => {
     const [c, el, gr, goGc, ngc, scpu] = await Promise.all([
       promInstant(connMetric),
-      promInstant(`nodejs_eventloop_lag_p99_seconds{job="server"}`),
-      promInstant(`go_goroutines{job="gateway"}`),
-      promInstant(`go_gc_duration_seconds_sum{job="gateway"}`),
-      promInstant(`nodejs_gc_pause_seconds_count{job="server"}`),
-      promInstant(`process_cpu_seconds_total{job="server"}`),
+      promInstant(`nodejs_eventloop_lag_p99_seconds{job="our-chat-biz"}`),
+      promInstant(`go_goroutines{job="our-chat-gateway"}`),
+      promInstant(`go_gc_duration_seconds_sum{job="our-chat-gateway"}`),
+      promInstant(`nodejs_gc_pause_seconds_count{job="our-chat-biz"}`),
+      promInstant(`process_cpu_seconds_total{job="our-chat-biz"}`),
     ]);
     const srss = rssMB(serverPid), grss = rssMB(gatewayPid);
     const gcpu = cpuSec(gatewayPid); // macOS 下 gateway 无 process_cpu_seconds_total,用 ps -o time

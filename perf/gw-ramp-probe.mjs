@@ -184,8 +184,8 @@ async function main() {
     await new Promise((r) => setTimeout(r, HOLD_MS));
     const [gwConn, goroutines, el, gwRss, srvRss] = await Promise.all([
       promInstant('gateway_connections'),
-      promInstant('go_goroutines{job="gateway"}'),
-      promInstant('nodejs_eventloop_lag_p99_seconds{job="server"}'),
+      promInstant('go_goroutines{job="our-chat-gateway"}'),
+      promInstant('nodejs_eventloop_lag_p99_seconds{job="our-chat-biz"}'),
       Promise.resolve(rssMB(gatewayPid)),
       Promise.resolve(rssMB(serverPid)),
     ]);

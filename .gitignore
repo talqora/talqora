@@ -20,6 +20,9 @@ dist-ssr
 
 # OAuth 私钥(勿提交;dev 私钥本地生成,prod 私钥由 CI 写入服务器)
 keys/*.pem
+# CICD 部署私钥与 secret 清单(勿提交)
+keys/usr00-deploy
+secret.md
 
 # Editor directories and files
 .vscode/*

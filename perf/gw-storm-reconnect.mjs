@@ -185,8 +185,8 @@ async function main() {
     Promise.resolve(rssMB(gatewayPid)),
     Promise.resolve(rssMB(serverPid)),
     promInstant('gateway_connections'),
-    promInstant('go_goroutines{job="gateway"}'),
-    promInstant('nodejs_eventloop_lag_p99_seconds{job="server"}'),
+    promInstant('go_goroutines{job="our-chat-gateway"}'),
+    promInstant('nodejs_eventloop_lag_p99_seconds{job="our-chat-biz"}'),
   ]);
 
   // 阶段4: 惊群断开(同一 tick 内全部 close)
@@ -214,8 +214,8 @@ async function main() {
     samples.gwRss.push(rssMB(gatewayPid));
     samples.srvRss.push(rssMB(serverPid));
     samples.gwConn.push(await promInstant('gateway_connections'));
-    samples.goro.push(await promInstant('go_goroutines{job="gateway"}'));
-    samples.lag.push(await promInstant('nodejs_eventloop_lag_p99_seconds{job="server"}'));
+    samples.goro.push(await promInstant('go_goroutines{job="our-chat-gateway"}'));
+    samples.lag.push(await promInstant('nodejs_eventloop_lag_p99_seconds{job="our-chat-biz"}'));
     await new Promise((r) => setTimeout(r, 1000));
   }
   const tDone = Date.now();

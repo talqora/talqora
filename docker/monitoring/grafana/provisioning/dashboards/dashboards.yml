@@ -1,11 +1,14 @@
 # Grafana dashboard provider:从容器内 /var/lib/grafana/dashboards 目录自动加载 dashboard JSON
 # (该路径在 compose 里挂载自 ./grafana/dashboards)。
+#
+# 命名规范:全栈只保留一份面板 talqora-overview.json,统一放在 Talqora 文件夹;
+# 删除的 JSON 会在下一次 provider 轮询(30s)后从 Grafana 移除(disableDeletion=false)。
 apiVersion: 1
 
 providers:
-  - name: our-chat
+  - name: talqora
     orgId: 1
-    folder: 'our-chat'
+    folder: 'Talqora'
     type: file
     disableDeletion: false
     updateIntervalSeconds: 30

@@ -45,8 +45,8 @@ flowchart TD
         M3[(MinIO)]
     end
     subgraph mon["监测栈 docker compose monitoring"]
-        P1[Prometheus :9090 job=server/biz2/gateway]
-        P2[Grafana :3001 面板 realtime-system-authority]
+        P1[Prometheus :9090 job=our-chat-biz/our-chat-gateway]
+        P2[Grafana :3001 面板 talqora-overview]
     end
 
     C1 -->|WS 握手| G1
@@ -118,7 +118,7 @@ flowchart TD
 | Go 运行时 | `go_goroutines`、`go_gc_duration_seconds`(Summary,无 bucket)、`process_resident_memory_bytes`、`process_cpu_seconds_total`(macOS 无 /proc 时缺失,以 ps 采样为准) | 并发水位/GC 墙钟/内存/CPU |
 | 副本面 | `rate(server_message_in_total[1m]) by (job)` | 多副本分流均衡性、kill 演练断崖 |
 
-Grafana 权威面板 `docker/monitoring/grafana/dashboards/realtime-system-authority.json`(「Realtime: 系统权威监测」)已按上表组织 row;**旧面板 `realtime-node-vs-go.json` 一字不改、两者并存**。
+Grafana 唯一权威面板 `docker/monitoring/grafana/dashboards/talqora-overview.json`(「Talqora 服务监控总览」)已按上表组织 row;Node 时代面板 `realtime-node-vs-go.json` 已删除。job 统一为 `our-chat-biz`(副本看 `replica` 标签)与 `our-chat-gateway`。
 
 ## 五、关键业务流程监测点(异常形态长什么样)
 
@@ -183,7 +183,7 @@ cd gateway && JWT_SECRET=dev-secret-change-me GATEWAY_UPSTREAM=grpc \
 # 4. 监测栈
 docker compose -f docker/monitoring/docker-compose.monitoring.yml up -d   # :9090/:3001
 docker restart our-chat-prometheus   # prometheus.yml 改动后重启生效
-curl -s http://localhost:9090/api/v1/targets   # 确认 job=server/biz2/gateway 全 up
+curl -s http://localhost:9090/api/v1/targets   # 确认 job=our-chat-biz/our-chat-gateway 全 up(biz-2 备用副本除外)
 
 # 5. 等 ~10s(gRPC 流建立窗口,坑 5)→ 冒烟
 cd perf && node gw-probe.mjs
@@ -288,8 +288,8 @@ db_query_duration_seconds(按 model)、server_message_duration_seconds、gateway
 
 ## 九、验收清单(交付前逐项打勾)
 
-- [ ] 新 Grafana 面板 `realtime-system-authority.json` provision 成功,旧面板一字未动;压测期间全面板截图存档
-- [ ] `prometheus.yml` 注释更新(server job 已 Go 化)+ biz2 抓取新增,三 target 全 up
+- [ ] Grafana 面板 `talqora-overview.json` provision 成功;压测期间全面板截图存档
+- [ ] `prometheus.yml` target 全 up(`job=our-chat-biz` 的 biz-2 除外,单副本轮次 down 属预期)
 - [ ] 冒烟:probe 通 + direct>0/fallback≈0 + harness 20×5×10 零错误
 - [ ] 主跑批 11 场景 ×3 轮 + 专项(S6/S7/扇出/HTTP)全落盘(`<key>_gateway.json` + `_rN`)
 - [ ] 分布式演练四项:分流/kill 零失败(红线)/恢复/下行比例

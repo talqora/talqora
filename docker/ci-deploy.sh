@@ -78,7 +78,10 @@ GF_ADMIN_PASSWORD=${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD 未设置}
 GF_ROOT_URL=${WEB_PUBLIC_ORIGIN}/monitor/
 MONITOR_EOF
 chmod 600 monitoring/.env
-( cd monitoring && docker compose -f docker-compose.monitoring.prod.yml up -d )
+# prometheus.prod.yml 是 bind mount:文件内容变更不会触发 compose 重建,必须 force-recreate 才生效。
+# Grafana 由 dashboard provider 每 30s 轮询挂载目录(talqora-overview.json),无需重启。
+( cd monitoring && docker compose -f docker-compose.monitoring.prod.yml up -d --force-recreate prometheus \
+    && docker compose -f docker-compose.monitoring.prod.yml up -d )
 
 # —— 后台(脱离 SSH 会话)跑 build+up;结果码落 deploy.rc ——
 rm -f deploy.rc deploy.log

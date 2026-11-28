@@ -1,68 +1,115 @@
-# 本地监测栈(Prometheus + Grafana)
+# 监控栈(Prometheus + Grafana)
 
-抓取 `biz`(Go 业务层)与 `gateway`(Go 网关)的 `/metrics`,在 Grafana 里看连接数、消息延迟、下行直投/兜底比例、GC、goroutine 数、进程内存。
+一套 Prometheus + Grafana,同时覆盖两个仓库的服务,只维护**一个** Grafana 面板:
 
-## 前提
+| 栈 | 服务 | 抓取地址 | 指标来源 |
+|---|---|---|---|
+| our-chat | biz(Go) | `our-chat-biz:3007/metrics` | `biz/internal/metrics/metrics.go` |
+| our-chat | gateway(Go) | `our-chat-gateway:8090/metrics` | `gateway/internal/metrics/metrics.go` |
+| agent | rag-http(Python) | `agent-rag-http:3101/metrics` | `agent_core/metrics.py`(fastapi instrumentator) |
+| agent | game-http(Python) | `agent-game-http:3102/metrics` | 同上 |
 
-`biz`、`gateway` 跑在**宿主机**(不在这个 compose 里),并已暴露:
+面板:`grafana/dashboards/talqora-overview.json`(uid `talqora-overview`,标题「Talqora 服务监控总览」)。
+行结构:总览 → our-chat 连接面 / 消息链路 / 保护面 / 通话面 → HTTP 接口 → 数据面 → 运行时 → 抓取健康。
 
-- biz: `http://localhost:3007/metrics`(见 `biz/internal/metrics/metrics.go`,`PORT` 默认 3007)
-- gateway: `http://localhost:8090/metrics`(见 `gateway/internal/metrics/metrics.go`,`GATEWAY_ADDR` 默认 `:8090`)
+## 命名规范
 
-`make dev` 会把两者都拉起来。Prometheus/Grafana 跑在 docker 里,通过 `host.docker.internal` 访问宿主机上的这两个端口。
+改监控前先读这一节,新增服务/副本必须按同一套命名,否则面板查询会漂移。
 
-## 启动
+1. **job 名 = 容器名**(`container_name`),不带副本后缀、不带 `_1`:
+   `our-chat-biz`、`our-chat-gateway`、`agent-rag-http`、`agent-game-http`。
+   看到 Grafana 里的 job,就能直接 `docker logs <容器名>`。
+2. **副本用标签区分,不新建 job**:同一个 job 下加 `static_configs` 条目,标 `replica: biz-2`。
+   历史上的 `server`(Node 时代遗留)与 `biz2` 两个 job 已删除,统一为 `our-chat-biz` + `replica`。
+3. 每个 target 统一带 `stack` / `service`(/`replica`)标签:
+   `stack=ourchat|agent`,`service=biz|gateway|rag-http|game-http`。
+4. 面板查询只按 `job` 与上述标签聚合;不要再写死 `instance` 或依赖 job 名里的序号。
+5. 文件/uid:`talqora-overview.json` / `talqora-overview`;Grafana 文件夹 `Talqora`。
+6. 容器名/数据卷名(`oc-monitor-*`、`our-chat-monitoring-prod-*`)保持不动:
+   nginx 反代与线上历史数据都依赖它们,改名需要停旧容器 + 迁移卷,不在日常整理范围内。
+
+## 本地开发
+
+前提:biz 跑在宿主机 `:3007`(`PORT` 默认 3007),gateway 跑在 `:8090`(`GATEWAY_ADDR` 默认 `:8090`)。
+`make dev` 会把两者都拉起来。
 
 ```bash
 docker compose -f docker/monitoring/docker-compose.monitoring.yml up -d
+docker compose -f docker/monitoring/docker-compose.monitoring.yml down   # 停止
 ```
 
-停止:
+- Prometheus: http://localhost:9090(Status → Targets)
+- Grafana: http://localhost:3001(admin/admin,匿名只读也可访问)
 
-```bash
-docker compose -f docker/monitoring/docker-compose.monitoring.yml down
-```
+本地抓 `host.docker.internal`,需要在 Linux 上映射到宿主机网关(compose 已加 `extra_hosts`)。
 
-## 访问地址
+`docker/monitoring/prometheus.yml` 里 `our-chat-biz` 有两个 target:`:3007`(`replica=biz-1`)与 `:3009`(`replica=biz-2`)。
+单副本日常开发时 `:3009` 抓取失败属正常;面板「抓取健康」按 job 聚合,不会因此变红。
+需要跑双副本演练时,按 `biz/README.md` 用 `PORT=3009 EDGE_GRPC_ADDR=127.0.0.1:30081 REPLICA_ID=biz-2` 起第二个进程即可。
 
-- Prometheus: http://localhost:9090(Targets 页 `Status -> Targets` 确认 `server`/`gateway` 两个 job 是 `UP`)
-  - job 名 `server` 是历史遗留(该 job 曾指向 Node 后端),现抓取的是 biz,留给旧面板与查询兼容。
-- Grafana: http://localhost:3001(账号 `admin`/`admin`,也开了匿名 Viewer 访问)
-  - `realtime-system-authority.json` — 当前权威面板(10 行:连接/上行/消息/下行双通道/保护/通话/HTTP/DB/Go 运行时/副本面)
-  - `realtime-node-vs-go.json` — 历史存档面板(Node vs Go 对比期使用,现已无 Node 侧数据,仅作归档)
+本地要同时看 agent-server 时,把 `prometheus.yml` 末尾注释掉的 `agent-rag-http` / `agent-game-http` 打开。
 
-## 端口选择
+## 生产部署
 
-- Prometheus 用默认 `9090`。
-- Grafana 用 `3001`(宿主机常见地开发端口 `3000` 可能被前端 dev server 占用,这里对外映射到 `3001`,容器内仍是标准 `3000`)。
+监控栈随 **our-chat** 仓库的 GitHub Actions 部署(`docker/ci-deploy.sh`):
+
+- 生成 `monitoring/.env`(`GF_ADMIN_PASSWORD` 来自 Secret,`GF_ROOT_URL` 由 `WEB_PUBLIC_ORIGIN` 派生);
+- `docker compose -f docker-compose.monitoring.prod.yml up -d --force-recreate prometheus`。
+  Prometheus 配置是 bind mount,内容变更不会触发 compose 重建,所以必须 force-recreate;
+  Grafana 面板由 provider 每 30s 轮询挂载目录,新增/删除 JSON 无需重启。
+- 入口:`https://<WEB_PUBLIC_ORIGIN>/monitor/`,由 our-chat 的 nginx 子路径反代到 `oc-monitor-grafana:3000`;
+  Prometheus(9090)与 Grafana(3000)都不暴露宿主机端口。
+- 生产禁匿名、禁注册,登录后默认进入「Talqora 服务监控总览」。
+
+跨仓契约:本 compose 在 our-chat 仓库,但抓取 agent-server 的容器。任一侧改 `container_name`,
+必须同步 `prometheus.prod.yml` 的 `targets`,否则面板上该 job 会 DOWN。agent-server 侧无需维护监控配置。
+另外,被抓取的容器必须加入 `oc-shared` 网络(monitoring compose 只接这个网);`our-chat-gateway`
+已在 `docker-compose.prod.yml` 中同时加入 `our-chat` 与 `oc-shared`。
+
+## 面板口径提醒
+
+- 延迟分位一律 `histogram_quantile(..., rate(..._bucket[1m]))`;唯一例外是 Go 的 `go_gc_duration_seconds`:
+  它是 `client_golang` 默认注册的 Summary(自带 `quantile` 标签,没有 `_bucket`),直接取 `quantile="1"`。
+- `server_ws_connections` 口径是 biz 本副本的 gRPC edge 流数(每后端默认 4 流/副本),不是用户连接数;
+  用户连接数看 `gateway_connections`。`server_online_users` 恒 0(占位),已从面板移除。
+- our-chat 的 HTTP 指标(`http_request_duration_seconds`,带 `method/route/status`)与 agent 的
+  `http_requests_total` / `http_request_duration_seconds`(`handler/method`,无 `status` 直方图)
+  标签集不同:跨栈只按 `job` 聚合,按路由/handler 的细分面板各自独立。
+- 直方图尾分位受桶宽影响(如 0.1~0.25 之间靠插值),需要精确尾延迟时以客户端 RTT 为准。
 
 ## 如何改抓取目标
 
-编辑 `docker/monitoring/prometheus.yml` 里对应 job 的 `static_configs.targets`,改完后 `docker compose -f docker/monitoring/docker-compose.monitoring.yml restart prometheus` 即可生效(不用重建镜像)。
+编辑 `prometheus.yml`(本地)或 `prometheus.prod.yml`(生产)里对应 job 的 `static_configs`:
 
-若 biz/gateway 端口不是默认的 3007/8090(比如本地用了别的 `PORT`/`GATEWAY_ADDR`),同样改这里的 `targets`。
-
-`prometheus.yml` 里的 `biz2` job 指向 `:3009`,用于双副本压测/故障演练;单副本部署时该 target 抓取失败属正常。
+- 加副本:同 job 下复制一段,改 `targets` 与 `replica`;
+- 加服务:新建 job,**job 名 = 容器名**,并补 `stack` / `service` 标签;
+- 本地改完 `docker compose -f docker-compose.monitoring.yml restart prometheus`;
+- 生产改完随 CI 部署自动 force-recreate,或在服务器 `cd monitoring && docker compose -f docker-compose.monitoring.prod.yml up -d --force-recreate prometheus`。
 
 ## 目录结构
 
 ```
 docker/monitoring/
-├── docker-compose.monitoring.yml   # prometheus + grafana 两个服务,独立 network our-chat-monitoring
-├── prometheus.yml                  # scrape 配置:biz(:3007, job 名 server)、biz2(:3009)、gateway(:8090)
+├── docker-compose.monitoring.yml       # 本地:prometheus + grafana,独立网络
+├── docker-compose.monitoring.prod.yml  # 生产:接 oc-shared,不暴露端口,经 nginx /monitor/ 访问
+├── prometheus.yml                      # 本地抓取(host.docker.internal)
+├── prometheus.prod.yml                 # 生产抓取(oc-shared 容器名)
 ├── grafana/
 │   ├── provisioning/
-│   │   ├── datasources/datasource.yml   # 自动接入 Prometheus 数据源
-│   │   └── dashboards/dashboards.yml    # dashboard provider,指向 ./grafana/dashboards
+│   │   ├── datasources/datasource.yml  # Prometheus 数据源(uid=prometheus)
+│   │   └── dashboards/dashboards.yml   # provider:文件夹 Talqora
 │   └── dashboards/
-│       ├── realtime-system-authority.json   # 权威面板(当前使用)
-│       └── realtime-node-vs-go.json         # 历史对比面板(归档)
+│       └── talqora-overview.json       # 唯一权威面板(48 个图 + 9 个分区)
 └── README.md
 ```
 
-## 已知限制 / 未决问题
+## 已知限制 / 后续
 
-- `go_gc_duration_seconds` 是 `client_golang` 默认注册的 Summary(自带 `quantile` 标签,没有 `_bucket`),看板里直接取 `quantile="0.5"`/`quantile="1"`,**不能**对它用 `histogram_quantile`(那是给真正的 Histogram `_bucket` 系列用的)。
-- `realtime-node-vs-go.json` 里的 Node 侧序列(`nodejs_*`)已无数据源,看板会出现空图,属预期。
-- Grafana 匿名访问 + 弱密码(`admin`/`admin`)只适合本地,不要照搬到生产/公网环境。
-- **未加 alerting 规则,只做可视化。** 需要告警时补 `rule_files` + `alerting`,不要依赖人盯看板。
+- **只有业务指标,没有主机/容器指标**:仓库里没有 node-exporter / cadvisor 配置。
+  需要 CPU、磁盘、网络、容器内存上限时再加,并注意单机资源占用。历史上的 Node.js 对比面板
+  (`realtime-node-vs-go.json`)与 Node 后端一起下线,已删除;`nodejs_*` 指标不再有人暴露。
+- **没有告警**:目前只做可视化。要告警需补 `rule_files` + Alertmanager(或 Grafana 告警),
+  不要依赖人盯面板。建议优先给「抓取健康」「上行 P99」「5xx 比例」「慢消费者逐出」加规则。
+- 中间件(PostgreSQL / Redis / Pulsar / Milvus)自身指标未采集,需要各自 exporter。
+- 数据保留:Prometheus 默认 15 天(未显式设置 retention);Grafana 数据在
+  `our-chat-monitoring-prod-grafana-data` 卷中,重建容器不丢。
