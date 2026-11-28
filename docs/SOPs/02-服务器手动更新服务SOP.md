@@ -41,8 +41,15 @@ cd ~/talqora
 COPYFILE_DISABLE=1 tar czf - biz gateway web docker \
   | sshsrv 'rm -rf /opt/our-chat/{biz,gateway,web,docker} && tar xzf - -C /opt/our-chat'
 
-# 2) 构建 + 启动(与 Action 的 ci-deploy.sh 等价;.env 已在服务器,不用动)
-sshsrv 'cd /opt/our-chat/docker && \
+# ⚠️ 第 1 步会连服务器的 .env / keys/oauth-private-prod.pem 一起删掉(它们不在 git 里)!
+#    同步后必须恢复(值见 secret.md;私钥是本地 keys/oauth-private-prod.pem 的 base64):
+#    写法参考:base64 < keys/oauth-private-prod.pem | sshsrv 'base64 -d | sudo tee /opt/our-chat/docker/keys/oauth-private-prod.pem >/dev/null'
+#    .env 也可不手写,直接让 ci-deploy.sh 生成(见下)。
+
+# 2) 构建 + 启动
+#    ⚠️ 只 scp 不构建 = 白同步(容器还是旧镜像);构建需要 export 两个构建期变量。
+sshsrv 'cd /opt/our-chat/docker && export WEB_PUBLIC_ORIGIN=https://tujiang.tech && \
+  export NODE_AUTH_TOKEN=<PAT 见 secret.md> && \
   docker compose -f docker-compose.prod.yml build --progress plain && \
   docker compose -f docker-compose.prod.yml up -d --remove-orphans && \
   docker exec our-chat-web nginx -t && docker exec our-chat-web nginx -s reload'
@@ -51,6 +58,10 @@ sshsrv 'cd /opt/our-chat/docker && \
 curl -s https://tujiang.tech/api/health || true
 curl -s -o /dev/null -w "前端 HTTP %{http_code}\n" https://tujiang.tech/
 ```
+
+> 💡 更省事：**.env 的权威来源是 GitHub Secret**（CI 每次部署用 secret 重写）。
+> 手工同步后如果 .env 丢了/错了，跑一次 `ci-deploy.sh` 的 .env 生成段即可恢复
+> （或直接触发一次 Action，它会完整重写）。**不要手工维护 .env，改配置 = 改 GitHub Secret**。
 
 > 构建时间参考:层缓存命中时 1-3 分钟;**Dockerfile/package.json 变更时首次构建 5-15 分钟**。
 > 长构建建议放后台:`sshsrv 'cd /opt/our-chat/docker && nohup bash deploy-build.sh > /tmp/deploy.log 2>&1 &'` 然后 `tail -f` 轮询。
@@ -110,11 +121,14 @@ sshsrv 'docker images node:22'
 | 症状 | 原因 | 处理 |
 |---|---|---|
 | alembic `null bytes` | macOS tar 的 `._` 元数据文件混入 | `COPYFILE_DISABLE=1` + 服务器 `find /opt -name "._*" -delete` |
-| PG `password authentication failed for user "admin"` | .env 的 `POSTGRES_USER` 与数据卷初始值不一致 | 改回 `agent`(数据卷是 agent 初始化的);改用户不重建卷 |
+| PG `password authentication failed for user "admin"` | .env 的 `POSTGRES_USER` 与数据卷初始值不一致 | our-chat 数据卷是 `admin` 初始化的、agent 的是 `agent`;**用户名由数据卷决定,不能改**;密码可用容器内 psql 重置(改 pg_hba 为 trust → ALTER USER → 恢复) |
 | milvus 崩溃 `Endpoint url cannot have fully qualified paths` | `MINIO_ADDRESS` 带了 `https://` | 只写 `host:port`,SSL 由 `MINIO_USE_SSL` 控制 |
+| OAuth 报「不是 PKCS#8 PEM 私钥」/ JWKS 404 | 私钥传输时忘 `base64 -d`(文件内容成了 base64 文本) | 管道里必须 `base64 -d \| sudo tee`;验证 `head -1` 是 `-----BEGIN PRIVATE KEY-----` 且大小 ~1704B |
 | 改了 nginx 配置不生效 | 配置是卷挂载,容器不自动 reload | `docker exec our-chat-web nginx -s reload`(deploy-build.sh 已自动做) |
+| scp 同步后服务起不来 | `rm -rf docker` 把服务器 `.env`/`keys/` 一起删了 | 同步后恢复 .env(值来自 GitHub Secret)与 OAuth 私钥;见第 2 节警告 |
+| 只 scp 不构建,功能还是旧的 | 容器跑的是旧镜像 | 每次同步源码后必须 `docker compose build`(biz/gateway/web 都构建) |
 | uv sync 卡死(曾用于构建,现已弃用) | uv 在 Linux 容器死锁 | 已切 pip;不要改回 uv |
-| docker 拉镜像极慢 | 公共加速器劣化 | 见第 5 节本机中转 |
+| docker 拉镜像极慢 | 公共加速器劣化(时好时坏) | 见第 5 节;daocloud 恢复后可再试 `docker pull` |
 
 ## 7. 回滚
 
