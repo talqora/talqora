@@ -95,20 +95,17 @@
         overflow-y: auto;
         scrollbar-width: none; // 隐藏滚动条
     }
-    .message_list {
-        :global(.ant-list-item) {
-            border-bottom: none;
-            padding: 0;
-            display: block;
-        }
-        // 时间分隔(居中灰字)
-        .time_sep {
-            text-align: center;
-            color: var(--text-3);
-            font-size: 0.75rem;
-            margin: 8px 0 12px;
-        }
-        .self_msg, .other_msg {
+    // 时间分隔(居中灰字)
+    .time_sep {
+        text-align: center;
+        color: var(--text-3);
+        font-size: 0.75rem;
+        margin: 8px 0 12px;
+    }
+    .msg_item {
+        display: block;
+    }
+    .self_msg, .other_msg {
             display: flex;
             align-items: flex-start;
             gap: $wc-msg-gap;
@@ -157,7 +154,6 @@
                 border-right-color: var(--bubble-other);
             }
         }
-    }
 
     // 文件消息:微信是「内容卡片」,图片直接铺、文件带文件名/大小
     .file_message {

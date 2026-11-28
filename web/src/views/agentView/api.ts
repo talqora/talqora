@@ -17,13 +17,11 @@
 import type {
   AgentConversation,
   AgentDocument,
-  AgentMessage,
   AgentRun,
-  AgentTaskResp,
-  AgentTaskSession,
   AgentUser,
-  ChatStreamEvent,
+  Citation,
   RunEvent,
+  UnifiedChatEvent,
   UploadDocResp,
 } from './type';
 
@@ -45,10 +43,14 @@ export function setToken(t: string | null) {
   } catch { /* ignore */ }
 }
 
-// ── fetch 包装:统一加 Authorization,401 自动清 token ─────────────
+// ── fetch 包装:统一加 Authorization ─────────────────────────────────
+// 401 处理:先静默重铸一次(复用 our-chat 会话,refreshAgentToken)并重放原请求——
+// 页面停留超过 token TTL 时无感续期;重铸也失败(our-chat 会话失效)才清 token,
+// 由上层引导回 our-chat 重登。retried 防止重放后再 401 时无限循环。
 async function request<T>(
   path: string,
   init: RequestInit = {},
+  retried = false,
 ): Promise<T> {
   const token = getToken();
   const headers = new Headers(init.headers);
@@ -59,6 +61,13 @@ async function request<T>(
 
   const res = await fetch(`${BASE}${path}`, { ...init, headers });
   if (res.status === 401) {
+    if (!retried) {
+      try {
+        const { refreshAgentToken } = await import('./agentAuth');
+        await refreshAgentToken();
+        return request<T>(path, init, true);
+      } catch { /* 重铸失败:落入清 token 逻辑 */ }
+    }
     setToken(null);
     throw new Error('unauthorized');
   }
@@ -123,74 +132,70 @@ export async function deleteConversation(id: number): Promise<void> {
   await request(`/conversations/${id}`, { method: 'DELETE' });
 }
 
-// 对话流式发送 ── 调用方拿到 AsyncIterable,for-await 逐 token 渲染
-export async function* streamChat(
-  conversationId: number,
+// 统一入口流式发送 ── 调用方拿到 AsyncIterable,for-await 逐事件渲染。
+// 一条流统一承载两种执行路径:
+//   fast  :token(逐字)→ done(messageId + 引用)
+//   agent :run_created(首帧,runId)→ run 事件(tool_called/tool_result/final_answer/…)
+// 事件名以 SSE frame.event 为权威(data 形状两种路径不同,见 type.ts)。
+export async function* streamUnifiedChat(
+  sessionId: number,
   query: string,
-  topK = 6,
   signal?: AbortSignal,
-): AsyncGenerator<ChatStreamEvent, void, void> {
+): AsyncGenerator<UnifiedChatEvent, void, void> {
   const token = getToken();
-  const res = await fetch(`${BASE}/conversations/${conversationId}/messages`, {
+  const res = await fetch(`${BASE}/chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ query, topK }),
+    body: JSON.stringify({ sessionId, query }),
     signal,
   });
 
   if (res.status === 401) { setToken(null); throw new Error('unauthorized'); }
   if (!res.ok || !res.body) throw new Error(`chat stream ${res.status}`);
 
-  // 服务端帧的 data 在 token/done 上自带 type,在 error 上仅 { message }(只在 SSE
-  // event: 行里出现 'error')。这里以 event 名为权威,统一补全 ChatStreamEvent.type。
   for await (const frame of readSSE(res.body)) {
-    if (frame.event === 'error') {
-      const m = (frame.data as { message?: string }) ?? {};
-      yield { type: 'error', message: m.message ?? 'unknown error' };
-      continue;
+    switch (frame.event) {
+      case 'error': {
+        const m = (frame.data as { message?: string }) ?? {};
+        yield { type: 'error', message: m.message ?? 'unknown error' };
+        continue;
+      }
+      case 'token': {
+        const d = frame.data as { value?: string };
+        yield { type: 'token', value: d.value ?? '' };
+        continue;
+      }
+      case 'done': {
+        const d = frame.data as { messageId: number; citations: Citation[] };
+        yield { type: 'done', messageId: d.messageId, citations: d.citations ?? [] };
+        continue;
+      }
+      case 'run_created': {
+        const d = frame.data as { runId: string };
+        yield { type: 'run_created', runId: d.runId };
+        continue;
+      }
+      default:
+        // 其余 event 名是 run 事件类型;data 是整条 run_event 行(业务字段在 payload 下),
+        // 归一成 { id, type, data } 与 streamRun 的 live 形状一致。
+        if (frame.event && RUN_EVENT_TYPE_SET.has(frame.event)) {
+          const row = frame.data as { eventType?: string } & Record<string, unknown>;
+          yield {
+            type: 'run_event',
+            evt: {
+              id: String((frame.data as { sequenceNo?: number }).sequenceNo ?? ''),
+              type: String(row.eventType ?? frame.event),
+              data: frame.data as Record<string, unknown>,
+            },
+          };
+        }
+        continue;
     }
-    // event 是 'token' / 'done' 时,data 本身就是合法的 ChatStreamEvent(自带 type)
-    yield frame.data as ChatStreamEvent;
   }
-}
-
-export async function listConversationMessages(id: number): Promise<AgentMessage[]> {
-  const conv = await getConversation(id);
-  return conv.messages ?? [];
-}
-
-// ── 任务会话 ───────────────────────────────────────────────────────
-// 与对话 CRUD 对齐:列表不带 runs,详情带 runs(整段 transcript)。
-export async function listTaskSessions(): Promise<AgentTaskSession[]> {
-  return request('/agent/sessions');
-}
-
-export async function createTaskSession(title?: string): Promise<AgentTaskSession> {
-  return request('/agent/sessions', {
-    method: 'POST',
-    body: JSON.stringify({ title: title ?? '新任务会话' }),
-  });
-}
-
-export async function getTaskSession(id: number): Promise<AgentTaskSession> {
-  return request(`/agent/sessions/${id}`);
-}
-
-export async function deleteTaskSession(id: number): Promise<void> {
-  await request(`/agent/sessions/${id}`, { method: 'DELETE' });
-}
-
-// ── Agent 任务 ─────────────────────────────────────────────────────
-// sessionId 现为必填:任务必须归属某个任务会话(便于持久化 + 续播)。
-export async function submitAgentTask(task: string, sessionId: number): Promise<AgentTaskResp> {
-  return request('/agent/tasks', {
-    method: 'POST',
-    body: JSON.stringify({ task, sessionId }),
-  });
 }
 
 export async function getRun(runId: string): Promise<AgentRun> {
@@ -198,11 +203,10 @@ export async function getRun(runId: string): Promise<AgentRun> {
 }
 
 // 跟 RunEventType 同步;新增 type 后两边都要加。
-// agent-server 用 NestJS @Sse() 发送 MessageEvent { id, type, data },落到 SSE
-// 协议会写成 `event: <type>\ndata: <json>\n\n` ── 带 `event:` 头的事件 EventSource
+// SSE 协议:`event: <type>\ndata: <json>\n\n` —— 带 `event:` 头的事件 EventSource
 // 不会触发默认 onmessage(它只接 `event: message` 或无 event 行),必须 addEventListener
-// 各个具体名字。这是当初没读 Nest @Sse 实现拍脑袋写错的核心 bug。
-const RUN_EVENT_TYPES: ReadonlyArray<RunEvent['type']> = [
+// 各个具体名字。
+const RUN_EVENT_TYPES: ReadonlyArray<string> = [
   'run_started',
   'run_completed',
   'run_failed',
@@ -214,6 +218,9 @@ const RUN_EVENT_TYPES: ReadonlyArray<RunEvent['type']> = [
   'ingestion_chunked',
   'ingestion_embedded',
 ];
+
+// 统一入口 /api/chat 里能当 run 事件帧识别的事件名集合(streamUnifiedChat 判别用)。
+const RUN_EVENT_TYPE_SET: ReadonlySet<string> = new Set(RUN_EVENT_TYPES);
 
 // Run 事件流(EventSource 不能带 header,token 走 query)。
 export function streamRun(

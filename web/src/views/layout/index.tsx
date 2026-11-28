@@ -39,6 +39,11 @@ function Layout() {
             path: '/agent'
         },
         {
+            name: 'game',
+            icon: 'icon-play-circle-fill',
+            path: '/game'
+        },
+        {
             // 「我」仅移动端底栏显示;桌面侧栏用头像/☰ 提供同等功能
             name: 'me',
             icon: 'icon-user',

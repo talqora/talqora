@@ -18,9 +18,7 @@ import type {
   AgentConversation,
   AgentDocument,
   AgentMessage,
-  AgentRun,
-  AgentTaskResp,
-  AgentTaskSession,
+  AgentRunDetail,
   AgentUser,
   RunEvent,
 } from '../type';
@@ -78,6 +76,7 @@ export const conversationFixture = {
   createdAt: '2026-06-07T12:00:00.000Z',
   updatedAt: '2026-06-07T12:00:00.000Z',
   messages: [],
+  runs: [],
 } satisfies AgentConversation;
 
 export const userMsgFixture = {
@@ -98,134 +97,86 @@ export const assistantMsgFixture = {
   createdAt: '2026-06-07T12:00:01.000Z',
 } satisfies AgentMessage;
 
-// ── POST /conversations/:id/messages SSE 帧 ──────────────────────
-// 来源:agent-server/apps/node-server/src/modules/conversations/conversations.controller.ts:85
-//   res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-// → 也就是说每一帧都同时含 event: 行和 data: 行,data 里是完整 ChatStreamEvent 对象。
-// 错误帧例外:event: error\ndata: { message: "..." }(data 里**没有** type 字段)
+// ── POST /api/chat(统一入口)SSE 帧 ───────────────────────────────
+// 帧格式:event: <事件名>\ndata: <json>\n\n(与旧对话接口同款手写帧)。
+// fast 路径:token → done;agent 路径:run_created(首帧)→ run 事件行。
 export const chatStreamFramesFixture = {
   token: 'event: token\ndata: {"type":"token","value":"hello"}\n\n',
   done: 'event: done\ndata: {"type":"done","messageId":42,"citations":[]}\n\n',
   // 注意:error 的 data 没有 type 字段,UI 必须靠 event: 行还原
   error: 'event: error\ndata: {"message":"oops"}\n\n',
+  runCreated: 'event: run_created\ndata: {"runId":"run-A"}\n\n',
 };
 
-// ── POST /agent/tasks 响应 ───────────────────────────────────────
-export const agentTaskRespFixture = {
-  runId: '0a1b2c3d-4e5f-6789-abcd-ef0123456789',
-} satisfies AgentTaskResp;
-
-// ── GET /runs/:runId/stream RunEvent 样本 ───────────────────────
-// agent-server 用 @Sse() 发 MessageEvent { id: String(sequenceNo), type, data },
-// id 是 string ── 注意不要 Number(),非纯数字 sequenceNo 会被吞成 0。
-// 注意:runs SSE 的 data 是整条 run_event 行(runs.controller.ts: `data: ev`),
-// 即 { id, runId, sequenceNo, eventType, payload, createdAt };真正的业务字段在 payload 下。
+// ── run 事件:persisted 行形状与 live 形状 ─────────────────────────
+// 统一入口 /api/chat 的 run 事件帧与 GET /runs/:runId/stream 的 data 都是
+// **整条 run_event 行** { id, runId, sequenceNo, eventType, payload, createdAt },
+// 真正的业务字段在 payload 下:
 //   tool_called.payload = { name, args }、tool_result.payload = { name, result }、
-//   final_answer.payload = { content }(对齐 agent-runner.service.ts 的 emit)。
-export const runEventFixtures = {
-  toolCalled: {
-    id: '1',
-    type: 'tool_called',
-    data: {
-      id: 1, runId: 'r1', sequenceNo: 1, eventType: 'tool_called',
-      createdAt: '2026-06-07T12:00:00.000Z',
-      payload: { name: 'retrieve_knowledge', args: { query: 'X' } },
-    },
-  } as RunEvent,
-  toolResult: {
-    id: '2',
-    type: 'tool_result',
-    data: {
-      id: 2, runId: 'r1', sequenceNo: 2, eventType: 'tool_result',
-      createdAt: '2026-06-07T12:00:01.000Z',
-      payload: { name: 'retrieve_knowledge', result: 'hits: 3 chunks' },
-    },
-  } as RunEvent,
-  finalAnswer: {
-    id: '3',
-    type: 'final_answer',
-    data: {
-      id: 3, runId: 'r1', sequenceNo: 3, eventType: 'final_answer',
-      createdAt: '2026-06-07T12:00:02.000Z',
-      payload: { content: 'done summary' },
-    },
-  } as RunEvent,
-};
-
-// ── GET /agent/sessions 与 /agent/sessions/:id ──────────────────────
-// 列表接口不带 runs;详情接口带 runs(整段 transcript)。
-//
-// 注意 persisted 事件与 live(SSE)事件形状不同:
-//   live  : { id, type, data }(见 runEventFixtures)
-//   持久化: 原始 DB run_event 行 { id, runId, sequenceNo, eventType, payload, createdAt }
-//           —— 字段是 eventType(非 type)、payload 在顶层。
-// 前端用 normalizeRunEvent 把持久化行归一成 { id, type, data:row } 供 UI 统一读 data.payload。
-// 这里的 PersistedRunEventRow 就是那条原始行的形状。
-export interface PersistedRunEventRow {
-  id: number;
-  runId: string;
-  sequenceNo: number;
-  eventType: string;
-  payload: Record<string, unknown>;
-  createdAt: string;
-}
-
-export const persistedRunEventRows = {
+//   final_answer.payload = { content }。
+export const runEventRows = {
   toolCalled: {
     id: 1, runId: 'run-A', sequenceNo: 1, eventType: 'tool_called',
     createdAt: '2026-06-07T12:00:00.000Z',
     payload: { name: 'retrieve_knowledge', args: { query: 'X' } },
-  } satisfies PersistedRunEventRow,
+  },
   toolResult: {
     id: 2, runId: 'run-A', sequenceNo: 2, eventType: 'tool_result',
     createdAt: '2026-06-07T12:00:01.000Z',
     payload: { name: 'retrieve_knowledge', result: 'hits: 3 chunks' },
-  } satisfies PersistedRunEventRow,
+  },
   finalAnswer: {
     id: 3, runId: 'run-A', sequenceNo: 3, eventType: 'final_answer',
     createdAt: '2026-06-07T12:00:02.000Z',
-    payload: { content: 'persisted answer' },
-  } satisfies PersistedRunEventRow,
+    payload: { content: 'done summary' },
+  },
 };
 
-// 列表项(不带 runs)。satisfies 里 runs 仍需给,置空数组表达"列表不填充"。
-export const taskSessionListFixture = {
-  id: 1,
-  title: '任务会话 1',
-  createdAt: '2026-06-07T12:00:00.000Z',
-  updatedAt: '2026-06-07T12:00:00.000Z',
-  runs: [],
-} satisfies AgentTaskSession;
+// 统一入口 run 事件帧文本(供 streamUnifiedChat 测试用)。
+export const unifiedRunFramesFixture = {
+  toolCalled: `event: tool_called\ndata: ${JSON.stringify(runEventRows.toolCalled)}\n\n`,
+  finalAnswer: `event: final_answer\ndata: ${JSON.stringify(runEventRows.finalAnswer)}\n\n`,
+  runCompleted: `event: run_completed\ndata: ${JSON.stringify({
+    id: 4, runId: 'run-A', sequenceNo: 4, eventType: 'run_completed',
+    createdAt: '2026-06-07T12:00:03.000Z',
+    payload: { progressMsg: 'done' },
+  })}\n\n`,
+};
 
-// 已完成的一次运行(persisted events 为 DB 原始行,故 events 处需 cast)。
-export const completedRunFixture = {
-  runId: 'run-A',
-  kind: 'agent_task',
-  status: 'succeeded',
-  createdAt: '2026-06-07T12:00:00.000Z',
-  task: '总结我最新上传的文档',
-  events: [
-    persistedRunEventRows.toolCalled,
-    persistedRunEventRows.toolResult,
-    persistedRunEventRows.finalAnswer,
-  ],
-} as unknown as AgentRun & { task: string };
+// live 事件(streamRun 回调)形状:与 persisted 行归一后的 UI 形状一致。
+export const runEventFixtures = {
+  toolCalled: {
+    id: '1',
+    type: 'tool_called',
+    data: runEventRows.toolCalled,
+  } as RunEvent,
+  toolResult: {
+    id: '2',
+    type: 'tool_result',
+    data: runEventRows.toolResult,
+  } as RunEvent,
+  finalAnswer: {
+    id: '3',
+    type: 'final_answer',
+    data: runEventRows.finalAnswer,
+  } as RunEvent,
+};
 
-// 进行中的一次运行(status=running → 续播);仅带一个 tool_called。
-export const runningRunFixture = {
+// ── 会话详情的 runs(AgentRunDetail,事件为持久化行)────────────────
+export const runningRunDetailFixture = {
   runId: 'run-B',
   kind: 'agent_task',
   status: 'running',
   createdAt: '2026-06-07T12:05:00.000Z',
   task: '进行中的任务',
-  events: [persistedRunEventRows.toolCalled],
-} as unknown as AgentRun & { task: string };
+  events: [runEventRows.toolCalled],
+} as unknown as AgentRunDetail;
 
-// 详情:一个已完成 run + 一个进行中 run。
-export const taskSessionDetailFixture = {
-  id: 1,
-  title: '任务会话 1',
+export const completedRunDetailFixture = {
+  runId: 'run-A',
+  kind: 'agent_task',
+  status: 'completed',
   createdAt: '2026-06-07T12:00:00.000Z',
-  updatedAt: '2026-06-07T12:05:00.000Z',
-  runs: [completedRunFixture, runningRunFixture],
-} as unknown as AgentTaskSession;
+  task: '总结我最新上传的文档',
+  events: [runEventRows.toolCalled, runEventRows.toolResult, runEventRows.finalAnswer],
+} as unknown as AgentRunDetail;

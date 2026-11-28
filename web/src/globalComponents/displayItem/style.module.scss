@@ -3,6 +3,7 @@
 .display_item {
     position: relative;
     height: $wc-item-h;
+    flex-shrink: 0; // 列表行禁止被 flex 容器压缩,否则行数多时会被挤进可视区而不出滚动条
     display: flex;
     align-items: center;
     gap: 10px;

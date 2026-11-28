@@ -1,6 +1,6 @@
 // agent 契约类型来自 agent-server 发布的类型包(权威是 agent-server 的 proto,本端只消费)。
 // 不再从 our-chat 本地 gen 引入——agent 域已从本仓 proto 移除,统一由 agent-server 维护。
-import type { Citation } from '@talqora/agent-contracts';
+import type { Citation, RunEvent } from '@talqora/agent-contracts';
 
 export type {
   AgentUser,
@@ -9,11 +9,13 @@ export type {
   Citation,
   AgentMessage,
   AgentConversation,
+  AgentRunDetail,
   RunEvent,
+  RunEventRow,
   AgentRun,
-  AgentTaskResp,
-  AgentTaskSession,
   ChatDoneEvent,
+  UnifiedChatReq,
+  ChatRunCreatedEvent,
 } from '@talqora/agent-contracts';
 
 export type DocStatus =
@@ -26,12 +28,20 @@ export type DocStatus =
 
 export type MessageRole = 'user' | 'assistant' | 'system';
 
-export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+export type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
 
-// 对话流事件:SSE event 名作判别(token 逐字 / done 完成带引用 / error 收尾)
-export type ChatStreamEvent =
+// 统一入口 /api/chat 的 SSE 事件(前端归一形状):
+//   token        — fast path 逐字(直答)
+//   done         — fast path 完成(messageId + 引用)
+//   run_created  — agent path 首帧(告知 runId)
+//   run_event    — agent path 的 run 事件(tool_called/tool_result/final_answer/
+//                  run_completed/run_failed…),evt.data 是整条 run_event 行
+//   error        — 出错收尾
+export type UnifiedChatEvent =
   | { type: 'token'; value: string }
   | { type: 'done'; messageId: number; citations: Citation[] }
+  | { type: 'run_created'; runId: string }
+  | { type: 'run_event'; evt: RunEvent }
   | { type: 'error'; message: string };
 
 // Run 事件类型(SSE event 名):run 生命周期 + agent 工具调用 + 摄取步骤

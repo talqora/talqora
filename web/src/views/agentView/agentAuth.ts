@@ -2,7 +2,7 @@
 // 调 our-chat 服务端的 POST /oauth/agent-token,换出一枚 agent-server-scoped 的
 // RS256 access_token。免去 agent-server 独立账号登录,也免去 OAuth 重定向往返。
 //
-// 换出的 token 写进 api.ts 共享的 token 槽(setToken),streamChat / request 直接复用。
+// 换出的 token 写进 api.ts 共享的 token 槽(setToken),streamUnifiedChat / request 直接复用。
 // 端点挂在 our-chat 服务端根路径 /oauth(不在 /api 下),故走 SERVER_ORIGIN 而非 BASE。
 
 import { SERVER_ORIGIN } from '@/utils/runtime';

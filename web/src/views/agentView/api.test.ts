@@ -2,7 +2,8 @@
 //   1. readSSE — 跨 chunk 分帧 / 多行 data / 坏 JSON / 多帧 / 空帧 / event 行 / id 行
 //   2. token 管理 — setToken/getToken 持久化
 //   3. request 401 处理 — 自动清 token 并抛 'unauthorized'
-//   4. streamChat — 事件流映射(token / done / error)+ 用真实服务端 SSE 帧格式
+//   4. streamUnifiedChat — 统一入口事件流映射(token / done / error / run_created / run 事件)
+//      + 用真实服务端 SSE 帧格式
 //   5. streamRun — EventSource 包装:event 行→type,data 是整条 run_event 行
 //      (业务字段在 data.payload 下,consumer 必须读 .payload —— 这是 SSE 修复的回归点)
 //
@@ -20,8 +21,8 @@ import {
   listDocuments,
   readSSE,
   setToken,
-  streamChat,
   streamRun,
+  streamUnifiedChat,
   type SSEFrame,
 } from './api';
 import type { RunEvent } from './type';
@@ -29,6 +30,7 @@ import {
   chatStreamFramesFixture,
   conversationFixture,
   runEventFixtures,
+  unifiedRunFramesFixture,
 } from './__fixtures__/agentServer';
 
 // ── 工具:把字符串拼成单/多 chunk ReadableStream ───────────────────
@@ -221,12 +223,12 @@ describe('request()', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// 4. streamChat 事件流(用真实服务端帧格式)
+// 4. streamUnifiedChat 事件流(用真实服务端帧格式)
 // ═══════════════════════════════════════════════════════════════════
-describe('streamChat()', () => {
+describe('streamUnifiedChat()', () => {
   beforeEach(() => setToken('T'));
 
-  it('依序 yield token → done(用真实 event: 行格式)', async () => {
+  it('依序 yield token → done(fast 路径,用真实 event: 行格式)', async () => {
     const body = streamFromChunks([
       chatStreamFramesFixture.token,
       chatStreamFramesFixture.done,
@@ -234,7 +236,7 @@ describe('streamChat()', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 200 })));
 
     const out = [];
-    for await (const e of streamChat(1, 'q')) out.push(e);
+    for await (const e of streamUnifiedChat(1, 'q')) out.push(e);
 
     expect(out).toEqual([
       { type: 'token', value: 'hello' },
@@ -242,27 +244,57 @@ describe('streamChat()', () => {
     ]);
   });
 
-  it('event: error 帧:data 只有 { message },streamChat 必须补 type:error', async () => {
+  it('agent 路径:run_created → run 事件帧(data 是整条 run_event 行)', async () => {
+    const body = streamFromChunks([
+      chatStreamFramesFixture.runCreated,
+      unifiedRunFramesFixture.toolCalled,
+      unifiedRunFramesFixture.finalAnswer,
+      unifiedRunFramesFixture.runCompleted,
+    ]);
+    const mock = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));
+    vi.stubGlobal('fetch', mock);
+
+    const out = [];
+    for await (const e of streamUnifiedChat(1, '帮我总结并对比文档')) out.push(e);
+
+    // 请求打到统一入口 /api/chat,body 带 sessionId
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/chat`);
+    expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual({ sessionId: 1, query: '帮我总结并对比文档' });
+
+    expect(out[0]).toEqual({ type: 'run_created', runId: 'run-A' });
+    expect(out.slice(1).map((e) => (e as { type: string }).type)).toEqual([
+      'run_event', 'run_event', 'run_event',
+    ]);
+    // run 事件归一成 { id, type, data:row },业务字段在 data.payload 下
+    const toolEvt = out[1] as { type: 'run_event'; evt: RunEvent };
+    expect(toolEvt.evt.type).toBe('tool_called');
+    expect((toolEvt.evt.data?.payload as { name: string }).name).toBe('retrieve_knowledge');
+    const finalEvt = out[2] as { type: 'run_event'; evt: RunEvent };
+    expect((finalEvt.evt.data?.payload as { content: string }).content).toBe('done summary');
+  });
+
+  it('event: error 帧:data 只有 { message },必须补 type:error', async () => {
     // 这是 bug 重灾区 ── 服务端的 error 帧 data 里没有 type,
     // 必须靠 event: 行还原。早期版本没读 event 行 → UI error 处理静默失效。
     const body = streamFromChunks([chatStreamFramesFixture.error]);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 200 })));
 
     const out = [];
-    for await (const e of streamChat(1, 'q')) out.push(e);
+    for await (const e of streamUnifiedChat(1, 'q')) out.push(e);
     expect(out).toEqual([{ type: 'error', message: 'oops' }]);
   });
 
   it('SSE 流上的 401 清 token + 抛 unauthorized', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
-    const iter = streamChat(1, 'q');
+    const iter = streamUnifiedChat(1, 'q');
     await expect(iter.next()).rejects.toThrow('unauthorized');
     expect(getToken()).toBeNull();
   });
 
   it('body 为空时抛错', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 500 })));
-    const iter = streamChat(1, 'q');
+    const iter = streamUnifiedChat(1, 'q');
     await expect(iter.next()).rejects.toThrow(/chat stream 500/);
   });
 });

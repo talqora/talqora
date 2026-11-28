@@ -13,7 +13,7 @@ ENV_DEBUG   := docker/.env.debug
 # 可用 `make COMPOSE="docker compose" dev` 显式覆盖。
 COMPOSE ?= $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
 
-.PHONY: dev middleware down env keys deps proto proto-check arch-check
+.PHONY: dev middleware down env keys deps proto proto-check arch-check build start stop restart
 
 # 一键起全部:env/密钥/依赖就绪 → 起中间件 → 等 PG → 并发跑三个服务(Ctrl-C 一起退出)
 dev: env keys deps middleware
@@ -74,3 +74,35 @@ proto-check:
 # 架构守卫:biz 的 api 层不得直接连库/写 SQL,service 层不得出现 HTTP 概念
 arch-check:
 	@./biz/scripts/arch-check.sh
+
+# 重新编译 biz/gateway 到 /tmp(供后台重启用;与 dev 的 go run 等价,但进程可独立管理)
+build:
+	@cd biz && go build -o /tmp/ourchat-biz ./cmd/biz
+	@cd gateway && go build -o /tmp/ourchat-gateway ./cmd/gateway
+	@echo '✓ 已构建 /tmp/ourchat-biz、/tmp/ourchat-gateway'
+
+# 后台启动 biz/gateway/web(日志 /tmp/ourchat-*.log,pid /tmp/ourchat-*.pid)
+start: env keys middleware build
+	@printf '⏳ 等待 PostgreSQL'; \
+	until $(COMPOSE) -f $(DEV_COMPOSE) exec -T postgres pg_isready -U postgres >/dev/null 2>&1; do printf '.'; sleep 1; done; echo ' ✓'
+	@echo '▶ 后台启动 biz:3007 · gateway:8090 · web:5173'
+	@( set -a; . $(ENV_DEBUG); set +a; \
+	  export AUTH_RATE_LIMIT_MAX=1000000 AUTH_RATE_LIMIT_WINDOW_MS=60000; \
+	  export OAUTH_PRIVATE_KEY_FILE=$(CURDIR)/keys/oauth-private-dev.pem; \
+	  nohup /tmp/ourchat-biz >> /tmp/ourchat-biz.log 2>&1 & echo $$! > /tmp/ourchat-biz.pid )
+	@( set -a; . $(ENV_DEBUG); set +a; \
+	  nohup /tmp/ourchat-gateway >> /tmp/ourchat-gateway.log 2>&1 & echo $$! > /tmp/ourchat-gateway.pid )
+	@( nohup sh -c 'cd web && pnpm start' >> /tmp/ourchat-web.log 2>&1 & echo $$! > /tmp/ourchat-web.pid )
+	@echo '✓ 已后台启动,日志 /tmp/ourchat-{biz,gateway,web}.log'
+
+# 停止 biz/gateway/web(按监听端口杀进程)
+stop:
+	@echo '▶ 停止 biz/gateway/web'
+	@-lsof -tiTCP:3007 -sTCP:LISTEN | xargs kill 2>/dev/null || true
+	@-lsof -tiTCP:8090 -sTCP:LISTEN | xargs kill 2>/dev/null || true
+	@-lsof -tiTCP:5173 -sTCP:LISTEN | xargs kill 2>/dev/null || true
+	@echo '✓ 已停止'
+
+# 一键重启更新:停 → 重新编译 → 后台启动
+restart: stop start
+	@echo '✓ 重启完成'

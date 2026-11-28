@@ -1,0 +1,373 @@
+// gameView 布局:纵向 = 主体(左列表/中试玩/右对话)+ 底部终端;
+// 主体桌面三栏,移动端纵向堆叠(列表 ↔ 主区单屏切换,对话面板随主区)。
+.container {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  background-color: var(--surface);
+  overflow: hidden;
+}
+.empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--icon-color);
+  font-size: 0.875rem;
+}
+
+.wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+// ── 左:作品列表 ──
+.gameList {
+  width: 180px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+}
+.listHead {
+  padding: $space-3;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  border-bottom: 1px solid var(--border);
+}
+.listActions {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+.refreshBtn {
+  background: transparent;
+  border: 0;
+  color: var(--primary-color);
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 0;
+  &:hover { text-decoration: underline; }
+}
+.listScroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.empty {
+  padding: $space-4;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  text-align: center;
+}
+.listError {
+  padding: $space-4;
+  font-size: 0.75rem;
+  color: $color-danger;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+  align-items: center;
+}
+.retryBtn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  padding: 0.125rem $space-2;
+  cursor: pointer;
+  &:hover { border-color: var(--primary-color); color: var(--primary-color); }
+}
+.gameItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: $space-2 $space-3;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background $dur-base $ease-out, border-color $dur-base $ease-out;
+  &:hover { background: var(--hover); }
+}
+.gameItemActive {
+  background: var(--surface) !important;
+  border-left-color: var(--primary-color);
+}
+.gameTitle {
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gameMeta {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+// ── 中:游戏运行效果(唯一输出区)──
+.main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.playerWrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.playerBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  padding: $space-2 $space-4;
+  border-bottom: 1px solid var(--border);
+}
+.newGameBtn {
+  flex-shrink: 0;
+  background: var(--primary-color);
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  color: #fff;
+  cursor: pointer;
+  &:hover { opacity: 0.85; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+.playerTitle {
+  flex: 1;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.openLink {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--primary-color);
+  text-decoration: none;
+  &:hover { text-decoration: underline; }
+}
+.player {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+.genBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: $space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+}
+.hint {
+  color: var(--text-3);
+  font-size: 0.875rem;
+  text-align: center;
+  padding-top: $space-6;
+}
+.timeline {
+  margin: 0;
+  padding: 0 0 0 $space-5;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  border-left: 2px solid var(--border);
+}
+.tlItem {
+  position: relative;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+  &::before {
+    content: '';
+    position: absolute;
+    left: calc(-1 * #{$space-5} - 5px);
+    top: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+  }
+  &[data-state='ok'] {
+    color: $color-success;
+    &::before { background: $color-success; }
+  }
+  &[data-state='err'] {
+    color: $color-danger;
+    &::before { background: $color-danger; }
+  }
+}
+.tlText { word-break: break-word; }
+
+// ── 右:对话面板(多轮修改) ──
+.chatPanel {
+  width: 280px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  min-height: 0;
+}
+.chatHead {
+  padding: $space-3;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.chatScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: $space-3;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+.chatEmpty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.msgRow {
+  display: flex;
+  justify-content: flex-start;
+}
+.msgRowSelf { justify-content: flex-end; }
+.msgBubble {
+  max-width: 82%;
+  padding: $space-2 $space-3;
+  border-radius: $radius-md;
+  border-bottom-left-radius: $radius-xs;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.msgBubbleSelf {
+  background: var(--primary-color);
+  color: #fff;
+  border-bottom-left-radius: $radius-md;
+  border-bottom-right-radius: $radius-xs;
+}
+
+// ── 拖拽缩放手柄(左栏/右栏共用) ──
+.resizer {
+  flex-shrink: 0;
+  width: 5px;
+  cursor: col-resize;
+  background: transparent;
+  transition: background $dur-base $ease-out;
+  &:hover { background: var(--border); }
+  &:active { background: var(--primary-color); }
+}
+
+// ── 底部:终端面板(服务端运行时日志;占位;顶部可拖拽调高) ──
+.terminal {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: #1e1e1e;
+}
+.terminalResizer {
+  height: 5px;
+  cursor: row-resize;
+  background: transparent;
+  transition: background $dur-base $ease-out;
+  &:hover { background: var(--border); }
+  &:active { background: var(--primary-color); }
+}
+.terminalHead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-1 $space-4;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: #9cdcfe;
+  text-align: left;
+}
+.terminalCaret { font-size: 0.6875rem; }
+.terminalBadge {
+  margin-left: auto;
+  font-size: 0.625rem;
+  color: #6a9955;
+  border: 1px solid #6a9955;
+  border-radius: $radius-sm;
+  padding: 0 0.375rem;
+}
+.terminalBody {
+  overflow-y: auto;
+  padding: $space-2 $space-4;
+  border-top: 1px solid #333;
+}
+.terminalPlaceholder {
+  font-family: $font-mono;
+  font-size: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+}
+.terminalLine { color: #d4d4d4; }
+.terminalLineDim { color: #6a9955; }
+
+// ─── 移动端(≤768px):三栏纵向堆叠(列表/试玩/对话各占一段,整页滚动) ───
+@include mobile {
+  .body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .resizer { display: none; }
+  .gameList {
+    width: 100% !important;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    max-height: 35%;
+  }
+  .main {
+    flex: none;
+    min-height: 340px;
+  }
+  .chatPanel {
+    width: 100% !important;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+    max-height: 40%;
+  }
+}

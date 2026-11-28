@@ -11,17 +11,15 @@ vi.mock('./agentAuth', () => ({
 vi.mock('./api', () => ({
   agentMe: vi.fn(),
   // 各 tab 也走 api 模块,避免渲染时打真网络
-  listDocuments:            vi.fn().mockResolvedValue([]),
-  listConversations:        vi.fn().mockResolvedValue([]),
-  uploadDocument:           vi.fn(),
-  deleteDocument:           vi.fn(),
-  createConversation:       vi.fn(),
-  getConversation:          vi.fn(),
-  deleteConversation:       vi.fn(),
-  listConversationMessages: vi.fn().mockResolvedValue([]),
-  streamChat:               vi.fn(),
-  submitAgentTask:          vi.fn(),
-  streamRun:                vi.fn(() => () => undefined),
+  listDocuments:       vi.fn().mockResolvedValue([]),
+  listConversations:   vi.fn().mockResolvedValue([]),
+  uploadDocument:      vi.fn(),
+  deleteDocument:      vi.fn(),
+  createConversation:  vi.fn(),
+  getConversation:     vi.fn(),
+  deleteConversation:  vi.fn(),
+  streamUnifiedChat:   vi.fn(),
+  streamRun:           vi.fn(() => () => undefined),
 }));
 
 import AgentView from './index';
@@ -44,8 +42,7 @@ describe('<AgentView>', () => {
     await waitFor(() => expect(mMe).toHaveBeenCalled());
     expect(await screen.findByText(authMeFixture.displayName)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /文档库/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /知识对话/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Agent 任务/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /智能助手/ })).toBeInTheDocument();
   });
 
   it('铸 token 失败(our-chat 会话失效)→ 显示 authError,不调 agentMe', async () => {
@@ -66,7 +63,7 @@ describe('<AgentView>', () => {
     expect(await screen.findByText(/需要先登录 our-chat/)).toBeInTheDocument();
   });
 
-  it('已登录后切到知识对话 tab', async () => {
+  it('已登录后切到智能助手 tab', async () => {
     mEnsure.mockResolvedValue('TOKEN');
     mMe.mockResolvedValue(authMeFixture);
     const user = userEvent.setup();
@@ -74,7 +71,7 @@ describe('<AgentView>', () => {
     renderWithProviders(<AgentView />);
     await screen.findByText(authMeFixture.displayName);
 
-    await user.click(screen.getByRole('button', { name: /知识对话/ }));
-    expect(await screen.findByText(/选一个对话开始/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /智能助手/ }));
+    expect(await screen.findByText(/选一个会话开始/)).toBeInTheDocument();
   });
 });

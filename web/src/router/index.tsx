@@ -68,6 +68,11 @@ const router = createBrowserRouter([
                 lazy: lazyComponent(() => import("@/views/agentView/index.tsx")),
             },
             {
+                // 互动 H5 小游戏:独立于 rag agent 的第二个 agent 功能(直连 game-server:3102)
+                path: "game",
+                lazy: lazyComponent(() => import("@/views/gameView/index.tsx")),
+            },
+            {
                 // 移动端「我」个人中心(底部 Tab);桌面端不展示该 Tab,但直链可达。
                 path: "me",
                 lazy: lazyComponent(() => import("@/views/meView/index.tsx")),

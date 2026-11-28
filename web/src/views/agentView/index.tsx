@@ -1,4 +1,6 @@
-// AgentView 主入口:左侧 tab 切换(文档 / 对话 / 任务),右侧 tab 内容。
+// AgentView 主入口:左侧 tab 切换(文档库 / 智能助手),右侧 tab 内容。
+// 统一智能体后,"知识对话"与"agent 任务"已收敛为同一个聊天入口(ChatTab),
+// 由后端意图路由决定简单直答还是工具编排,前端无感。
 //
 // 一键鉴权(微信式):复用 our-chat 已登录会话,经 BFF POST /oauth/agent-token 铸一枚
 // agent-server-scoped 的 RS256 token(ensureAgentToken),再调 /auth/me 验活——agent-server
@@ -8,12 +10,11 @@ import { useEffect, useState } from 'react';
 import { useLang } from '@/i18n';
 import { agentMe } from './api';
 import { ensureAgentToken } from './agentAuth';
+import ChatTab from './tabs/chatTab';
 import DocumentsTab from './tabs/documentsTab';
-import ConversationsTab from './tabs/conversationsTab';
-import TasksTab from './tabs/tasksTab';
 import styles from './style.module.scss';
 
-type TabKey = 'documents' | 'conversations' | 'tasks';
+type TabKey = 'documents' | 'chat';
 
 function AgentView() {
   const { t } = useLang();
@@ -60,8 +61,7 @@ function AgentView() {
 
   const tabs: { key: TabKey; label: string; icon: string }[] = [
     { key: 'documents', label: t('agent.tabs.documents'), icon: 'icon-folder' },
-    { key: 'conversations', label: t('agent.tabs.conversations'), icon: 'icon-message' },
-    { key: 'tasks', label: t('agent.tabs.tasks'), icon: 'icon-robot' },
+    { key: 'chat', label: t('agent.tabs.chat'), icon: 'icon-robot' },
   ];
 
   return (
@@ -93,16 +93,13 @@ function AgentView() {
         </nav>
       </aside>
 
-      {/* 右侧 tab 内容:三个 tab 常驻挂载,切换只切显隐,保留各自的对话/任务/选中态(不卸载即不丢) */}
+      {/* 右侧 tab 内容:两个 tab 常驻挂载,切换只切显隐,保留各自的会话/选中态(不卸载即不丢) */}
       <section className={styles.main}>
         <div className={tab === 'documents' ? styles.pane : styles.paneHidden}>
           <DocumentsTab />
         </div>
-        <div className={tab === 'conversations' ? styles.pane : styles.paneHidden}>
-          <ConversationsTab />
-        </div>
-        <div className={tab === 'tasks' ? styles.pane : styles.paneHidden}>
-          <TasksTab />
+        <div className={tab === 'chat' ? styles.pane : styles.paneHidden}>
+          <ChatTab />
         </div>
       </section>
     </div>
