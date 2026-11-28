@@ -127,12 +127,30 @@ export async function getGameRun(runId: string): Promise<Record<string, unknown>
 
 // 试玩 URL(iframe 用):产物鉴权依赖 CurrentUserId,iframe 不能带 header,
 // token 走 query。?t= 时间戳用于修改完成后强制刷新 iframe。
+// 注意:此 URL 携带 access_token,**仅限本人页面内 iframe 使用**,严禁直接分享;
+// 对外分享走 createGameShare 的公开链接(不带任何凭据)。
 export function gamePlayUrl(sessionId: number, refreshAt = 0): string {
   const token = getToken();
   const qs = new URLSearchParams();
   if (token) qs.set('access_token', token);
   if (refreshAt > 0) qs.set('t', String(refreshAt));
   return `${GAME_BASE}/game/sessions/${sessionId}/play${qs.toString() ? `?${qs}` : ''}`;
+}
+
+// ── 分享(公开试玩链接,不带 access_token)────────────────────────────
+// 开启/复用分享:服务端生成高熵令牌,返回公开试玩路径(免登录,按 IP 限流)。
+export async function createGameShare(sessionId: number): Promise<{ shareUrl: string }> {
+  return request(`/game/sessions/${sessionId}/share`, { method: 'POST' });
+}
+
+// 撤销分享:旧链接立即失效。
+export async function revokeGameShare(sessionId: number): Promise<void> {
+  await request(`/game/sessions/${sessionId}/share`, { method: 'DELETE' });
+}
+
+// 分享链接拼完整地址(发给别人,对方无需登录即可试玩)。
+export function gameSharePlayUrl(sharePath: string): string {
+  return `${GAME_BASE}${sharePath}`;
 }
 
 // ── 终端面板(服务端运行时日志;P2 接口,当前占位)─────────────────────

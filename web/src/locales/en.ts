@@ -247,7 +247,9 @@ const en: LocaleSchema = {
   game: {
     refresh: 'Refresh',
     newGame: 'New Game',
-    openNew: 'Open in new tab',
+    share: 'Share',
+    shareCopied: 'Share link copied — send it to friends to play (no sign-in needed)',
+    shareFail: 'Failed to create share link',
     emptyList: 'No games yet, generate your first one',
     firstHint: 'Describe a mini-game in one sentence — e.g. a Mid-Autumn quiz game',
     placeholder: 'Describe the game you want… (Enter to send, Shift+Enter for newline)',

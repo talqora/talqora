@@ -11,7 +11,9 @@ import { useToast } from '@/globalComponents/toast';
 import { useLang } from '@/i18n';
 import {
   createGameSession,
+  createGameShare,
   gamePlayUrl,
+  gameSharePlayUrl,
   getGameSession,
   listGameSessions,
   streamGameRun,
@@ -54,6 +56,18 @@ function GamePanel() {
   // 当前激活会话的同步镜像:异步回调(setTimeout/loadDetail/事件流)里读它,
   // 防止切会话/刷新后过期回调把旧会话的状态写回面板。
   const activeIdRef = useRef<number | null>(null);
+
+  // 分享:生成/复用公开试玩链接并复制到剪贴板(链接不带 access_token,发给别人免登录可玩)
+  const onShare = async () => {
+    if (activeId == null) return;
+    try {
+      const { shareUrl } = await createGameShare(activeId);
+      await navigator.clipboard.writeText(gameSharePlayUrl(shareUrl));
+      toast.ok(t('game.shareCopied'));
+    } catch (e) {
+      toast.err(`${t('game.shareFail')}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   const loadSessions = useCallback(async () => {
     try {
@@ -366,9 +380,11 @@ function GamePanel() {
             <div className={styles.playerWrap}>
               <div className={styles.playerBar}>
                 <span className={styles.playerTitle}>{detail?.session.title}</span>
-                <a className={styles.openLink} href={gamePlayUrl(activeId!)} target="_blank" rel="noreferrer">
-                  {t('game.openNew')}
-                </a>
+                {/* 分享按钮:复制公开试玩链接(不带 access_token,免登录可玩);
+                    原"新窗口打开"携带 AT,存在 token 泄漏风险,已移除。 */}
+                <button type="button" className={styles.openLink} onClick={() => void onShare()}>
+                  {t('game.share')}
+                </button>
               </div>
               <iframe
                 className={styles.player}

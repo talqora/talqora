@@ -258,7 +258,9 @@ const zh = {
   game: {
     refresh: '刷新',
     newGame: '生成新游戏',
-    openNew: '新窗口打开',
+    share: '分享',
+    shareCopied: '分享链接已复制,发给朋友即可试玩(免登录)',
+    shareFail: '生成分享链接失败',
     emptyList: '还没有作品,生成第一个试试',
     firstHint: '说一句话,生成一个可玩的小游戏 ── 例如:做个答题闯关,中秋主题',
     placeholder: '描述你想做的小游戏…(Enter 发送,Shift+Enter 换行)',
