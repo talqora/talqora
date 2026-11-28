@@ -11,6 +11,9 @@ ARG NODE_AUTH_TOKEN=
 ENV NODE_AUTH_TOKEN=$NODE_AUTH_TOKEN
 # 先拷依赖清单 + .npmrc(作用域 registry 映射),利用层缓存
 COPY package.json pnpm-lock.yaml .npmrc ./
+# pnpm10 出于安全**不展开项目级 .npmrc 里的环境变量**;显式写入用户级配置(容器内 ~/.npmrc,
+# 不进镜像里的仓库文件)才能让私有作用域拿到 token。token 为空时写空值,公开包不受影响。
+RUN pnpm config set "//npm.pkg.github.com/:_authToken" "${NODE_AUTH_TOKEN}"
 RUN pnpm install --frozen-lockfile --registry="$NPM_REGISTRY"
 COPY . .
 # 生产构建期注入「用户实际访问的公开 origin」(经 nginx 同源反代到 server/gateway)。

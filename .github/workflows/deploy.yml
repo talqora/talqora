@@ -106,9 +106,10 @@ jobs:
           # (没单独配 TURN_EXTERNAL_IP 时用 SSH_HOST——它就是公网 IP)。
           TURN_SECRET: ${{ secrets.TURN_SECRET }}
           TURN_EXTERNAL_IP: ${{ secrets.TURN_EXTERNAL_IP || secrets.SSH_HOST }}
-          # web 构建期拉 @talqora 私有包(GitHub Packages)的鉴权 token;
-          # 用 workflow 自带的 GITHUB_TOKEN(短时有效,拉完即失效),无需再配 PAT。
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # web 构建期拉 @talqora 私有包(GitHub Packages)的鉴权 token。
+          # 不能用 GITHUB_TOKEN:@talqora/agent-contracts 发布在 agent-server 仓库,
+          # 跨仓库读包 403(GITHUB_TOKEN 的 packages 权限仅限本仓库);必须用 PAT(read:packages)。
+          NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
