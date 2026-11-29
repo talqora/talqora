@@ -464,7 +464,6 @@ function GamePanel() {
                   sending={busy}
                   sendLabel={t('game.chat.send')}
                   showVoiceToggle={false}
-                  showAudioInput={false}
                   showEmoji={false}
                 />
               </section>

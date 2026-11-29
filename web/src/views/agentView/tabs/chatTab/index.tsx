@@ -329,7 +329,6 @@ function ChatTab() {
                   placeholder={t('agent.chat.placeholder')}
                   sending={sending}
                   showVoiceToggle={false}
-                  showAudioInput={false}
                   showEmoji={false}
                 />
               ) : (
