@@ -5,6 +5,7 @@ import { useState, useRef, useEffect } from 'react';
 import SettingView from '@/views/settingView';
 import type { RootState } from '@/store/rootStore';
 import useGlobalMessageListener from '@/hooks/useGlobalMessageListener';
+import useAppResync from '@/hooks/useAppResync';
 import { useLogout } from '@/hooks/useLogout';
 import CallModal from '@/globalComponents/callModal';
 import { buildServerUrl } from '@/utils/runtime';
@@ -21,6 +22,7 @@ function Layout() {
     // 进入具体会话(/chat/:id)时,移动端隐藏底部 Tab 栏,聊天页全屏(微信交互)
     const inChatDetail = /^\/chat\/.+/.test(pathname);
     useGlobalMessageListener(); // 全局消息监听
+    useAppResync(); // 回前台重同步:后台挂起后消息/来电的恢复(探测→重连+Resume→resync)
     // 导航栏选项列表(桌面竖栏 / 移动底栏共用)
     const itemList = [
         {

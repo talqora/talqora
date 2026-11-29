@@ -56,6 +56,11 @@ export default defineConfig(({ command }) => ({
         target: 'http://127.0.0.1:3007',
         changeOrigin: true,
       },
+      // 呼叫可达性(同源 cookie 鉴权):活跃通话探测 / 未接来电
+      '/call': {
+        target: 'http://127.0.0.1:3007',
+        changeOrigin: true,
+      },
       // 实时:原生 WS 走 /ws → gateway:8090
       '/ws': {
         target: 'http://127.0.0.1:8090',

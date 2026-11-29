@@ -49,6 +49,7 @@ type inboundFrame struct {
 	ClientMsgID string `json:"clientMsgId"`
 	Data        struct {
 		ClientMsgID string `json:"clientMsgId"`
+		LastDseq    int64  `json:"lastDseq"` // heartbeat/resume 携带的客户端已确认位点
 	} `json:"data"`
 }
 
@@ -58,6 +59,8 @@ func (f *inboundFrame) clientMsgID() string {
 	}
 	return f.ClientMsgID
 }
+
+func (f *inboundFrame) lastDseq() int64 { return f.Data.LastDseq }
 
 // enqueue 非阻塞投递一条下行帧。返回 false 表示 send 缓冲已满(慢消费者),调用方据此逐出连接。
 // 用 select-default 而非阻塞写:下行扇出绝不能因为某条连接读得慢而卡住整个 backplane 循环。
@@ -123,7 +126,7 @@ func (c *Conn) readLoop() {
 	}
 }
 
-// dispatchLocal 处理网关本地帧(心跳等),返回 true 表示已本地消化、无需透传 Node。
+// dispatchLocal 处理网关本地帧(心跳/resume),返回 true 表示已本地消化、无需透传 Node。
 func (c *Conn) dispatchLocal(raw []byte) bool {
 	var f inboundFrame
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -131,7 +134,8 @@ func (c *Conn) dispatchLocal(raw []byte) bool {
 		return true
 	}
 
-	// 应用层心跳:续约 presence TTL + 推后读截止。与 Node socket.ts 的 heartbeat 事件等价(docs 16 §5.2)。
+	// 应用层心跳:续约 presence TTL + 推后读截止,并回 heartbeat.ack 供客户端做活性探测
+	// (后台归来时发 heartbeat 等 ack,1.5s 未回即重连)。与 Node socket.ts 的 heartbeat 事件等价(docs 16 §5.2)。
 	if f.Type == "heartbeat" {
 		_ = c.ws.SetReadDeadline(time.Now().Add(c.hub.heartbeatTimeout))
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -139,9 +143,59 @@ func (c *Conn) dispatchLocal(raw []byte) bool {
 		if err := c.hub.presence.Refresh(ctx, c.userID, c.deviceID); err != nil {
 			c.hub.log.Warn("presence 续约失败", "userId", c.userID, "err", err)
 		}
+		ack := map[string]any{"type": "heartbeat.ack", "data": map[string]any{"t": time.Now().UnixMilli()}}
+		if b, err := json.Marshal(ack); err == nil {
+			c.enqueue(b)
+		}
+		// 顺带按 lastDseq 修剪邮箱(已确认帧不需要再重放);异步执行不阻塞读循环。
+		if last := f.lastDseq(); last > 0 && c.hub.mailbox != nil {
+			go func() {
+				ctx2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+				defer cancel2()
+				if err := c.hub.mailbox.Trim(ctx2, c.userID, c.deviceID, last); err != nil {
+					c.hub.log.Warn("邮箱修剪失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
+				}
+			}()
+		}
+		return true
+	}
+
+	// resume:重连后客户端请求重放设备邮箱中 lastDseq 之后的缺口帧(瞬态事件:来电/未接等)。
+	if f.Type == "resume" {
+		c.handleResume(f.lastDseq())
 		return true
 	}
 	return false
+}
+
+// handleResume 重放缺口帧并按 dseq 升序入队,最后回 resume.done{upto}。
+// 邮箱不可用/为空时立即回 resume.done{upto:lastDseq},客户端靠 REST 重同步兜底。
+// 写缓冲打满(慢消费者)即中止剩余重放——客户端下次 resume 会重新索要未确认部分。
+func (c *Conn) handleResume(lastDseq int64) {
+	if c.hub.mailbox == nil {
+		c.enqueue(resumeDoneFrame(lastDseq))
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	frames, upto, err := c.hub.mailbox.Replay(ctx, c.userID, c.deviceID, lastDseq)
+	if err != nil {
+		c.hub.log.Warn("resume 重放失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
+		c.enqueue(resumeDoneFrame(lastDseq))
+		return
+	}
+	for _, fr := range frames {
+		if !c.enqueue(fr) {
+			break // 慢消费者:中止重放(剩余帧下次 resume 再要)
+		}
+	}
+	c.enqueue(resumeDoneFrame(upto))
+}
+
+// resumeDoneFrame 构造 resume.done 帧:upto 为重放后的最大 dseq(客户端据此继续去重)。
+func resumeDoneFrame(upto int64) []byte {
+	b, _ := json.Marshal(map[string]any{"type": "resume.done", "data": map[string]any{"upto": upto}})
+	return b
 }
 
 // dispatch 串行上行(http 模式):透传 Node 拿同步响应,回投发送方。网关不解析业务语义。

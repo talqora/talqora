@@ -3,6 +3,7 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -51,9 +52,33 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 				return UplinkResult{Status: 200, Body: map[string]any{"type": "call:busy", "data": map[string]any{"callId": callID}}}
 			}
 			metrics.ActiveCalls.Inc()
+			// call:start 是瞬态帧:被叫离线/后台时帧进其设备邮箱,归来 resume 重放恢复振铃。
 			_ = service.PublishDownlink(ctx, calleeID, "call:start", rawJSON(data), nil)
+			// ringing 超时:到点重读会话,仍 ringing(无人接听/未 cancel)才收场——
+			// 重读即防竞态(accept/reject/end 都会清会话或改状态),无需额外 epoch。
+			callerPayload := rawJSON(data)
+			go func() {
+				time.Sleep(service.RingTimeout())
+				cur, err := service.GetCallSession(context.Background(), callID)
+				if err != nil || cur == nil || cur.Status != "ringing" {
+					return
+				}
+				cleared, err := service.ClearSession(context.Background(), callID)
+				if err != nil || cleared == nil {
+					return
+				}
+				metrics.ActiveCalls.Dec()
+				endPayload := map[string]any{"callId": callID, "reason": "timeout"}
+				_ = service.PublishDownlink(context.Background(), cleared.CallerID, "call:end", endPayload, nil)
+				_ = service.PublishDownlink(context.Background(), cleared.CalleeID, "call:end", endPayload, nil)
+				missed := missedPayload(callID, callerPayload, cleared.CallType)
+				_ = service.PublishDownlink(context.Background(), cleared.CalleeID, "call:missed", missed, nil)
+				if b, err := json.Marshal(missed); err == nil {
+					_ = service.RecordMissedCall(context.Background(), cleared.CalleeID, b)
+				}
+			}()
 			return UplinkResult{Status: 204}
-		}
+			}
 
 	case "call:accept":
 		{
@@ -105,6 +130,14 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 			}
 			if s != nil {
 				metrics.ActiveCalls.Dec()
+				// ringing 阶段主叫主动挂断:被叫记一条未接来电(在线即时提示,离线进邮箱重放)。
+				if s.Status == "ringing" {
+					missed := missedPayload(callID, map[string]json.RawMessage{"from": json.RawMessage(fmt.Sprintf(`{"id":%d}`, s.CallerID))}, s.CallType)
+					_ = service.PublishDownlink(context.Background(), s.CalleeID, "call:missed", missed, nil)
+					if b, err := json.Marshal(missed); err == nil {
+						_ = service.RecordMissedCall(context.Background(), s.CalleeID, b)
+					}
+				}
 			}
 			parts := strings.Split(callID, "_")
 			if len(parts) > 2 {
@@ -229,6 +262,22 @@ func HandleDisconnect(ctx context.Context, userID int64, deviceID string, logger
 
 // GraceMS grace 宽限窗(与 service.GraceMS 一致)。
 const GraceMS = service.GraceMS
+
+// missedPayload 构造未接来电载荷:callId + caller(完整 from 或仅 {id},前端可 searchUser 补齐)+ callType + ts。
+func missedPayload(callID string, callerPayload map[string]json.RawMessage, callType string) map[string]any {
+	var caller any
+	if raw, ok := callerPayload["from"]; ok && len(raw) > 0 {
+		caller = raw
+	} else {
+		caller = json.RawMessage(`{"id":0}`)
+	}
+	return map[string]any{
+		"callId":   callID,
+		"caller":   caller,
+		"callType": callType,
+		"ts":       time.Now().UnixMilli(),
+	}
+}
 
 // ---- helpers ----
 

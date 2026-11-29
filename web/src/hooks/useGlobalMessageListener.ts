@@ -1,20 +1,98 @@
 // 全局实时监听器,监听 gateway 下行帧,并更新全局消息状态,在 app.tsx 中使用。
 // 实时路径已切到 Go gateway(原生 WS /ws),消息 RTT 打点改在 chatView 的可靠上行 ack 处。
-import { useEffect, useRef} from 'react';
+//
+// 数据基线拉取抽成 refreshChatBaseline:首屏 mount 与回前台 resync(useAppResync)共用,
+// 解决「后台期间实时帧丢失、回前台不恢复」的一半(另一半是消息增量 /user/sync 与呼叫面)。
+import { useEffect, useRef, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import type { Dispatch } from '@reduxjs/toolkit';
 import { wsClient } from '@/ws/wsClient';
 import { addGlobalMessage, initGlobalUserConversations, initGlobalConversations,
 initGlobalFriendList, initGlobalFriendInfoList, initLastMessages, addLastMessage, addConversation, addGlobalFriend, addGlobalFriendInfo } from '@/store/chatStore';
 import type { Message } from '@/globalType/message';
 import { getUserConversationList, getConversationList, getLastMessage } from '@/globalApi/chatApi';
 import { getFriendList, getFriendReqs, searchUser } from '@/globalApi/friendApi';
-import type { ApiResponse } from '@/globalType/apiResponse';
-import type { UserConversation, Conversation } from '@/globalType/chat';
+import type { Conversation } from '@/globalType/chat';
 import type { FriendInfoList } from '@/globalType/friend';
 import type { RootState } from '@/store/rootStore';
 import { initFriendReqList, addFriendReq } from '@/store/friendStore';
 import type { FriendReq } from '@/store/friendStore';
+import { isDuplicateMessage, noteMessage } from '@/utils/messageDedup';
 import messageSound from '@/assets/audios/message.wav';
+
+// 数据基线拉取需要的「最新值」引用(避免闭包陷阱,resync 与 mount 共用)。
+export interface ChatBaselineRefs {
+  conversations: Record<string, Conversation>;
+  friendInfos: FriendInfoList;
+}
+
+// refreshChatBaseline 拉取会话/最后消息/好友/好友请求基线(mount 与回前台 resync 共用)。
+export async function refreshChatBaseline(
+  userId: number,
+  dispatch: Dispatch,
+  refs: ChatBaselineRefs,
+): Promise<void> {
+  const res1 = await getUserConversationList(userId);
+  await dispatch(initGlobalUserConversations(res1.data ?? []));
+  getConversationList(res1.data ?? []).then((res2) => {
+    refs.conversations = res2.data ?? {};
+    dispatch(initGlobalConversations(res2.data ?? {}));
+  });
+  getLastMessage(res1.data ?? []).then((res3) => {
+    dispatch(initLastMessages(res3.data ?? {}));
+  });
+  getFriendList(userId).then((res) => {
+    if (!res.data) return;
+    dispatch(initGlobalFriendList(res.data.friendId));
+    dispatch(initGlobalFriendInfoList(res.data.friendInfo));
+    refs.friendInfos = res.data.friendInfo ?? {};
+  });
+  getFriendReqs(userId).then((res) => {
+    dispatch(initFriendReqList(res.data ?? {}));
+  });
+}
+
+// 处理「新消息」的共用逻辑:seq 幂等 + redux 更新 + 会话兜底创建 + 提示音。
+export function createMessageHandler(
+  userId: number,
+  dispatch: Dispatch,
+  refs: ChatBaselineRefs,
+  audio: HTMLAudioElement | null,
+) {
+  return async (msg: Message) => {
+    // seq 幂等:resync 增量与实时帧可能重叠(兜底投递/重放/回前台补齐),按会话最大 seq 去重。
+    if (isDuplicateMessage(msg.conversationId, msg.seq)) return;
+    noteMessage(msg.conversationId, msg.seq);
+    dispatch(addGlobalMessage(msg));
+    // 如果会话不存在，创建会话
+    if (!refs.conversations[msg.conversationId]) {
+      const splited = msg.conversationId.split('_');
+      const otherUserId = splited[1] === userId.toString() ? splited[2] : splited[1];
+      const otherInfo = await searchUser({ keyword: Number(otherUserId), userId });
+      const otherUser = otherInfo.data?.friendInfo;
+      if (!otherUser) {
+        return;
+      }
+      // 如果好友也不存在，把好友也添加下
+      if (!refs.friendInfos[Number(otherUserId)]) {
+        dispatch(addGlobalFriend({ friendId: Number(otherUserId), remark: null }));
+        dispatch(addGlobalFriendInfo({ friendId: Number(otherUserId), friendInfo: otherUser }));
+      }
+      dispatch(addConversation({
+        id: msg.conversationId,
+        convType: 'single',
+        title: otherUser.username,
+        avatar: otherUser.avatar,
+        nextSeq: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+    dispatch(addLastMessage({ conversationId: msg.conversationId, message: msg }));
+    // 消息提示音。注：大多数现代浏览器禁止在用户与页面交互（点击/键盘）之前自动播放音频
+    audio?.play();
+  };
+}
 
 export default function useGlobalMessageListener() {
     const userId = useSelector((state: RootState) => state.user.id);
@@ -22,91 +100,31 @@ export default function useGlobalMessageListener() {
     // 用于绑定从后端获取的最新值，避免闭包陷阱
     const globalConversationsRef = useRef<Record<string, Conversation>>({});
     const globalFriendInfoListRef = useRef<FriendInfoList>({});
+    const refs = useRef<ChatBaselineRefs>({ conversations: {}, friendInfos: {} });
     // 提示音 Audio 实例放进 ref，全生命周期只 new 一次：
     // 若直接写在组件体里，每次 render 都会重建一个 Audio 对象（浪费且无意义）。
     const audioRef = useRef<HTMLAudioElement | null>(null);
     if (audioRef.current === null) {
         audioRef.current = new Audio(messageSound);
     }
-  // 注：不能使用这个用于下面获取会话列表，因为redux状态更新是异步的，不能保证在获取会话列表时，redux状态已经更新
-  // const globalUserConversations = useSelector((state: RootState) => state.chat.globalUserConversations); // 从redux中获取全局用户会话列表
-    // 注：这里监听的是全局消息，消息派发逻辑由后端实现，更新redux状态全局消息，同时触发组件重新渲染
-    useEffect(() => { 
-      // 首次启动应用先从后端获取会话列表和全局消息存到本地 
-      // Promise 链式调用，比传统async/await更简洁，回调函数更是古代的写法
-      // 获取用户会话列表
-      getUserConversationList(userId).then(async (res1: ApiResponse<UserConversation[]>) => {
-        await dispatch(initGlobalUserConversations(res1.data ?? [])); //注意需要await
-        // 获取会话列表
-        //注：必须使用最新的res1的值，redux更新是异步的，而且该组件获取的redux状态是初始值即使上面调用接口后更新了，这里的数据依然是旧的
-        getConversationList(res1.data ?? []).then((res2: ApiResponse<Record<string, Conversation>>) => {
-          globalConversationsRef.current = res2.data ?? {};
-          dispatch(initGlobalConversations(res2.data ?? {}));
-        });
-        // 获取最后一条消息
-        getLastMessage(res1.data ?? []).then((res3: ApiResponse<Record<string, Message>>) => {
-          dispatch(initLastMessages(res3.data ?? {}));
-        });
-      });
 
-      // 获取好友及好友信息列表
-      getFriendList(userId).then(res => {
-        if (!res.data) return;
-        dispatch(initGlobalFriendList(res.data.friendId)); //返回好友id
-        dispatch(initGlobalFriendInfoList(res.data.friendInfo)); //返回好友信息
-        globalFriendInfoListRef.current = res.data.friendInfo ?? {};
-    });
-    // 获取好友请求
-    getFriendReqs(userId).then(res => {
-      dispatch(initFriendReqList(res.data ?? {}));
-    });
-  }, []);
-  // dispatch依赖的解释：
-  // React Hook 规则：useEffect 的依赖数组必须包含所有外部变量，不包含 dispatch，ESLint 会警告
-  // dispatch通常是稳定的
+    const baselineRefs = useCallback((): ChatBaselineRefs => {
+      refs.current.conversations = globalConversationsRef.current;
+      refs.current.friendInfos = globalFriendInfoListRef.current;
+      return refs.current;
+    }, []);
 
-  useEffect(() => {
+    // 首次启动应用先从后端获取会话列表和全局消息存到本地(与回前台 resync 共用同一函数)
+    useEffect(() => {
+      void refreshChatBaseline(userId, dispatch, baselineRefs());
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
        // 连接 gateway(原生 WS /ws;网关无房间概念,身份由 JWT 派生,无需 join)
        wsClient.connect('/ws');
-       // 新消息处理函数
-       const handleMessage = async (msg: Message) => {
-            // RTT 打点已改在 chatView 的 message.ack 处(可靠上行确认口径),这里只做消息落地。
-            // setState 可以接受两种参数：
-            // 直接值 ：setMessages(newMessages);
-            // 函数式更新 ：注： 当某个会话是第一次收到消息时，其结构为[id] : undefined，需要使用空数组初始化
-            // 注： 消息更新在chatView组件中，这里仅更新redux状态全局消息
-            // setMessages((prev) => ({ ...prev, [msg.conversationId]: [...(prev[msg.conversationId] ?? []) , msg] }));
-            dispatch(addGlobalMessage(msg)); //及时更新消息
-            // 如果会话不存在，创建会话
-            if(!globalConversationsRef.current[msg.conversationId]) {
-              const splited = msg.conversationId.split('_');
-              const otherUserId = splited[1] === userId.toString() ? splited[2] : splited[1];
-              // const otherUserInfo = globalFriendInfoListRef.current[parseInt(otherUserId)];
-              // 注：由于对方在回复好友请求后，需要用用户信息创建会话，而发起请求前获取的数据，不包含该用户信息
-              const otherInfo = await searchUser({keyword: Number(otherUserId), userId});
-              const otherUser = otherInfo.data?.friendInfo;
-              if (!otherUser) {
-                return;
-              }
-              // 如果好友也不存在，把好友也添加下
-              if(!globalFriendInfoListRef.current[Number(otherUserId)]) {
-                dispatch(addGlobalFriend({friendId: Number(otherUserId), remark: null}));
-                dispatch(addGlobalFriendInfo({friendId: Number(otherUserId), friendInfo: otherUser}));
-              }
-              dispatch(addConversation({
-                id: msg.conversationId,
-                convType: 'single', // 单聊
-                title: otherUser.username,
-                avatar: otherUser.avatar,
-                nextSeq: 0,
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-              }));
-            }
-            dispatch(addLastMessage({ conversationId: msg.conversationId, message: msg }));
-            // 消息提示音。注：大多数现代浏览器禁止在用户与页面交互（点击/键盘）之前自动播放音频
-            audioRef.current?.play();
-       };
+       // 新消息处理函数(seq 幂等 + redux 更新 + 提示音)
+       const handleMessage = createMessageHandler(userId, dispatch, baselineRefs(), audioRef.current);
        // 新好友请求处理
        const handleNewFriendReq = (friendReq: FriendReq) => {
         dispatch(addFriendReq(friendReq));
@@ -133,6 +151,5 @@ export default function useGlobalMessageListener() {
           wsClient.disconnect(); // 断开 ws 连接
        };
 
-  }, []);
-  
+  }, [userId, dispatch, baselineRefs]);
 }

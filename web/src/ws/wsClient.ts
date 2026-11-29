@@ -1,11 +1,13 @@
 // 原生 WebSocket 客户端,对接 Go gateway(/ws)。原生 WS 只给一根双向管道,这里补齐
-// 实时层必需能力:信封 {type,data}、心跳(25s,续约网关 presence TTL)、指数退避重连、
+// 实时层必需能力:信封 {type,data,dseq?}、心跳(25s,续约网关 presence TTL,回包 heartbeat.ack
+// 供活性探测)、指数退避重连、Resume 重放(重连后按 lastDseq 索要设备邮箱缺口帧)、
+// dseq 幂等去重 + lastDseq 持久化(sessionStorage,刷新/bfcache 恢复后仍可续)、
 // 可靠上行(message.send → message.ack 匹配 clientMsgId,超时同键重发,服务端幂等)。
 //
 // gateway 原生 WS 路径的唯一客户端实现(业务层已 Go 化,无 socket.io 路径)。
 import { getDeviceId } from '@/utils/device';
 
-export type WsFrame = { type: string; data?: unknown };
+export type WsFrame = { type: string; data?: unknown; dseq?: number };
 export type WsFrameListener = (data: unknown) => void;
 
 export interface SendMessageInput {
@@ -24,6 +26,10 @@ const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 const ACK_TIMEOUT_MS = 5_000;
 const ACK_MAX_RETRIES = 3;
+const PING_TIMEOUT_MS = 1_500;
+// lastDseq 持久化节流:收到帧后最多每 5s 写一次 sessionStorage。
+const DSEQ_PERSIST_INTERVAL_MS = 5_000;
+const LAST_DSEQ_KEY = 'oc.ws.lastDseq';
 
 interface PendingAck {
   resolve: () => void;
@@ -32,7 +38,7 @@ interface PendingAck {
   retries: number;
 }
 
-class WsClient {
+export class WsClient {
   private ws: WebSocket | null = null;
   private url = '/ws';
   private listeners = new Map<string, Set<WsFrameListener>>();
@@ -41,6 +47,35 @@ class WsClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private manualClose = false;
+  // 设备邮箱位点:已确认收到的最大 dseq。内存 + sessionStorage 持久化(节流)。
+  private lastDseq = 0;
+  private lastDseqPersistAt = 0;
+  // heartbeat.ack 等待者(ping 活性探测用)。
+  private ackWaiters: Array<() => void> = [];
+
+  constructor() {
+    this.loadLastDseq();
+  }
+
+  private loadLastDseq(): void {
+    try {
+      const raw = sessionStorage.getItem(LAST_DSEQ_KEY);
+      if (raw) this.lastDseq = Math.max(0, Number(raw) || 0);
+    } catch {
+      // 隐私模式/配额异常忽略
+    }
+  }
+
+  private persistLastDseq(): void {
+    const now = Date.now();
+    if (now - this.lastDseqPersistAt < DSEQ_PERSIST_INTERVAL_MS) return;
+    this.lastDseqPersistAt = now;
+    try {
+      sessionStorage.setItem(LAST_DSEQ_KEY, String(this.lastDseq));
+    } catch {
+      // ignore
+    }
+  }
 
   /** 建立连接(幂等:重连会自动发生,无需重复调用)。url 缺省同源 /ws(nginx/vite proxy 代转 gateway)。 */
   connect(url = '/ws'): void {
@@ -58,6 +93,43 @@ class WsClient {
     if (!this.isConnected()) return false;
     this.ws!.send(JSON.stringify({ type, data }));
     return true;
+  }
+
+  /**
+   * 活性探测:发 heartbeat 并等 heartbeat.ack(网关对心跳回包)。
+   * 用于回前台时判断「这条连接是否还活着」(半开连接 readyState 仍为 OPEN,必须应用层探测)。
+   */
+  ping(timeoutMs = PING_TIMEOUT_MS): Promise<boolean> {
+    if (!this.isConnected()) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        const i = this.ackWaiters.indexOf(waiter);
+        if (i >= 0) this.ackWaiters.splice(i, 1);
+        resolve(false);
+      }, timeoutMs);
+      const waiter = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(true);
+      };
+      this.ackWaiters.push(waiter);
+      this.sendHeartbeat();
+    });
+  }
+
+  /** 立即重连(回前台探测失败/兜底定时器用):绕过退避,直接重建连接。 */
+  reconnectNow(): void {
+    this.manualClose = false;
+    this.stopHeartbeat();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.open();
   }
 
   /** 订阅某 type 的下行帧,回调收到信封 data(类型 T 由回调参数推断)。返回取消订阅函数。 */
@@ -147,6 +219,9 @@ class WsClient {
     this.ws.onopen = () => {
       this.reconnectAttempt = 0;
       this.startHeartbeat();
+      // Resume:按持久化位点索要设备邮箱缺口帧(后台/断连期间错过的瞬态事件:来电等)。
+      // 无条件发送:lastDseq=0 的新设备也可能有邮箱帧(服务端 dseq 从 1 起),服务端按 after=0 全量重放。
+      this.ws!.send(JSON.stringify({ type: 'resume', data: { deviceId: getDeviceId(), lastDseq: this.lastDseq } }));
     };
 
     this.ws.onmessage = (ev) => this.handleMessage(String(ev.data));
@@ -168,6 +243,25 @@ class WsClient {
       frame = JSON.parse(raw) as WsFrame;
     } catch {
       return; // 非法帧静默丢弃
+    }
+
+    // dseq 幂等:瞬态帧带设备单调序号,重复投递(重放/pub-sub 兜底重投)按位点丢弃。
+    if (typeof frame.dseq === 'number' && frame.dseq > 0) {
+      if (frame.dseq <= this.lastDseq) return;
+      this.lastDseq = frame.dseq;
+      this.persistLastDseq();
+    }
+
+    // 心跳回包:resolve 活性探测等待者,不分发业务监听。
+    if (frame.type === 'heartbeat.ack') {
+      const waiters = this.ackWaiters.splice(0);
+      waiters.forEach((w) => w());
+      return;
+    }
+
+    // resume 完成:重放帧已按 dseq 升序派发完毕(不需要业务动作,位点已随帧推进)。
+    if (frame.type === 'resume.done') {
+      return;
     }
 
     // 可靠上行的确认帧(message.ack / message.error):按 clientMsgId 收敛 pending,不分发业务监听。
@@ -193,10 +287,14 @@ class WsClient {
     });
   }
 
+  private sendHeartbeat(): void {
+    this.send('heartbeat', { lastDseq: this.lastDseq });
+  }
+
   private startHeartbeat(): void {
     this.stopHeartbeat();
     this.heartbeatTimer = setInterval(() => {
-      this.send('heartbeat');
+      this.sendHeartbeat();
     }, HEARTBEAT_INTERVAL_MS);
   }
 

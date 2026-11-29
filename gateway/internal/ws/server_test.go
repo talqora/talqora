@@ -29,7 +29,7 @@ func newTestServer(t *testing.T, origins []string) (*httptest.Server, *hub.Hub) 
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	fake := &fakeRegistrar{}
-	h := hub.New(10, 8, 60*time.Second, fake, nil, log)
+	h := hub.New(10, 8, 60*time.Second, fake, nil, nil, log)
 	handler := NewHandler(h, fake, []byte(testSecret), log, origins)
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/our-chat/gateway/internal/mailbox"
 )
 
 type Registry struct {
@@ -32,18 +34,32 @@ func (r *Registry) expireAt() float64 {
 	return float64(time.Now().Add(r.ttl).UnixMilli())
 }
 
-// Register 上线:登记设备并写 meta。与 Node 的 register 等价(MULTI 里 ZADD + HSET)。
+// Register 上线:登记设备并写 meta,同时把设备纳入「设备全集」。
+// 设备全集(gw:devices)与 presence 不同:TTL 24h、离线不摘除,是设备邮箱的投递目标集——
+// 断连/后台的设备仍能收到瞬态帧进邮箱,重连时由 resume 重放。
 func (r *Registry) Register(ctx context.Context, userID int64, deviceID, socketID string) error {
 	pipe := r.rdb.TxPipeline()
 	pipe.ZAdd(ctx, zkey(userID), redis.Z{Score: r.expireAt(), Member: deviceID})
 	pipe.HSet(ctx, mkey(userID), deviceID, r.replica+":"+socketID)
+	r.touchDevice(pipe, ctx, userID, deviceID)
 	_, err := pipe.Exec(ctx)
 	return err
 }
 
-// Refresh 心跳续约:仅推后过期时刻(不动 meta),与 Node 的 refresh 一致。
+// Refresh 心跳续约:推后 presence 过期时刻(不动 meta),并续期设备全集活跃时间。
 func (r *Registry) Refresh(ctx context.Context, userID int64, deviceID string) error {
-	return r.rdb.ZAdd(ctx, zkey(userID), redis.Z{Score: r.expireAt(), Member: deviceID}).Err()
+	pipe := r.rdb.TxPipeline()
+	pipe.ZAdd(ctx, zkey(userID), redis.Z{Score: r.expireAt(), Member: deviceID})
+	r.touchDevice(pipe, ctx, userID, deviceID)
+	_, err := pipe.Exec(ctx)
+	return err
+}
+
+// touchDevice 把设备写进 gw:devices(score=活跃时间),TTL 随写入续期。
+func (r *Registry) touchDevice(pipe redis.Pipeliner, ctx context.Context, userID int64, deviceID string) {
+	key := mailbox.DevicesKey(userID)
+	pipe.ZAdd(ctx, key, redis.Z{Score: float64(time.Now().UnixMilli()), Member: deviceID})
+	pipe.Expire(ctx, key, mailbox.DevicesTTL)
 }
 
 // Remove 优雅断开:即时摘除设备与 meta(非优雅断开靠 Node 读取时的惰性过期兜底)。

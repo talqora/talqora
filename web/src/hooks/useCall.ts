@@ -1,9 +1,11 @@
-import { useCallback, useEffect } from 'react';
+import { createElement, useCallback, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../store/rootStore';
 import { WebRTCManager } from '../utils/webrtc';
 import { ensureIceServers } from '../utils/iceServers';
 import { wsClient } from '../ws/wsClient';
+import { searchUser } from '../globalApi/friendApi';
+import type { MissedCall } from '../globalApi/callApi';
 // 通话状态
 import {
   startCall,
@@ -23,7 +25,7 @@ import {
 // 通话类型
 import type { CallUser, CallType, CallAcceptEvent, CallRejectEvent, CallEndEvent, CallIceEvent, CallStartEvent, CallRejoinEvent, CallBusyEvent, CallHandledEvent, CallPeerReconnectingEvent, SessionDescription } from '../globalType/call';
 import { saveActiveCall, loadActiveCall, clearActiveCall, type PersistedCall } from '../utils/callPersist';
-import { App as AntdApp } from 'antd';
+import { App as AntdApp, Button } from 'antd';
 
 // wire 的 SessionDescription(type 为 string)适配为浏览器 RTCSessionDescriptionInit。
 // type 在信令 wire 上即 'offer' | 'answer',故此处单个受控 cast 是安全的。
@@ -40,6 +42,7 @@ const toRtcSdp = (sd: SessionDescription): RTCSessionDescriptionInit => ({
 const webRTC = new WebRTCManager();
 const processedEvents = new Set<string>();
 const acceptSentIds = new Set<string>();
+const missedNotified = new Set<string>(); // 未接来电提示去重(按 callId)
 let currentCallId: string | null = null;
 let reconnectGraceTimer: ReturnType<typeof setTimeout> | null = null;
 let durationTimer: ReturnType<typeof setInterval> | null = null;
@@ -55,10 +58,15 @@ const RECONNECT_GRACE_MS = 15000;
 // 与通话类型无关。类型差异只体现在「采集媒体是否取摄像头」与「邀请文案」两处,由 callState.callType 驱动;
 // 渲染差异交给上层 VoiceCallPanel / VideoCallPanel,二者互不依赖。
 export const useCall = () => {
-  const { message } = AntdApp.useApp();
+  const { message, notification } = AntdApp.useApp();
   const dispatch = useDispatch();
   const callState = useSelector((state: RootState) => state.call);//通话状态
   const currentUser = useSelector((state: RootState) => state.user);// 当前用户
+  // 最新 callState 引用(供 window 事件回调读取,避免闭包陷阱)
+  const callStateRef = useRef(callState);
+  useEffect(() => {
+    callStateRef.current = callState;
+  }, [callState]);
   
   // 初始化WebRTC管理器(回调绑定到单例;组件卸载不销毁单例——它被多个调用点共享)
   useEffect(() => {
@@ -146,6 +154,12 @@ export const useCall = () => {
     // 收到通话邀请
     const handleCallStart = async (event: CallStartEvent) => {
       console.log('收到通话邀请:', event.callId);
+      // 幂等:回前台 resync 已恢复该来电(callState 活跃且同 callId)时,
+      // 邮箱重放的 call:start 不再重复振铃(防双提示/双弹窗)。
+      if (callState.isActive && callState.callId === event.callId) {
+        console.log('该来电已恢复(重放帧),跳过重复振铃', event.callId);
+        return;
+      }
       try {
         if (!currentUser) {
           throw new Error('用户未登录');
@@ -776,6 +790,85 @@ export const useCall = () => {
       clearActiveCall();
     }
   }, [callState.status, callState.callId, callState.isMuted, callState.startTime, callState.callType, callState.localUser, callState.remoteUser]);
+
+  // 呼叫可达性订阅:未接来电(实时帧 + resync 拉取)提示带回拨;回前台恢复通话时触发 rejoin。
+  useEffect(() => {
+    // 未接来电提示(按 callId 去重;仅 {id} 形态时补齐显示信息;带回拨按钮)。
+    const notifyMissed = async (m: MissedCall) => {
+      if (!m?.callId || missedNotified.has(m.callId)) return;
+      missedNotified.add(m.callId);
+      let caller = m.caller;
+      if (caller && !caller.username && !caller.nickname && currentUser) {
+        try {
+          const info = await searchUser({ keyword: caller.id, userId: currentUser.id });
+          const u = info.data?.friendInfo as
+            | { id: number; username: string; avatar?: string | null; nickname?: string | null }
+            | undefined;
+          if (u) caller = { id: caller.id, username: u.username, nickname: u.nickname ?? '', avatar: u.avatar ?? '' };
+        } catch {
+          // 保底显示 id
+        }
+      }
+      const name = caller?.nickname || caller?.username || `用户${caller?.id ?? ''}`;
+      const typeText = m.callType === 'video' ? '视频' : '语音';
+      const target: CallUser = {
+        id: caller?.id ?? 0,
+        username: caller?.username ?? '',
+        nickname: caller?.nickname ?? '',
+        avatar: caller?.avatar ?? '',
+      };
+      notification.info({
+        message: '未接来电',
+        description: `${name} 的${typeText}通话`,
+        actions: createElement(
+          Button,
+          {
+            size: 'small',
+            type: 'primary',
+            onClick: () => {
+              notification.destroy();
+              if (target.id > 0) void initiateCall(target, m.callType);
+            },
+          },
+          '回拨',
+        ),
+        duration: 6,
+      });
+    };
+    // 实时帧:服务端 ringing 超时/主叫挂断时下发(带 dseq,离线进邮箱重放)。
+    const offMissed = wsClient.on('call:missed', (data) => {
+      void notifyMissed(data as MissedCall);
+    });
+    // resync 拉取的未接来电批次。
+    const onMissedBatch = (e: Event) => {
+      const list = (e as CustomEvent).detail as MissedCall[];
+      for (const m of list ?? []) void notifyMissed(m);
+    };
+    // 回前台恢复通话(resync 判定本端丢失会话):用最新 callState 构造 persisted 走既有 rejoin。
+    const onRejoin = () => {
+      const cs = callStateRef.current;
+      if (!cs.callId || !cs.remoteUser || !cs.localUser) return;
+      const callerId = Number(cs.callId.split('_')[1]);
+      const persisted: PersistedCall = {
+        callId: cs.callId,
+        peer: cs.remoteUser,
+        callType: cs.callType,
+        role: cs.localUser.id === callerId ? 'caller' : 'callee',
+        status: 'connected',
+        startTime: cs.startTime,
+        isMuted: cs.isMuted,
+        savedAt: Date.now(),
+      };
+      void rejoinCall(persisted);
+    };
+    window.addEventListener('oc:missed-calls', onMissedBatch);
+    window.addEventListener('oc:call-rejoin', onRejoin);
+    return () => {
+      offMissed();
+      window.removeEventListener('oc:missed-calls', onMissedBatch);
+      window.removeEventListener('oc:call-rejoin', onRejoin);
+    };
+  }, [currentUser, notification, initiateCall, rejoinCall]);
 
   return {
     callState,

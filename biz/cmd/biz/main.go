@@ -80,6 +80,8 @@ func run(logger *slog.Logger) error {
 	service.SetMsgContentMaxBytes(cfg.MsgContentMaxBytes)
 	// 定向下行 NACK 补投开关(问题 04,见 internal/service/downlink.go)
 	service.SetDownlinkNackEnabled(cfg.DownlinkNackEnabled)
+	// ringing 超时装配(呼叫可达性:超时未接自动收场 + 记未接来电,见 internal/service/missedcall.go)
+	service.SetRingTimeout(cfg.RingTimeout)
 	// token 计费单价装配(agent-server 上报的 tokens 按此折价)
 	service.SetTokenPricing(cfg.Billing.PromptPricePer1K, cfg.Billing.CompletionPricePer1K)
 	// 管理员账号 seed(env:ADMIN_USERNAME/ADMIN_PASSWORD,来自 GitHub Secrets;

@@ -70,7 +70,7 @@ func TestGatewaySmoke(t *testing.T) {
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	reg := presence.New(rdb, 60*time.Second, "gw-test")
-	h := hub.New(100, 8, 60*time.Second, reg, nil, log)
+	h := hub.New(100, 8, 60*time.Second, reg, nil, nil, log)
 	handler := ws.NewHandler(h, reg, []byte(secret), log, nil)
 
 	srv := httptest.NewServer(handler)

@@ -72,6 +72,7 @@ type Config struct {
 	ReplicaID           string
 	MsgContentMaxBytes  int
 	DownlinkNackEnabled bool
+	RingTimeout         time.Duration
 	OAuth               OAuthConfig
 	S3                  S3Config
 	AdminUsername       string
@@ -126,6 +127,8 @@ func Load() (*Config, error) {
 		MsgContentMaxBytes: envInt("MSG_CONTENT_MAX_BYTES", 64*1024),
 		// 定向下行 NACK 补投开关(问题 04):本仓同仓部署、先升网关再开业务开关,默认开。
 		DownlinkNackEnabled: os.Getenv("DOWNLINK_NACK_ENABLED") != "false",
+		// ringing 超时(呼叫可达性):30s 未接自动收场 + 记未接来电;e2e 可缩短。
+		RingTimeout: time.Duration(envInt("RING_TIMEOUT_SEC", 30)) * time.Second,
 		OAuth: OAuthConfig{
 			IssuerBaseURL:  strings.TrimRight(envOr("OAUTH_ISSUER_BASE_URL", "http://localhost:3007"), "/"),
 			ActiveKid:      os.Getenv("OAUTH_ACTIVE_KID"),

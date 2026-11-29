@@ -26,6 +26,13 @@ type presenceRegistry interface {
 	Remove(ctx context.Context, userID int64, deviceID string) error
 }
 
+// mailboxReplayer 是设备邮箱读侧抽象:resume 重放缺口帧、心跳按 lastDseq 修剪。
+// 生产实现为 mailbox.Redis;nil 时(测试装配)resume 直接回 resume.done{upto:0}。
+type mailboxReplayer interface {
+	Replay(ctx context.Context, userID int64, deviceID string, after int64) (frames [][]byte, upto int64, err error)
+	Trim(ctx context.Context, userID int64, deviceID string, upto int64) error
+}
+
 type Hub struct {
 	mu    sync.RWMutex
 	conns map[int64]map[string]*Conn // userID → deviceId → 连接
@@ -36,12 +43,13 @@ type Hub struct {
 
 	presence presenceRegistry
 	upstream upstream.Upstream // 上行通道抽象(http 或 grpc 流实现)
+	mailbox  mailboxReplayer  // 设备邮箱读侧(Resume 重放);nil 安全
 	// concurrentUpstream 表示上行通道支持每连接并发上行(grpc 流);false 时读循环串行等回包(http 模式)。
 	concurrentUpstream bool
 	log                *slog.Logger
 }
 
-func New(maxConns, sendBuffer int, heartbeatTimeout time.Duration, p presenceRegistry, up upstream.Upstream, log *slog.Logger) *Hub {
+func New(maxConns, sendBuffer int, heartbeatTimeout time.Duration, p presenceRegistry, up upstream.Upstream, mb mailboxReplayer, log *slog.Logger) *Hub {
 	concurrent := false
 	if up != nil {
 		concurrent = up.ConcurrentSafe()
@@ -53,6 +61,7 @@ func New(maxConns, sendBuffer int, heartbeatTimeout time.Duration, p presenceReg
 		heartbeatTimeout:   heartbeatTimeout,
 		presence:           p,
 		upstream:           up,
+		mailbox:            mb,
 		concurrentUpstream: concurrent,
 		log:                log,
 	}

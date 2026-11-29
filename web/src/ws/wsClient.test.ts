@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { wsClient, type WsFrame } from './wsClient';
+import { wsClient, WsClient, type WsFrame } from './wsClient';
 
 // 原生 WebSocket 的 fake:可编程触发 open/message/close,记录发出的帧。
 class FakeWebSocket {
@@ -61,6 +61,10 @@ afterEach(() => {
 const last = (): FakeWebSocket | undefined =>
   FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
 
+// onopen 无条件发 resume,精确断言前先按 type 过滤。
+const sendsOf = (ws: FakeWebSocket, type: string): string[] =>
+  ws.sent.filter((s) => JSON.parse(s).type === type);
+
 describe('wsClient — 连接与信封', () => {
   it('connect 建立连接并携带 deviceId query', () => {
     wsClient.connect('/ws');
@@ -73,7 +77,7 @@ describe('wsClient — 连接与信封', () => {
     wsClient.connect('/ws');
     last()!.simulateOpen();
     wsClient.send('read.report', { conversationId: 'c1' });
-    expect(last()!.sent).toEqual([JSON.stringify({ type: 'read.report', data: { conversationId: 'c1' } })]);
+    expect(sendsOf(last()!, 'read.report')).toEqual([JSON.stringify({ type: 'read.report', data: { conversationId: 'c1' } })]);
   });
 
   it('下行帧分发到对应 type 的监听器', () => {
@@ -88,12 +92,77 @@ describe('wsClient — 连接与信封', () => {
     expect(got).toHaveLength(1); // off 后不再收到
   });
 
-  it('心跳:每 25s 发 heartbeat 帧', () => {
+  it('心跳:每 25s 发 heartbeat 帧(带 lastDseq)', () => {
     wsClient.connect('/ws');
     last()!.simulateOpen();
     const before = last()!.sent.length;
     vi.advanceTimersByTime(25_000);
-    expect(last()!.sent.slice(before)).toEqual([JSON.stringify({ type: 'heartbeat' })]);
+    expect(last()!.sent.slice(before)).toEqual([JSON.stringify({ type: 'heartbeat', data: { lastDseq: 0 } })]);
+  });
+});
+
+describe('wsClient — dseq 幂等与 Resume', () => {
+  it('带 dseq 的帧按位点去重(重复投递/重放帧丢弃)', () => {
+    const c = new WsClient();
+    c.connect('/ws');
+    last()!.simulateOpen();
+    const got: unknown[] = [];
+    c.on('call:start', (d) => got.push(d));
+    last()!.simulateFrame({ type: 'call:start', data: { callId: 'c1' }, dseq: 10 });
+    last()!.simulateFrame({ type: 'call:start', data: { callId: 'c1' }, dseq: 10 }); // 重放重复 → 丢弃
+    last()!.simulateFrame({ type: 'call:start', data: { callId: 'c2' }, dseq: 11 });
+    expect(got).toHaveLength(2);
+    c.disconnect();
+  });
+
+  it('lastDseq 持久化后,onopen 自动发 resume(deviceId, lastDseq)', () => {
+    sessionStorage.setItem('oc.ws.lastDseq', '7');
+    const c = new WsClient();
+    c.connect('/ws');
+    last()!.simulateOpen();
+    const resume = JSON.parse(last()!.sent[0]);
+    expect(resume.type).toBe('resume');
+    expect(resume.data.lastDseq).toBe(7);
+    expect(typeof resume.data.deviceId).toBe('string');
+    sessionStorage.removeItem('oc.ws.lastDseq');
+    c.disconnect();
+  });
+
+  it('新设备(lastDseq=0)onopen 也发 resume(服务端按 0 全量重放)', () => {
+    const c = new WsClient();
+    c.connect('/ws');
+    last()!.simulateOpen();
+    const resume = JSON.parse(last()!.sent[0]);
+    expect(resume.type).toBe('resume');
+    expect(resume.data.lastDseq).toBe(0);
+    c.disconnect();
+  });
+
+  it('resume.done / heartbeat.ack 是协议帧,不分发业务监听', () => {
+    const c = new WsClient();
+    c.connect('/ws');
+    last()!.simulateOpen();
+    const got: unknown[] = [];
+    c.on('resume.done', (d) => got.push(d));
+    c.on('heartbeat.ack', (d) => got.push(d));
+    last()!.simulateFrame({ type: 'resume.done', data: { upto: 3 } });
+    last()!.simulateFrame({ type: 'heartbeat.ack', data: { t: 1 } });
+    expect(got).toHaveLength(0);
+    c.disconnect();
+  });
+
+  it('ping:收到 heartbeat.ack → true;超时未回 → false', async () => {
+    const c = new WsClient();
+    c.connect('/ws');
+    last()!.simulateOpen();
+    const p1 = c.ping(1_000);
+    last()!.simulateFrame({ type: 'heartbeat.ack', data: { t: 1 } });
+    await expect(p1).resolves.toBe(true);
+
+    const p2 = c.ping(500);
+    vi.advanceTimersByTime(600);
+    await expect(p2).resolves.toBe(false);
+    c.disconnect();
   });
 });
 
@@ -109,7 +178,7 @@ describe('wsClient — 可靠上行(message.send → message.ack)', () => {
     last()!.simulateOpen();
     const data = input();
     const p = wsClient.sendMessage(data);
-    expect(last()!.sent).toEqual([JSON.stringify({ type: 'message.send', data })]);
+    expect(sendsOf(last()!, 'message.send')).toEqual([JSON.stringify({ type: 'message.send', data })]);
 
     const leaked: unknown[] = [];
     wsClient.on('message.ack', (d) => leaked.push(d));
@@ -124,11 +193,11 @@ describe('wsClient — 可靠上行(message.send → message.ack)', () => {
     last()!.simulateOpen();
     const data = input();
     const p = wsClient.sendMessage(data);
-    expect(last()!.sent).toHaveLength(1);
+    expect(sendsOf(last()!, 'message.send')).toHaveLength(1);
 
     vi.advanceTimersByTime(5_000); // 第一次超时 → 重发
-    expect(last()!.sent).toHaveLength(2);
-    expect(JSON.parse(last()!.sent[1])).toEqual({ type: 'message.send', data });
+    expect(sendsOf(last()!, 'message.send')).toHaveLength(2);
+    expect(JSON.parse(sendsOf(last()!, 'message.send')[1])).toEqual({ type: 'message.send', data });
 
     last()!.simulateFrame({ type: 'message.ack', data: { clientMsgId: data.clientMsgId, seq: '1' } });
     return p;
@@ -143,7 +212,7 @@ describe('wsClient — 可靠上行(message.send → message.ack)', () => {
     for (let i = 0; i < 3; i++) {
       vi.advanceTimersByTime(5_000);
     }
-    expect(last()!.sent).toHaveLength(3); // 首发 + 2 次重发
+    expect(sendsOf(last()!, 'message.send')).toHaveLength(3); // 首发 + 2 次重发
     return assertion;
   });
 
@@ -155,7 +224,7 @@ describe('wsClient — 可靠上行(message.send → message.ack)', () => {
 
     // 场景:首发 5s 超时触发重发(timer 回调已入队),ack 紧随其后到达。
     vi.advanceTimersByTime(5_000); // timer 触发 → 重发(第 2 帧)
-    expect(last()!.sent).toHaveLength(2);
+    expect(sendsOf(last()!, 'message.send')).toHaveLength(2);
     last()!.simulateFrame({ type: 'message.ack', data: { clientMsgId: data.clientMsgId, seq: '1' } });
     await p;
 

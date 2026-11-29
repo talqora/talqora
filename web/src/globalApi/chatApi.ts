@@ -51,3 +51,16 @@ export const getLastMessage = async (userConversations: UserConversation[]) => {
   const res = await get<Record<string, Message>>(`/user/lastMessages`, { params: { userConversationIds: JSON.stringify(userConversationIds) } });
   return res;
 };
+
+// 增量补拉会话消息(seq > since,升序,最多 200 条/页)。
+// 回前台 resync 用:补齐后台期间错过的消息(receiveMessage 实时帧丢失的兜底)。
+export const syncMessages = async (
+  conversationId: string,
+  since: number,
+  device: string,
+  limit = 200,
+): Promise<{ messages: Message[]; hasMore: boolean }> => {
+  const qs = new URLSearchParams({ conv: conversationId, since: String(Math.max(0, since)), device, limit: String(limit) });
+  const res = await get<{ messages: Message[]; hasMore?: boolean }>(`/user/sync?${qs.toString()}`);
+  return { messages: res.data?.messages ?? [], hasMore: Boolean(res.data?.hasMore) };
+};

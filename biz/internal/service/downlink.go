@@ -24,9 +24,12 @@ import (
 const DownlinkChannel = "gw:downlink"
 
 // DownlinkFrame 客户端最终收到的 WS 帧信封 {type,data}。
+// Dseq 为可选顶层字段:瞬态帧(呼叫域)由 PublishDownlink 按设备分配并写邮箱,
+// 客户端据此做幂等去重与 resume 位点推进;消息域帧不带 dseq(靠 seq 幂等)。
 type DownlinkFrame struct {
 	Type string `json:"type"`
 	Data any    `json:"data"`
+	Dseq int64  `json:"dseq,omitempty"`
 }
 
 // downlinkPayload 频道载荷(ws.ts:17-22;未用的过滤字段不出现在 JSON 里)。
@@ -131,8 +134,89 @@ func publishRaw(ctx context.Context, raw []byte) error {
 }
 
 // PublishDownlink 把一条下行帧投给指定用户(handleUplink.ts:20-26 同语义)。
-// 定向优先(问题 05:多设备跨副本时每个副本各投一次),失败/NACK 回退 pub/sub。
+// 按帧类型分流:
+//   - 瞬态帧(呼叫域,IsInboxType):per-device 分配 dseq → 写设备邮箱 → 定向投递
+//     (离线设备帧只入箱,断连归来由网关 resume 重放);
+//   - 其余帧:维持原语义——定向优先(问题 05:多设备跨副本时每个副本各投一次),失败/NACK 回退 pub/sub。
 func PublishDownlink(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
+	if IsInboxType(typ) {
+		return publishInboxFrame(ctx, userID, typ, data, opts)
+	}
+	return publishPlain(ctx, userID, typ, data, opts)
+}
+
+// publishInboxFrame 瞬态帧路径:每目标设备独立 dseq + 入箱 + 定向投递。
+// 设备集 = 24h 内出现过的全部设备(含离线),无已知设备时回退 publishPlain(通常无人接收)。
+func publishInboxFrame(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
+	devices, err := targetDevices(ctx, userID, opts)
+	if err != nil || len(devices) == 0 {
+		return publishPlain(ctx, userID, typ, data, opts)
+	}
+	var lastErr error
+	for _, dev := range devices {
+		dseq, err := AssignDseq(ctx, userID, dev)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		frame := DownlinkFrame{Type: typ, Data: data, Dseq: dseq}
+		if err := AppendInbox(ctx, userID, dev, dseq, mustMarshal(frame)); err != nil {
+			// 入箱失败不阻断投递:实时可达性优先,错过的重放由下次 resume/重同步兜底。
+			lastErr = err
+		}
+		if err := deliverToDevice(ctx, userID, dev, frame); err != nil {
+			lastErr = err
+		}
+	}
+	return lastErr
+}
+
+// targetDevices 解析瞬态帧的目标设备集:TargetDeviceID 优先,ExceptDeviceID 排除,缺省全部已知设备。
+func targetDevices(ctx context.Context, userID int64, opts *DownlinkOpts) ([]string, error) {
+	if opts != nil && opts.TargetDeviceID != "" {
+		return []string{opts.TargetDeviceID}, nil
+	}
+	devs, err := DevicesOf(ctx, userID)
+	if err != nil || opts == nil || opts.ExceptDeviceID == "" {
+		return devs, err
+	}
+	out := make([]string, 0, len(devs))
+	for _, d := range devs {
+		if d != opts.ExceptDeviceID {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// deliverToDevice 把带 dseq 的帧定向投给单个设备:查设备所在副本写流,失败/离线回退 pub/sub(带目标设备)。
+func deliverToDevice(ctx context.Context, userID int64, deviceID string, frame DownlinkFrame) error {
+	fallback, err := json.Marshal(downlinkPayload{UserID: userID, Frame: frame, TargetDeviceID: deviceID})
+	if err != nil {
+		return err
+	}
+	if directDownlink != nil {
+		replica, rerr := ReplicaForDevice(ctx, userID, deviceID)
+		if rerr == nil && replica != "" {
+			frameData, merr := json.Marshal(frame)
+			if merr == nil && sendDirect(ctx, replica, userID, frameData, &DownlinkOpts{TargetDeviceID: deviceID}, fallback) {
+				return nil
+			}
+		}
+	}
+	return publishRaw(ctx, fallback)
+}
+
+func mustMarshal(frame DownlinkFrame) []byte {
+	b, err := json.Marshal(frame)
+	if err != nil {
+		return []byte(`{}`)
+	}
+	return b
+}
+
+// publishPlain 原 PublishDownlink 语义(非邮箱帧):定向优先,失败/NACK 回退 pub/sub。
+func publishPlain(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
 	if directDownlink == nil {
 		raw, err := fallbackPayload(userID, typ, data, opts)
 		if err != nil {

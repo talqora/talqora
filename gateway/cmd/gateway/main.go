@@ -25,6 +25,7 @@ import (
 	"github.com/our-chat/gateway/internal/config"
 	edgev1 "github.com/our-chat/gateway/internal/contracts/gen/ourchat/edge/v1"
 	"github.com/our-chat/gateway/internal/hub"
+	"github.com/our-chat/gateway/internal/mailbox"
 	"github.com/our-chat/gateway/internal/metrics"
 	"github.com/our-chat/gateway/internal/presence"
 	"github.com/our-chat/gateway/internal/upstream"
@@ -91,7 +92,7 @@ func main() {
 		log.Info("上行通道:http-per-message", "base", cfg.UpstreamBaseURL)
 	}
 
-	h := hub.New(cfg.MaxConns, cfg.SendBuffer, cfg.HeartbeatTimeout, reg, up, log)
+	h := hub.New(cfg.MaxConns, cfg.SendBuffer, cfg.HeartbeatTimeout, reg, up, mailbox.NewRedis(rdb), log)
 	router.h.Store(h)
 	wsHandler := ws.NewHandler(h, reg, cfg.JWTSecret, log, cfg.AllowedOrigins)
 
