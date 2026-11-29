@@ -550,11 +550,6 @@ function DirectoryView() {
             <CreateGroupModal
                 open={groupModalOpen}
                 userId={userId as number}
-                friends={contacts.map((c) => ({
-                    id: c.id,
-                    name: c.remark || c.username,
-                    avatar: c.avatar ? buildServerUrl(c.avatar) : defaultAvatar,
-                }))}
                 onClose={() => setGroupModalOpen(false)}
                 onCreated={(convId) => { window.location.href = `/chat/${convId}`; }}
             />

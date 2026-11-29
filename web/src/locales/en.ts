@@ -281,6 +281,7 @@ const en: LocaleSchema = {
     createTitle: 'New group chat',
     searchPlaceholder: 'Search contacts',
     noCandidate: 'No contacts',
+    loadMore: 'Load more',
     namePlaceholder: 'Group name (optional)',
     create: 'Done',
     members: 'members',

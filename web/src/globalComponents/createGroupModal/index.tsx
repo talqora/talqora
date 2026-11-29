@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createGroup } from '@/globalApi/groupApi';
-import { getFriendList, searchFriends, type FriendPage } from '@/globalApi/friendApi';
+import { getFriendListPage, searchFriends, type FriendPage } from '@/globalApi/friendApi';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
 import { useLang } from '@/i18n';
@@ -15,7 +15,6 @@ export interface GroupCandidate {
 interface Props {
     open: boolean;
     userId: number;
-    friends: GroupCandidate[];
     onClose: () => void;
     onCreated: (conversationId: string) => void;
 }
@@ -37,37 +36,91 @@ const toCandidates = (d?: FriendPage): GroupCandidate[] => {
         .sort((a, b) => a.id - b.id);
 };
 
+// 分页按 id 合并,防止键集分页边界重复。
+const mergeCandidates = (prev: GroupCandidate[], next: GroupCandidate[]): GroupCandidate[] => {
+    const map = new Map<number, GroupCandidate>();
+    for (const item of prev) map.set(item.id, item);
+    for (const item of next) map.set(item.id, item);
+    return [...map.values()].sort((a, b) => a.id - b.id);
+};
+
+const PAGE_SIZE = 50;
+
 // 发起群聊:勾选好友 → 建群(微信「+」→ 发起群聊 的等价入口)。
-// 候选默认拉全量好友;输入关键词时走服务端搜索,不受「通讯录只加载了一页」限制。
-function CreateGroupModal({ open, userId, friends, onClose, onCreated }: Props) {
+// 好友按 friend_id 键集分页(首屏 50),滚动到底部/点「加载更多」再取下一页;
+// 关键词搜索走服务端,不会把全量好友拉到内存。
+function CreateGroupModal({ open, userId, onClose, onCreated }: Props) {
     const { t } = useLang();
     const [checked, setChecked] = useState<number[]>([]);
     const [name, setName] = useState('');
     const [keyword, setKeyword] = useState('');
     const [saving, setSaving] = useState(false);
-    // 全量好友(打开时拉取);服务端搜索结果(关键词非空时)
-    const [allFriends, setAllFriends] = useState<GroupCandidate[] | null>(null);
+    // 当前已加载的好友页;服务端搜索结果(关键词非空时)
+    const [rows, setRows] = useState<GroupCandidate[]>([]);
     const [remoteResults, setRemoteResults] = useState<GroupCandidate[] | null>(null);
     const [searching, setSearching] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [hasMore, setHasMore] = useState(false);
 
-    // 打开即拉全量好友:首次展示不依赖通讯录已加载的分页数据。
+    const cursorRef = useRef(0);
+    const hasMoreRef = useRef(true);
+    const loadingRef = useRef(false);
+    const seqRef = useRef(0);
+
+    const loadPage = useCallback((reset = false) => {
+        if (!open || !userId) return;
+        if (!reset && (loadingRef.current || !hasMoreRef.current)) return;
+
+        loadingRef.current = true;
+        setLoading(true);
+        const seq = ++seqRef.current;
+        const after = reset ? 0 : cursorRef.current;
+
+        if (reset) {
+            setRows([]);
+            cursorRef.current = 0;
+            hasMoreRef.current = true;
+            setHasMore(true);
+        }
+
+        getFriendListPage(userId, after, PAGE_SIZE)
+            .then((res) => {
+                if (seq !== seqRef.current) return;
+                const page = toCandidates(res.data);
+                setRows((prev) => (reset ? page : mergeCandidates(prev, page)));
+                const next = res.data?.nextAfter;
+                const lastId = page[page.length - 1]?.id;
+                cursorRef.current = typeof next === 'number' ? next : (lastId ?? cursorRef.current);
+                const more = Boolean(res.data?.hasMore);
+                hasMoreRef.current = more;
+                setHasMore(more);
+            })
+            .catch((err: Error) => {
+                if (seq === seqRef.current) {
+                    console.error('发起群聊:好友分页加载失败:', err.message);
+                    hasMoreRef.current = false;
+                    setHasMore(false);
+                }
+            })
+            .finally(() => {
+                if (seq === seqRef.current) {
+                    loadingRef.current = false;
+                    setLoading(false);
+                }
+            });
+    }, [open, userId]);
+
+    // 打开时只拉第一页;关闭后让 in-flight 请求失效。
     useEffect(() => {
         if (!open || !userId) return;
-        let alive = true;
         setKeyword('');
         setRemoteResults(null);
-        getFriendList(userId)
-            .then((res) => {
-                if (!alive) return;
-                setAllFriends(toCandidates(res.data));
-            })
-            .catch(() => {
-                if (alive) setAllFriends(null); // 失败退回到传入的 friends
-            });
-        return () => {
-            alive = false;
-        };
-    }, [open, userId]);
+        setSearching(false);
+        cursorRef.current = 0;
+        hasMoreRef.current = true;
+        loadingRef.current = false;
+        loadPage(true);
+    }, [open, userId, loadPage]);
 
     // 关键词搜索:服务端匹配用户名/昵称/备注/id,250ms 防抖。
     useEffect(() => {
@@ -100,8 +153,8 @@ function CreateGroupModal({ open, userId, friends, onClose, onCreated }: Props) 
 
     if (!open) return null;
 
-    const base = allFriends ?? friends;
-    const list = keyword.trim() ? (remoteResults ?? []) : base;
+    const trimmed = keyword.trim();
+    const list = trimmed ? (remoteResults ?? []) : rows;
 
     const toggle = (id: number) => {
         setChecked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -121,6 +174,14 @@ function CreateGroupModal({ open, userId, friends, onClose, onCreated }: Props) 
             .finally(() => setSaving(false));
     };
 
+    const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+        if (trimmed) return;
+        const el = e.currentTarget;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) {
+            loadPage(false);
+        }
+    };
+
     return (
         <div className={styles.mask} onClick={onClose}>
             <div className={styles.panel} onClick={(e) => e.stopPropagation()}>
@@ -132,9 +193,13 @@ function CreateGroupModal({ open, userId, friends, onClose, onCreated }: Props) 
                     <i className="iconfont icon-search" />
                     <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder={t('group.searchPlaceholder')} />
                 </div>
-                <div className={styles.list}>
-                    {searching && <div className={styles.empty}>{t('common.loading')}</div>}
-                    {!searching && list.length === 0 && <div className={styles.empty}>{t('group.noCandidate')}</div>}
+                <div className={styles.list} onScroll={handleScroll}>
+                    {((trimmed && searching) || (!trimmed && loading && rows.length === 0)) && (
+                        <div className={styles.empty}>{t('common.loading')}</div>
+                    )}
+                    {!searching && !loading && list.length === 0 && (
+                        <div className={styles.empty}>{t('group.noCandidate')}</div>
+                    )}
                     {list.map((f) => (
                         <label key={f.id} className={styles.row}>
                             <input type="checkbox" checked={checked.includes(f.id)} onChange={() => toggle(f.id)} />
@@ -142,6 +207,16 @@ function CreateGroupModal({ open, userId, friends, onClose, onCreated }: Props) 
                             <span>{f.name}</span>
                         </label>
                     ))}
+                    {!trimmed && hasMore && (
+                        <button
+                            type="button"
+                            className={styles.loadMore}
+                            disabled={loading}
+                            onClick={() => loadPage(false)}
+                        >
+                            {loading ? t('common.loading') : t('group.loadMore')}
+                        </button>
+                    )}
                 </div>
                 <div className={styles.footer}>
                     <input

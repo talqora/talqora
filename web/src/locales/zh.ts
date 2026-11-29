@@ -292,6 +292,7 @@ const zh = {
     createTitle: '发起群聊',
     searchPlaceholder: '搜索联系人',
     noCandidate: '没有可选的联系人',
+    loadMore: '加载更多',
     namePlaceholder: '群聊名称(可选)',
     create: '完成',
     members: '名成员',
