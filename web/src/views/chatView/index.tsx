@@ -543,6 +543,7 @@ function ChatView() {
                             <MobileComposer
                                 onSend={sendMessage}
                                 placeholder=""
+                                showMore
                                 panelActions={mobilePanelActions}
                                 onActionClick={handleMobilePanel}
                             />

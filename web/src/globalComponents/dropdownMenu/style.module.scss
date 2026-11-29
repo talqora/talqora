@@ -1,0 +1,45 @@
+// 下拉菜单容器:触发器 + 整屏遮罩 + 贴触发器右下角的菜单面板(微信式)。
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: $z-dropdown;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: $z-dropdown + 1;
+  min-width: 132px;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--popover-bg);
+  box-shadow: var(--popover-shadow);
+  display: flex;
+  flex-direction: column;
+}
+.item {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  &:hover { background: var(--hover); }
+  i { font-size: 16px; color: var(--text-2); }
+}

@@ -329,29 +329,70 @@
 .terminalLine { color: #d4d4d4; }
 .terminalLineDim { color: #6a9955; }
 
-// ─── 移动端(≤768px):三栏纵向堆叠(列表/试玩/对话各占一段,整页滚动) ───
+// ─── 移动端(≤768px):单视图结构(试玩/作品列表/对话历史)由 TSX 条件渲染,
+// 这里只补移动专属样式:顶栏、全屏页头部、返回角标。
 @include mobile {
-  .body {
-    flex-direction: column;
-    overflow-y: auto;
-  }
-  .resizer { display: none; }
-  .gameList {
-    width: 100% !important;
-    border-right: none;
+  .mobileTopBar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-2;
+    padding: $space-2 $space-3;
     border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
-    max-height: 35%;
+    background: var(--surface-2);
   }
-  .main {
-    flex: none;
-    min-height: 340px;
+  .menuBtn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: $radius-sm;
+    background: transparent;
+    color: var(--text-1);
+    font-size: 18px;
+    cursor: pointer;
+    &:active { background: var(--hover); }
   }
-  .chatPanel {
-    width: 100% !important;
-    border-left: none;
-    border-top: 1px solid var(--border);
+  .mobilePage {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-2);
+  }
+  .mobilePageHead {
     flex-shrink: 0;
-    max-height: 40%;
+    display: flex;
+    align-items: center;
+    gap: $space-2;
+    padding: $space-2 $space-3;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+  // 返回:微信式细角标 "<"
+  .mobileBack {
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--text-1);
+    cursor: pointer;
+    &::before {
+      content: '';
+      width: 10px;
+      height: 10px;
+      border-left: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(45deg);
+    }
   }
 }

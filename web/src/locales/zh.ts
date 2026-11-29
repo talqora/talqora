@@ -320,6 +320,9 @@ const zh = {
 
   // 互动 H5 小游戏(独立 gameView,与 rag agent 解耦)
   game: {
+    menu: '菜单',
+    menuList: '作品列表',
+    menuChat: '对话历史',
     refresh: '刷新',
     newGame: '生成新游戏',
     share: '分享',

@@ -93,9 +93,19 @@
   }
 }
 
-// ─── 移动端:全宽铺满,去掉盒子的外内缩(聊天页本身已是全屏) ───
+// ─── 移动端:紧凑低矮(与聊天页移动端输入栏同高)——文本区单行 40px、工具栏收窄。
+// 好友聊天移动端走 MobileComposer;这里覆盖的是 rag / game 等仍用 ChatComposer 的场景。
 @include mobile {
   .composer {
     padding: 6px 8px 8px;
+  }
+  .textarea {
+    height: 40px;
+    min-height: 40px;
+    max-height: 120px;
+    padding: 9px 12px;
+  }
+  .toolbar {
+    height: 36px;
   }
 }

@@ -5,6 +5,7 @@ import FriendModal from '@/globalComponents/friendModal';
 import type { RootState } from '@/store/rootStore';
 import DisplayItem from '@/globalComponents/displayItem';
 import SearchHeader from '@/globalComponents/searchHeader';
+import DropdownMenu from '@/globalComponents/dropdownMenu';
 import { searchUser, replyFriendReq, getFriendListPage, getFriendReqsPage } from '@/globalApi/friendApi';
 import CreateGroupModal from '@/globalComponents/createGroupModal';
 import AddFriendModal from '@/globalComponents/addFriendModal';
@@ -48,8 +49,6 @@ function DirectoryView() {
     const [isAddingFriend, setIsAddingFriend] = useState(false);
     // 发起群聊弹层(微信:通讯录「+」→ 发起群聊)
     const [groupModalOpen, setGroupModalOpen] = useState(false);
-    // 左上「+」下拉菜单(微信:发起群聊 / 添加朋友)
-    const [addMenuOpen, setAddMenuOpen] = useState(false);
     const handleClickAddFriend = () => {
         setIsAddingFriend(!isAddingFriend);
     }
@@ -249,33 +248,17 @@ function DirectoryView() {
                     placeholder={isAddingFriend ? t('directory.addSearchPlaceholder') : t('directory.searchPlaceholder')}
                     action={
                         <div className={directoryViewStyle.header_actions}>
-                            <div
-                                className={directoryViewStyle.left_header_add_user_container}
-                                onClick={() => setAddMenuOpen((v) => !v)}
-                            >
-                                <i className={`iconfont icon-adduser ${directoryViewStyle.left_header_add_user}`}></i>
-                            </div>
-                            {addMenuOpen && (
-                                <>
-                                    <div className={directoryViewStyle.menuMask} onClick={() => setAddMenuOpen(false)} />
-                                    <div className={directoryViewStyle.add_menu}>
-                                        <button
-                                            className={directoryViewStyle.add_menu_item}
-                                            onClick={() => { setAddMenuOpen(false); setGroupModalOpen(true); }}
-                                        >
-                                            <i className="iconfont icon-contacts-fill" />
-                                            <span>{t('group.entrance')}</span>
-                                        </button>
-                                        <button
-                                            className={directoryViewStyle.add_menu_item}
-                                            onClick={() => { setAddMenuOpen(false); handleClickAddFriend(); }}
-                                        >
-                                            <i className="iconfont icon-adduser" />
-                                            <span>{t('directory.addFriend')}</span>
-                                        </button>
+                            <DropdownMenu
+                                items={[
+                                    { key: 'group', label: t('group.entrance'), icon: 'icon-contacts-fill', onClick: () => setGroupModalOpen(true) },
+                                    { key: 'add', label: t('directory.addFriend'), icon: 'icon-adduser', onClick: handleClickAddFriend },
+                                ]}
+                                trigger={
+                                    <div className={directoryViewStyle.left_header_add_user_container}>
+                                        <i className={`iconfont icon-adduser ${directoryViewStyle.left_header_add_user}`}></i>
                                     </div>
-                                </>
-                            )}
+                                }
+                            />
                         </div>
                     }
                 />

@@ -31,8 +31,8 @@
 .input {
   flex: 1;
   min-width: 0;
-  min-height: 36px;
-  max-height: 100px;
+  min-height: 36px;   // 初始一行(7×2 padding + 22 行高)
+  max-height: 124px;  // 兜底:JS 自动增高上限 5 行(22×5 + 14)
   padding: 7px 10px;
   border: none;
   border-radius: 6px;
@@ -71,19 +71,26 @@
   color: #fff;
   font-size: 0.9375rem;
   cursor: pointer;
-  &:active {
+  &:active:not(:disabled) {
     opacity: 0.85;
+  }
+  // 空内容 / 发送中置灰(与桌面 ChatComposer 同语义)
+  &:disabled {
+    background: var(--send-bg);
+    color: var(--send-text);
+    cursor: default;
   }
 }
 
-// ＋ 按钮:圆圈 + 十字(CSS 绘制,iconfont 无纯 plus)
+// ＋ 按钮:圆圈 + 十字(CSS 绘制,iconfont 无纯 plus)。
+// 尺寸与相邻 26px iconfont 图标协调:24px 圆、1.5px 描边、10px 十字。
 .plusBtn {
   flex-shrink: 0;
   position: relative;
-  width: 30px;
-  height: 30px;
-  margin-bottom: 3px;
-  border: 1.5px solid var(--text-3);
+  width: 24px;
+  height: 24px;
+  margin-bottom: 6px;
+  border: 1.5px solid var(--text-2);
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
@@ -97,13 +104,13 @@
     background: var(--text-2);
   }
   &::before {
-    width: 12px;
+    width: 10px;
     height: 1.5px;
     transform: translate(-50%, -50%);
   }
   &::after {
     width: 1.5px;
-    height: 12px;
+    height: 10px;
     transform: translate(-50%, -50%);
   }
 }

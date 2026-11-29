@@ -12,8 +12,10 @@
 //     未终态的 run 续播(streamRun),终态 run 的答案已在 messages 中,不重复渲染。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatComposer from '@/globalComponents/chatComposer';
+import MobileComposer from '@/globalComponents/mobileComposer';
 import MessageBubble from '@/globalComponents/messageBubble';
 import { useToast } from '@/globalComponents/toast';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n';
 import {
   createConversation,
@@ -53,6 +55,7 @@ function localId(): number {
 function ChatTab() {
   const { t } = useLang();
   const toast = useToast();
+  const isMobile = useIsMobile();
   const [convs, setConvs] = useState<AgentConversation[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [items, setItems] = useState<ChatItem[]>([]);
@@ -320,11 +323,22 @@ function ChatTab() {
                   ),
                 )}
               </div>
-              <ChatComposer
-                onSend={(txt) => void send(txt)}
-                placeholder={t('agent.chat.placeholder')}
-                sending={sending}
-              />
+              {isMobile ? (
+                <MobileComposer
+                  onSend={(txt) => void send(txt)}
+                  placeholder={t('agent.chat.placeholder')}
+                  sending={sending}
+                  showVoiceToggle={false}
+                  showAudioInput={false}
+                  showEmoji={false}
+                />
+              ) : (
+                <ChatComposer
+                  onSend={(txt) => void send(txt)}
+                  placeholder={t('agent.chat.placeholder')}
+                  sending={sending}
+                />
+              )}
             </>
           )
         }

@@ -25,9 +25,9 @@ interface ChatComposerProps {
 // 全局通用聊天输入框。草稿态自管理(每次按键只重渲染本小块,不波及上层消息列表),
 // Enter 发送、Shift+Enter 换行。好友聊天 / agent 知识对话 / agent 任务共用同一套。
 // 结构对齐微信桌面端:一个描边圆角盒子,文本区在上、工具栏在盒内底部,发送按钮在右下。
+// 输入框不渲染 placeholder(产品要求:所有对话输入框无输入提示,桌面/移动一致)。
 function ChatComposer({
   onSend,
-  placeholder,
   disabled = false,
   sending = false,
   sendLabel,
@@ -65,7 +65,6 @@ function ChatComposer({
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           rows={inputRows}
-          placeholder={placeholder}
           disabled={disabled}
         />
         <div className={styles.toolbar}>

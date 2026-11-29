@@ -309,6 +309,9 @@ const en: LocaleSchema = {
 
   // Interactive H5 mini-games (standalone gameView, decoupled from rag agent)
   game: {
+    menu: 'Menu',
+    menuList: 'Games',
+    menuChat: 'Chat history',
     refresh: 'Refresh',
     newGame: 'New Game',
     share: 'Share',

@@ -6,8 +6,11 @@
 // 首次进入无会话 → 自动创建默认会话并选中。底部终端面板为服务端日志占位(P2 接入)。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatComposer from '@/globalComponents/chatComposer';
+import MobileComposer from '@/globalComponents/mobileComposer';
 import MessageBubble from '@/globalComponents/messageBubble';
+import DropdownMenu from '@/globalComponents/dropdownMenu';
 import { useToast } from '@/globalComponents/toast';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n';
 import {
   createGameSession,
@@ -56,6 +59,9 @@ function GamePanel() {
   // 当前激活会话的同步镜像:异步回调(setTimeout/loadDetail/事件流)里读它,
   // 防止切会话/刷新后过期回调把旧会话的状态写回面板。
   const activeIdRef = useRef<number | null>(null);
+  // 移动端:三栏收进菜单,单视图切换。'game' 试玩 / 'sessions' 作品列表 / 'chat' 对话历史
+  const isMobile = useIsMobile();
+  const [mobileView, setMobileView] = useState<'game' | 'sessions' | 'chat'>('game');
 
   // 分享:生成/复用公开试玩链接并复制到剪贴板(链接不带 access_token,发给别人免登录可玩)
   const onShare = async () => {
@@ -154,6 +160,8 @@ function GamePanel() {
     setTimeline([]);
     setGenDone(false);
     setBusy(false);
+    // 移动端:从作品列表页选中后回到试玩视图
+    if (isMobile) setMobileView('game');
     void activateSession(s.sessionId);
   };
 
@@ -170,6 +178,8 @@ function GamePanel() {
       setTimeline([]);
       setGenDone(false);
       setDetail(null);
+      // 移动端:新建后回到试玩视图
+      if (isMobile) setMobileView('game');
       void activateSession(created.sessionId);
     } catch (e) {
       toast.err(`${t('game.loadFail')}: ${e instanceof Error ? e.message : String(e)}`);
@@ -322,158 +332,239 @@ function GamePanel() {
     }
   };
 
+  // ── 共用渲染块:作品列表项 / 对话消息 / 试玩主区(桌面栏与移动全屏页复用) ──
+  const sessionItems = (
+    <>
+      {listState === 'loading' && <div className={styles.empty}>…</div>}
+      {listState === 'error' && (
+        <div className={styles.listError}>
+          {t('game.loadFail')}
+          <button type="button" className={styles.retryBtn} onClick={() => void loadSessions()}>
+            {t('game.retry')}
+          </button>
+        </div>
+      )}
+      {listState === 'ready' && sessions.length === 0 && (
+        <div className={styles.empty}>{t('game.emptyList')}</div>
+      )}
+      {listState === 'ready' && sessions.map((s) => (
+        <div
+          key={s.sessionId}
+          className={`${styles.gameItem} ${activeId === s.sessionId ? styles.gameItemActive : ''}`}
+          onClick={() => selectSession(s)}
+        >
+          <div className={styles.gameTitle}>{s.title}</div>
+          <div className={styles.gameMeta}>{new Date(s.updatedAt).toLocaleString()}</div>
+        </div>
+      ))}
+    </>
+  );
+
+  const chatMessages = (
+    <>
+      {detail != null && detail.messages.length === 0 && (
+        <div className={styles.chatEmpty}>{t('game.chat.firstSay')}</div>
+      )}
+      {detail != null && detail.messages.map((m: GameMessage) => (
+        <div key={m.id} className={`${styles.msgRow} ${m.role === 'user' ? styles.msgRowSelf : ''}`}>
+          <MessageBubble role={m.role === 'user' ? 'self' : 'other'} content={m.content} />
+        </div>
+      ))}
+      {busy && (
+        <div className={styles.msgRow}>
+          <MessageBubble role="other" content={t('game.thinking')} />
+        </div>
+      )}
+      <div ref={msgEndRef} />
+    </>
+  );
+
+  const mainContent = hasProduct ? (
+    <div className={styles.playerWrap}>
+      <div className={styles.playerBar}>
+        <span className={styles.playerTitle}>{detail?.session.title}</span>
+        {/* 分享按钮:复制公开试玩链接(不带 access_token,免登录可玩);
+            原"新窗口打开"携带 AT,存在 token 泄漏风险,已移除。 */}
+        <button type="button" className={styles.openLink} onClick={() => void onShare()}>
+          {t('game.share')}
+        </button>
+      </div>
+      <iframe
+        className={styles.player}
+        title={detail?.session.title}
+        src={gamePlayUrl(activeId!, refreshAt)}
+      />
+    </div>
+  ) : (
+    <div className={styles.genBody}>
+      <div className={styles.hint}>{t('game.firstHint')}</div>
+      {timeline.length > 0 && (
+        <ol className={styles.timeline}>
+          {timeline.map((it) => (
+            <li
+              key={it.id}
+              className={styles.tlItem}
+              data-state={TERMINAL_EVENTS.includes(it.type) ? (it.type === 'run_completed' ? 'ok' : 'err') : ''}
+            >
+              <span className={styles.tlText}>{it.detail}</span>
+            </li>
+          ))}
+          {!genDone && busy && (
+            <li className={styles.tlItem}><span className={styles.tlText}>{t('game.thinking')}</span></li>
+          )}
+        </ol>
+      )}
+    </div>
+  );
+
+  // 作品操作(生成新游戏 + 刷新):桌面放左栏头部,移动放独立顶栏
+  const topActions = (
+    <div className={styles.listActions}>
+      <button
+        type="button"
+        className={styles.newGameBtn}
+        disabled={busy}
+        onClick={() => void handleNewSession()}
+      >
+        {t('game.newGame')}
+      </button>
+      <button type="button" className={styles.refreshBtn} onClick={() => void loadSessions()}>
+        {t('game.refresh')}
+      </button>
+    </div>
+  );
+
   return (
     <div className={styles.wrap}>
-      <div className={styles.body}>
-        {/* 左:作品列表(可拖拽缩放) */}
-        <aside className={styles.gameList} style={{ width: leftWidth }}>
-          <div className={styles.listHead}>
-            <div className={styles.listActions}>
-              <button
-                type="button"
-                className={styles.newGameBtn}
-                disabled={busy}
-                onClick={() => void handleNewSession()}
-              >
-                {t('game.newGame')}
-              </button>
-              <button type="button" className={styles.refreshBtn} onClick={() => void loadSessions()}>
-                {t('game.refresh')}
-              </button>
-            </div>
-          </div>
-          <div className={styles.listScroll}>
-            {listState === 'loading' && <div className={styles.empty}>…</div>}
-            {listState === 'error' && (
-              <div className={styles.listError}>
-                {t('game.loadFail')}
-                <button type="button" className={styles.retryBtn} onClick={() => void loadSessions()}>
-                  {t('game.retry')}
-                </button>
-              </div>
-            )}
-            {listState === 'ready' && sessions.length === 0 && (
-              <div className={styles.empty}>{t('game.emptyList')}</div>
-            )}
-            {listState === 'ready' && sessions.map((s) => (
-              <div
-                key={s.sessionId}
-                className={`${styles.gameItem} ${activeId === s.sessionId ? styles.gameItemActive : ''}`}
-                onClick={() => selectSession(s)}
-              >
-                <div className={styles.gameTitle}>{s.title}</div>
-                <div className={styles.gameMeta}>{new Date(s.updatedAt).toLocaleString()}</div>
-              </div>
-            ))}
-          </div>
-        </aside>
-        <div
-          className={styles.resizer}
-          onMouseDown={startDrag('left')}
-          role="separator"
-          aria-orientation="vertical"
-        />
-
-        {/* 中:游戏运行效果(唯一输出区,无输入框) */}
-        <section className={styles.main}>
-          {hasProduct ? (
-            <div className={styles.playerWrap}>
-              <div className={styles.playerBar}>
-                <span className={styles.playerTitle}>{detail?.session.title}</span>
-                {/* 分享按钮:复制公开试玩链接(不带 access_token,免登录可玩);
-                    原"新窗口打开"携带 AT,存在 token 泄漏风险,已移除。 */}
-                <button type="button" className={styles.openLink} onClick={() => void onShare()}>
-                  {t('game.share')}
-                </button>
-              </div>
-              <iframe
-                className={styles.player}
-                title={detail?.session.title}
-                src={gamePlayUrl(activeId!, refreshAt)}
-              />
-            </div>
-          ) : (
-            <div className={styles.genBody}>
-              <div className={styles.hint}>{t('game.firstHint')}</div>
-              {timeline.length > 0 && (
-                <ol className={styles.timeline}>
-                  {timeline.map((it) => (
-                    <li
-                      key={it.id}
-                      className={styles.tlItem}
-                      data-state={TERMINAL_EVENTS.includes(it.type) ? (it.type === 'run_completed' ? 'ok' : 'err') : ''}
-                    >
-                      <span className={styles.tlText}>{it.detail}</span>
-                    </li>
-                  ))}
-                  {!genDone && busy && (
-                    <li className={styles.tlItem}><span className={styles.tlText}>{t('game.thinking')}</span></li>
-                  )}
-                </ol>
-              )}
-            </div>
-          )}
-        </section>
-
-        <div
-          className={styles.resizer}
-          onMouseDown={startDrag('right')}
-          role="separator"
-          aria-orientation="vertical"
-        />
-
-        {/* 右:对话面板(全页面唯一输入区:首轮生成 + 多轮修改) */}
-        <aside className={styles.chatPanel} style={{ width: rightWidth }}>
-          <div className={styles.chatHead}>
-            <span>{t('game.chat.title')}</span>
-          </div>
-          <div className={styles.chatScroll}>
-            {detail != null && detail.messages.length === 0 && (
-              <div className={styles.chatEmpty}>{t('game.chat.firstSay')}</div>
-            )}
-            {detail != null && detail.messages.map((m: GameMessage) => (
-              <div key={m.id} className={`${styles.msgRow} ${m.role === 'user' ? styles.msgRowSelf : ''}`}>
-                <MessageBubble role={m.role === 'user' ? 'self' : 'other'} content={m.content} />
-              </div>
-            ))}
-            {busy && (
-              <div className={styles.msgRow}>
-                <MessageBubble role="other" content={t('game.thinking')} />
-              </div>
-            )}
-            <div ref={msgEndRef} />
-          </div>
-          <ChatComposer
-            onSend={(text) => void handleSend(text)}
-            placeholder={t('game.chat.placeholder')}
-            sending={busy}
-            sendLabel={t('game.chat.send')}
+      {/* 移动端顶栏:作品操作 + 菜单入口(会话列表/对话历史收进菜单) */}
+      {isMobile && (
+        <div className={styles.mobileTopBar}>
+          {topActions}
+          <DropdownMenu
+            items={[
+              { key: 'sessions', label: t('game.menuList'), icon: 'icon-folder', onClick: () => setMobileView('sessions') },
+              { key: 'chat', label: t('game.menuChat'), icon: 'icon-message', onClick: () => setMobileView('chat') },
+            ]}
+            trigger={<i className="iconfont icon-menu" />}
+            triggerClassName={styles.menuBtn}
           />
-        </aside>
-      </div>
+        </div>
+      )}
 
-      {/* 底部:终端面板(服务端运行时日志;P2 接口,当前占位;顶部可拖拽调高) */}
-      <div className={`${styles.terminal} ${terminalOpen ? styles.terminalOpen : ''}`}>
-        <div
-          className={styles.terminalResizer}
-          onMouseDown={startDrag('terminal')}
-          role="separator"
-          aria-orientation="horizontal"
-        />
-        <button type="button" className={styles.terminalHead} onClick={() => setTerminalOpen((v) => !v)}>
-          <span className={styles.terminalCaret}>{terminalOpen ? '▾' : '▸'}</span>
-          <span>{t('game.terminal.title')}</span>
-          <span className={styles.terminalBadge}>{t('game.terminal.soon')}</span>
-        </button>
-        {terminalOpen && (
-          <div className={styles.terminalBody} style={{ height: terminalHeight }}>
-            <div className={styles.terminalPlaceholder}>
-              <div className={styles.terminalLine}>$ {t('game.terminal.placeholder')}</div>
-              <div className={styles.terminalLineDim}>{t('game.terminal.plan')}</div>
-            </div>
-          </div>
+      <div className={styles.body}>
+        {isMobile ? (
+          <>
+            {/* 试玩视图(默认):游戏区 + 底部常驻输入框(首轮生成/多轮修改) */}
+            {mobileView === 'game' && (
+              <section className={styles.main}>
+                {mainContent}
+                <MobileComposer
+                  onSend={(text) => void handleSend(text)}
+                  placeholder={t('game.chat.placeholder')}
+                  sending={busy}
+                  sendLabel={t('game.chat.send')}
+                  showVoiceToggle={false}
+                  showAudioInput={false}
+                  showEmoji={false}
+                />
+              </section>
+            )}
+            {/* 作品列表全屏页 */}
+            {mobileView === 'sessions' && (
+              <section className={styles.mobilePage}>
+                <div className={styles.mobilePageHead}>
+                  <button
+                    type="button"
+                    className={styles.mobileBack}
+                    aria-label="back"
+                    onClick={() => setMobileView('game')}
+                  />
+                  <span>{t('game.menuList')}</span>
+                </div>
+                <div className={styles.listScroll}>{sessionItems}</div>
+              </section>
+            )}
+            {/* 对话历史全屏页:只读展示历史消息,输入在主界面常驻输入框 */}
+            {mobileView === 'chat' && (
+              <section className={styles.mobilePage}>
+                <div className={styles.mobilePageHead}>
+                  <button
+                    type="button"
+                    className={styles.mobileBack}
+                    aria-label="back"
+                    onClick={() => setMobileView('game')}
+                  />
+                  <span>{t('game.menuChat')}</span>
+                </div>
+                <div className={styles.chatScroll}>{chatMessages}</div>
+              </section>
+            )}
+          </>
+        ) : (
+          <>
+            {/* 左:作品列表(可拖拽缩放) */}
+            <aside className={styles.gameList} style={{ width: leftWidth }}>
+              <div className={styles.listHead}>{topActions}</div>
+              <div className={styles.listScroll}>{sessionItems}</div>
+            </aside>
+            <div
+              className={styles.resizer}
+              onMouseDown={startDrag('left')}
+              role="separator"
+              aria-orientation="vertical"
+            />
+
+            {/* 中:游戏运行效果(唯一输出区,无输入框) */}
+            <section className={styles.main}>{mainContent}</section>
+
+            <div
+              className={styles.resizer}
+              onMouseDown={startDrag('right')}
+              role="separator"
+              aria-orientation="vertical"
+            />
+
+            {/* 右:对话面板(全页面唯一输入区:首轮生成 + 多轮修改) */}
+            <aside className={styles.chatPanel} style={{ width: rightWidth }}>
+              <div className={styles.chatHead}>
+                <span>{t('game.chat.title')}</span>
+              </div>
+              <div className={styles.chatScroll}>{chatMessages}</div>
+              <ChatComposer
+                onSend={(text) => void handleSend(text)}
+                placeholder={t('game.chat.placeholder')}
+                sending={busy}
+                sendLabel={t('game.chat.send')}
+              />
+            </aside>
+          </>
         )}
       </div>
+
+      {/* 桌面:底部终端面板(服务端运行时日志;P2 接口,当前占位;顶部可拖拽调高) */}
+      {!isMobile && (
+        <div className={`${styles.terminal} ${terminalOpen ? styles.terminalOpen : ''}`}>
+          <div
+            className={styles.terminalResizer}
+            onMouseDown={startDrag('terminal')}
+            role="separator"
+            aria-orientation="horizontal"
+          />
+          <button type="button" className={styles.terminalHead} onClick={() => setTerminalOpen((v) => !v)}>
+            <span className={styles.terminalCaret}>{terminalOpen ? '▾' : '▸'}</span>
+            <span>{t('game.terminal.title')}</span>
+            <span className={styles.terminalBadge}>{t('game.terminal.soon')}</span>
+          </button>
+          {terminalOpen && (
+            <div className={styles.terminalBody} style={{ height: terminalHeight }}>
+              <div className={styles.terminalPlaceholder}>
+                <div className={styles.terminalLine}>$ {t('game.terminal.placeholder')}</div>
+                <div className={styles.terminalLineDim}>{t('game.terminal.plan')}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
