@@ -29,7 +29,7 @@ dev: env keys deps middleware
 	( cd web && pnpm start ) & \
 	wait
 
-# 只起中间件(postgres + redis + minio)
+# 只起中间件(postgres + redis + minio + livekit SFU)
 middleware:
 	$(COMPOSE) -f $(DEV_COMPOSE) up -d
 

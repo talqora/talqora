@@ -50,22 +50,43 @@ func handleGetFriendList(c *gin.Context) {
 	}
 	uid, _ := strconv.ParseInt(id, 10, 64)
 	p := pageOf(c)
-	res, err := friendSvc.ListFriends(c.Request.Context(), uid, p)
+	keyword := strings.TrimSpace(c.Query("keyword"))
+
+	var (
+		items   []repo.Friend
+		hasMore bool
+		next    int64
+		err     error
+	)
+	if keyword != "" {
+		// 按关键词搜索好友:不受分页已加载数据限制(通讯录/发起群聊共用)。
+		items, err = friendSvc.SearchFriends(c.Request.Context(), uid, keyword, 50)
+	} else {
+		var res repo.Result[repo.Friend]
+		res, err = friendSvc.ListFriends(c.Request.Context(), uid, p)
+		if err == nil {
+			items = res.Items
+			hasMore = res.HasMore
+			next = res.Next
+		}
+	}
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "获取好友列表失败"})
 		return
 	}
+
 	ids := map[string]*string{}
 	infos := map[string]gin.H{}
-	for _, f := range res.Items {
+	for _, f := range items {
 		key := strconvFormatInt(f.UserID)
 		ids[key] = f.Remark
 		infos[key] = gin.H{"username": f.Username, "avatar": f.Avatar, "gender": f.Gender}
 	}
 	data := gin.H{"friendId": ids, "friendInfo": infos}
-	if p.Limit > 0 {
-		data["hasMore"] = res.HasMore
-		data["nextAfter"] = res.Next
+	// 搜索结果是完整命中的一批,不再返回分页游标;普通列表才带分页信息。
+	if keyword == "" && p.Limit > 0 {
+		data["hasMore"] = hasMore
+		data["nextAfter"] = next
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 }

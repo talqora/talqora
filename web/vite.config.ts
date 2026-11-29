@@ -67,6 +67,14 @@ export default defineConfig(({ command }) => ({
         ws: true,
         changeOrigin: true,
       },
+      // 多人会议 SFU:浏览器在 https 页面下不能直连 ws://localhost:7880(mixed content),
+      // dev 用同源 wss://localhost:5173/livekit 反代到 LiveKit(:7880),与生产 nginx 同拓扑。
+      '/livekit': {
+        target: 'http://127.0.0.1:7880',
+        ws: true,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/livekit/, ''),
+      },
     },
   },
   resolve: {

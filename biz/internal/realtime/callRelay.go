@@ -32,6 +32,14 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 			if callType == "" {
 				callType = "voice"
 			}
+			// 会议与 1v1 互斥:会议中不发起、不响铃(媒体设备与带宽都已被会议占用)。
+			if service.UserInActiveConference(ctx, uctx.UserID) {
+				return UplinkResult{Status: 200, Body: map[string]any{"type": "call:error", "message": "会议中,无法发起通话"}}
+			}
+			if service.UserInActiveConference(ctx, calleeID) {
+				metrics.CallEventsTotal.WithLabelValues("busy").Inc()
+				return UplinkResult{Status: 200, Body: map[string]any{"type": "call:busy", "data": map[string]any{"callId": callID}}}
+			}
 			created, err := service.TryCreateSession(ctx, &service.CallSession{
 				CallID:       callID,
 				CallerID:     uctx.UserID,
@@ -78,7 +86,7 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 				}
 			}()
 			return UplinkResult{Status: 204}
-			}
+		}
 
 	case "call:accept":
 		{
@@ -221,6 +229,9 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 // HandleDisconnect 断连通知:属主设备掉线 → reconnecting → 通知对端 → grace 窗内无人 rejoin 则结束。
 // (callRelay.ts:152-172;epoch 校验使在途 grace 定时器跨副本失效。)
 func HandleDisconnect(ctx context.Context, userID int64, deviceID string, logger *slog.Logger) {
+	// 会议:设备掉线即摘除参与者(多人在场,不设 grace),再走 1v1 的 grace 逻辑。
+	HandleConferenceDisconnect(ctx, userID, deviceID)
+
 	callID, err := service.GetUserCall(ctx, userID)
 	if err != nil || callID == "" {
 		return

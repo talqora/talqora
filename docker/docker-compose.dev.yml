@@ -46,6 +46,22 @@ services:
       retries: 10
     networks: [our-chat]
 
+  # 多人会议 SFU(LiveKit):dev 模式,媒体面独立于业务进程。
+  # 浏览器不能从 https 页面直连 ws://localhost:7880(mixed content),
+  # 因此 dev 走 Vite 反代 wss://localhost:5173/livekit → :7880(见 web/vite.config.ts)。
+  # --node-ip 127.0.0.1:容器内的 ICE 候选必须是宿主可回连的环回地址(仅本机开发成立)。
+  # 生产部署请去掉 --dev、配置真实 API key/secret,并用 nginx 终结 TLS。
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: our-chat-livekit
+    restart: unless-stopped
+    command: ['--dev', '--bind', '0.0.0.0', '--node-ip', '127.0.0.1']
+    ports:
+      - '7880:7880'      # http/ws 信令
+      - '7881:7881'      # ICE over TCP 兜底
+      - '7882:7882/udp'  # WebRTC 媒体
+    networks: [our-chat]
+
   # 对象存储:开发用 LocalStack 的 S3(生产用腾讯云 COS,不起本容器)。
   # 为什么不是 MinIO:minio/minio 已从 Docker Hub 下架(2025 年起 pull 报 access denied,
   # quay.io/minio/minio 需登录),会让 `make middleware` 直接失败。

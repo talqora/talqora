@@ -92,6 +92,10 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       # token 计费:agent-server 上报/查询用的共享内部令牌(与 agent-server 侧一致)
       BILLING_INTERNAL_TOKEN: ${BILLING_INTERNAL_TOKEN:-dev-billing-token}
+      # 多人会议 SFU:签发 LiveKit 入场令牌(URL 是浏览器可访问的 wss 地址)
+      LIVEKIT_URL: ${LIVEKIT_URL:?LIVEKIT_URL 未设置（应由 CI 写入 .env）}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY 未设置（应由 CI 写入 .env）}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET 未设置（应由 CI 写入 .env）}
     # 生产 OAuth 私钥由服务器 keys/ 只读挂载（Action 写入，不进镜像/仓库）。
     volumes:
       - ./keys:/app/keys:ro
@@ -172,6 +176,31 @@ services:
       - ./certbot-www:/var/www/certbot:ro
     # 加入 oc-shared，让 nginx 能同源反代到 agent-rag-http:3101（/agent/）
     networks: [our-chat, oc-shared]
+
+  # ── LiveKit:多人会议 SFU(媒体面)──
+  #   · 信令(7880)只在 compose 内网,由 nginx 以 https/wss 反代 /livekit/ 暴露;
+  #   · 媒体走 UDP 7882(主) + TCP 7881(兜底),必须在云安全组与 firewalld 放行;
+  #   · node-ip 必须是服务器公网 IP,否则 ICE 候选给客户端的是容器内网地址,媒体打不通;
+  #   · keys 必须与 biz 的 LIVEKIT_API_KEY/SECRET 完全一致(同一对 key 签发与校验);
+  #   · 镜像固定版本,避免 latest 漂移导致线上行为变化。
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    container_name: our-chat-livekit
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # LiveKit 读取的外部 key 列表,格式 "key: secret"
+      LIVEKIT_KEYS: '${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}'
+    command:
+      - --bind
+      - 0.0.0.0
+      - --node-ip
+      - ${LIVEKIT_EXTERNAL_IP:?LIVEKIT_EXTERNAL_IP 未设置（服务器公网 IP,应由 CI 写入 .env）}
+    ports:
+      - '7881:7881'      # ICE over TCP 兜底
+      - '7882:7882/udp'  # WebRTC 媒体
+    networks: [our-chat]
 
   # ── coturn:STUN/TURN,给 WebRTC 音视频做 NAT 穿透(异网络/对称 NAT 的兜底中继)──
   #   · host 网络:relay 要在真实网络上动态开一段 UDP 端口,bridge 的 NAT 会把 relay 地址搞乱 → 必须 host。

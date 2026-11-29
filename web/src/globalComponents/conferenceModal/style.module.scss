@@ -1,0 +1,767 @@
+// 多人会议弹窗：跟随项目微信风格（浅色卡片 + 微信绿 + 细分隔线）。
+// 视频画面本身仍是深色内容区（与微信视频通话一致），但窗口、标题、控制条、成员面板全部走主题变量，
+// 这样浅色/深色主题下都不会突兀。
+
+.confModal {
+  :global(.ant-modal-content) {
+    padding: 0;
+    border-radius: $radius-md;
+    overflow: hidden;
+    background: var(--surface);
+    box-shadow: $shadow-lg;
+  }
+  :global(.ant-modal-body) {
+    padding: 0;
+  }
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: min(78vh, 820px);
+  color: var(--text-1);
+  background: var(--main-bg);
+}
+
+// ── 顶部信息条 ──
+.stageHeader {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px 10px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.groupName {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-1);
+}
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.metaDot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.headerRight {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+// 全屏:左上角返回 + 顶栏全屏入口
+.fsBack,
+.headerIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background $dur-fast ease, color $dur-fast ease;
+}
+.fsBack {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--divider);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 15px;
+
+  &:hover {
+    background: var(--button-hover, rgba(0, 0, 0, 0.08));
+  }
+}
+.headerIconBtn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 17px;
+
+  &:hover {
+    background: var(--surface-2);
+    color: var(--text-1);
+  }
+}
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: $brand-wechat;
+  box-shadow: 0 0 0 4px $brand-wechat-soft;
+  animation: confPulse 2s ease-in-out infinite;
+}
+.timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.capacity {
+  font-size: 11px;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border: 1px solid var(--divider);
+  border-radius: $radius-pill;
+  padding: 3px 9px;
+}
+
+// ── 宫格 ──
+.grid {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px 92px;
+  overflow-y: auto;
+  @include wc-scrollbar;
+}
+.gridFocused {
+  gap: 0;
+  overflow: hidden;
+}
+
+// 移动端:方形 tile,一页最多 2×2;按页切换,不再把每个人压成长条。
+.gridMobile {
+  align-content: center;
+
+  .tile {
+    aspect-ratio: 1 / 1;
+  }
+}
+.gridMobilePaged {
+  padding-bottom: 120px;
+}
+// 聚焦时 tile 要铺满舞台,不能被方形比例限制
+.gridFocused .tile {
+  aspect-ratio: auto;
+}
+
+.tile {
+  position: relative;
+  min-height: 0;
+  border-radius: $radius-sm;
+  overflow: hidden;
+  background: #1c1c1c;
+  border: 1px solid var(--divider);
+  transition: border-color $dur-fast ease, box-shadow $dur-fast ease;
+
+  &.speaking {
+    border-color: $brand-wechat;
+    box-shadow: 0 0 0 2px $brand-wechat-soft;
+  }
+}
+.tileClickable {
+  cursor: zoom-in;
+  &:focus-visible {
+    outline: 2px solid $brand-wechat;
+    outline-offset: 2px;
+  }
+  &[data-focused='true'] {
+    cursor: zoom-out;
+  }
+}
+
+.tileVideo,
+.tileVideoHidden,
+.tileVideoContain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #101010;
+}
+.tileVideoContain {
+  object-fit: contain;
+}
+.tileVideoHidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+// 聚焦:单画面铺满舞台,左上角提供退出入口
+.focusExit {
+  position: absolute;
+  top: 72px;
+  left: 18px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: $radius-pill;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background $dur-fast ease;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.72);
+  }
+}
+
+// 聚焦时其他人的音频(隐藏,不参与布局)
+.audioSink {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tileFallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #1c1c1c;
+
+  img {
+    width: 64px;
+    height: 64px;
+    border-radius: 6px;
+    object-fit: cover;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+}
+.camOffHint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.tileBottom {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.tileName {
+  max-width: 64%;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hostTag {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: $brand-wechat-soft;
+  border: 1px solid rgba(7, 193, 96, 0.35);
+  color: $brand-wechat;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.micOff {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fa5151;
+  color: #fff;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.tileConn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: rgba(250, 81, 81, 0.9);
+  color: #fff;
+  font-size: 10px;
+}
+
+// ── 底部控制条（微信通话样式：浅色圆角条 + 圆形灰按钮 + 红色挂断）──
+.controls {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: $radius-pill;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  box-shadow: $shadow-md;
+}
+
+.ctrlBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 18px;
+  cursor: pointer;
+  transition: background $dur-fast ease, transform $dur-fast ease;
+
+  &:hover {
+    background: var(--button-hover, rgba(0, 0, 0, 0.08));
+  }
+  &:active {
+    transform: scale(0.94);
+  }
+  &.danger {
+    background: #fa5151;
+    color: #fff;
+    &:hover {
+      background: #e04848;
+    }
+  }
+  &.on {
+    background: $brand-wechat-soft;
+    color: $brand-wechat;
+  }
+}
+.ctrlBadge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: $brand-wechat;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+}
+.leaveBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 18px;
+  border: none;
+  border-radius: $radius-pill;
+  background: #fa5151;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background $dur-fast ease;
+
+  &:hover {
+    background: #e04848;
+  }
+  :global(.anticon) {
+    transform: rotate(135deg);
+    font-size: 17px;
+  }
+}
+
+// ── 右侧面板（成员 / 邀请）──
+.sidePanel {
+  position: absolute;
+  z-index: 5;
+  top: 64px;
+  right: 12px;
+  bottom: 88px;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  border-radius: $radius-sm;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  box-shadow: $shadow-md;
+  overflow: hidden;
+}
+.sideHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+  border-bottom: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+.sideClose {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 14px;
+  &:hover {
+    color: var(--text-1);
+  }
+}
+.sideList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px 10px;
+  @include wc-scrollbar;
+}
+.sideRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 4px;
+  &:hover {
+    background: var(--sidebar-selected);
+  }
+  img {
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+}
+.sideName {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sideMuted {
+  color: #fa5151;
+  font-size: 13px;
+}
+// ── 发起中 / 加入中:独立紧凑面板 ──
+.joiningPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 30px 24px;
+  color: var(--text-1);
+  background: var(--surface);
+}
+.joiningAvatar {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: $brand-wechat-soft;
+  color: $brand-wechat;
+
+  i {
+    font-size: 34px;
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: 18px;
+    object-fit: cover;
+  }
+}
+.joiningPulse {
+  position: absolute;
+  inset: -6px;
+  border-radius: 24px;
+  border: 2px solid rgba(7, 193, 96, 0.28);
+  animation: confPulse 1.8s ease-in-out infinite;
+}
+.joiningTitle {
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+.joiningDesc {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.5;
+  text-align: center;
+}
+.joiningMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  border: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.joiningMetaName {
+  max-width: 180px;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.joiningMetaDot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.joiningStatus {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.joiningSpinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--divider);
+  border-top-color: $brand-wechat;
+  animation: confSpin 0.9s linear infinite;
+}
+.joiningCancel {
+  width: 100%;
+  height: 40px;
+  margin-top: 10px;
+  border: 1px solid var(--divider);
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background $dur-fast ease, border-color $dur-fast ease;
+
+  &:hover {
+    background: var(--button-hover, rgba(0, 0, 0, 0.06));
+    border-color: var(--text-3);
+  }
+  &:active {
+    transform: scale(0.99);
+  }
+}
+.joiningTip {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+// ── 已结束覆盖层 ──
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--surface);
+}
+.overlayTitle {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.overlayText {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+// ── 工具 ──
+.hidden {
+  display: none;
+}
+
+@keyframes confSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes confPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+// ── 移动端 ──
+@include mobile {
+  .confModal {
+    max-width: calc(100vw - 20px);
+    margin: 0 auto;
+    :global(.ant-modal-content) {
+      border-radius: 16px;
+      overflow: hidden;
+    }
+  }
+  .stage {
+    // 不铺满整屏:上下留白,会议像一张悬浮卡片
+    height: min(80dvh, 660px);
+  }
+  .stageHeader {
+    padding: 12px 12px 8px;
+  }
+  .capacity {
+    display: none;
+  }
+  .grid {
+    padding: 6px 8px 86px;
+    gap: 6px;
+  }
+  .pager {
+    position: absolute;
+    left: 50%;
+    bottom: 74px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 6px;
+    border-radius: $radius-pill;
+    background: var(--surface);
+    border: 1px solid var(--divider);
+    box-shadow: $shadow-md;
+    transform: translateX(-50%);
+  }
+  .pagerBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-1);
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: var(--surface-2);
+    }
+    &:disabled {
+      opacity: 0.28;
+      cursor: default;
+    }
+  }
+  .pagerText {
+    min-width: 44px;
+    text-align: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+  .sidePanel {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    top: 58px;
+    bottom: 80px;
+  }
+  .controls {
+    bottom: 12px;
+    gap: 8px;
+    padding: 7px 10px;
+  }
+  .ctrlBtn {
+    width: 42px;
+    height: 42px;
+    font-size: 16px;
+  }
+  .leaveBtn {
+    height: 42px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .gridFocused {
+    padding: 8px 10px 84px;
+  }
+  .focusExit {
+    top: 62px;
+    left: 12px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+  .joiningPanel {
+    padding: 26px 20px 22px;
+  }
+  .joiningMetaName {
+    max-width: 140px;
+  }
+}
+
+// ── 全屏(桌面/移动共用):占满视口,左上角返回退出 ──
+.confModalFullscreen {
+  max-width: 100vw;
+
+  :global(.ant-modal-content) {
+    height: 100dvh;
+    border-radius: 0;
+    overflow: hidden;
+  }
+  :global(.ant-modal-body) {
+    height: 100dvh;
+  }
+  .stage {
+    height: 100dvh;
+  }
+
+  @include mobile {
+    .stageHeader {
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+  }
+}

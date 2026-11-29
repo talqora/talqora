@@ -66,6 +66,28 @@
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+    .item_badge {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 16px;
+        padding: 0 6px;
+        border-radius: 8px;
+        background: $brand-wechat-soft;
+        color: $brand-wechat;
+        font-size: 10px;
+        line-height: 16px;
+        white-space: nowrap;
+
+        &::before {
+            content: '';
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+    }
     .item_time {
         flex-shrink: 0;
         font-size: 0.6875rem;
@@ -106,5 +128,10 @@
     }
     .item_content {
         color: rgba(255, 255, 255, 0.75);
+    }
+    // 选中行是绿底:会议标签改成半透明白,保证对比度
+    .item_badge {
+        background: rgba(255, 255, 255, 0.2);
+        color: #fff;
     }
 }

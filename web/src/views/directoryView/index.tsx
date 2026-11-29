@@ -6,7 +6,7 @@ import type { RootState } from '@/store/rootStore';
 import DisplayItem from '@/globalComponents/displayItem';
 import SearchHeader from '@/globalComponents/searchHeader';
 import DropdownMenu from '@/globalComponents/dropdownMenu';
-import { searchUser, replyFriendReq, getFriendListPage, getFriendReqsPage } from '@/globalApi/friendApi';
+import { searchUser, replyFriendReq, getFriendListPage, getFriendReqsPage, searchFriends, type FriendPage } from '@/globalApi/friendApi';
 import CreateGroupModal from '@/globalComponents/createGroupModal';
 import AddFriendModal from '@/globalComponents/addFriendModal';
 import { setFriendReqStatus } from '@/store/friendStore';
@@ -15,6 +15,30 @@ import { addGlobalFriend, addGlobalFriendInfo } from '@/store/chatStore';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar, searchUserIcon } from '@/assets/images';
 import { useLang } from '@/i18n';
+interface ContactRow {
+    id: number;
+    username: string;
+    avatar?: string;
+    remark: string | null;
+}
+
+// 把 /user/getFriendList 的 map 形态统一成数组行(键集可能不连续)。
+const mapFriendRows = (d?: FriendPage): ContactRow[] => {
+    if (!d) return [];
+    const ids = d.friendId as unknown as Record<string, string | null>;
+    return Object.keys(ids)
+        .map((k) => {
+            const id = Number(k);
+            return {
+                id,
+                username: d.friendInfo[id]?.username ?? '',
+                avatar: d.friendInfo[id]?.avatar ?? undefined,
+                remark: ids[k] ?? null,
+            };
+        })
+        .sort((a, b) => a.id - b.id);
+};
+
 function DirectoryView() {
     const { t } = useLang();
     const [activeFriend, setActiveFriend] = useState<{ friendId: number, remark: string | null } | null>(null);
@@ -41,6 +65,9 @@ function DirectoryView() {
     };
     // 搜索
     const [searchValue, setSearchValue] = useState('');
+    // 服务端好友搜索结果(关键词 + 行);本地过滤只作为请求返回前的即时反馈。
+    const [serverSearch, setServerSearch] = useState<{ keyword: string; rows: ContactRow[] } | null>(null);
+    const [searchingContacts, setSearchingContacts] = useState(false);
     //绑定搜索值
     const handleSearchChange = (value: string) => {
         setSearchValue(value);
@@ -142,7 +169,7 @@ function DirectoryView() {
     const PAGE = 50;
     const [reqOpen, setReqOpen] = useState(false);       // 新朋友分组展开态
     const [contactsOpen, setContactsOpen] = useState(true); // 联系人分组展开态
-    const [contacts, setContacts] = useState<Array<{ id: number; username: string; avatar?: string; remark: string | null }>>([]);
+    const [contacts, setContacts] = useState<ContactRow[]>([]);
     const [hasMore, setHasMore] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const cursorRef = useRef(0);
@@ -219,9 +246,47 @@ function DirectoryView() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reqOpen]);
 
-    // 搜索:已加载的部分本地过滤(服务端搜索走「添加好友」那条链路)
-    const visibleContacts = searchValue
-        ? contacts.filter((c) => (c.remark || c.username).includes(searchValue))
+    // 通讯录搜索:输入即走服务端(防抖 250ms),搜索范围是「我的全部好友」,不再局限于已加载分页。
+    // 未返回前先用本地匹配做即时反馈,返回后以服务端结果为准;清空关键词恢复分页列表。
+    useEffect(() => {
+        if (isAddingFriend || !userId) {
+            setServerSearch(null);
+            setSearchingContacts(false);
+            return;
+        }
+        const kw = searchValue.trim();
+        if (!kw) {
+            setServerSearch(null);
+            setSearchingContacts(false);
+            return;
+        }
+        let alive = true;
+        setSearchingContacts(true);
+        const timer = setTimeout(() => {
+            searchFriends(Number(userId), kw, 50)
+                .then((res) => {
+                    if (!alive) return;
+                    setServerSearch({ keyword: kw, rows: mapFriendRows(res.data) });
+                })
+                .catch(() => {
+                    if (alive) setServerSearch({ keyword: kw, rows: [] });
+                })
+                .finally(() => {
+                    if (alive) setSearchingContacts(false);
+                });
+        }, 250);
+        return () => {
+            alive = false;
+            clearTimeout(timer);
+        };
+    }, [searchValue, isAddingFriend, userId]);
+
+    const trimmedSearch = searchValue.trim();
+    const localMatches = trimmedSearch
+        ? contacts.filter((c) => (c.remark || c.username).toLowerCase().includes(trimmedSearch.toLowerCase()))
+        : contacts;
+    const visibleContacts = trimmedSearch
+        ? (serverSearch?.keyword === trimmedSearch ? serverSearch.rows : localMatches)
         : contacts;
 
     // 统一滚动容器(「新朋友」+「联系人」共用一个滚动条):滚到底部时补下一页。
@@ -348,11 +413,16 @@ function DirectoryView() {
                                     <i className={contactsOpen ? directoryViewStyle.chevron_down : directoryViewStyle.chevron_right} />
                                     <span>{t('directory.contacts')}</span>
                                     <span className={directoryViewStyle.group_count}>
-                                        {hasMore ? `${contacts.length}+` : contacts.length}
+                                        {trimmedSearch
+                                            ? visibleContacts.length
+                                            : (hasMore ? `${contacts.length}+` : contacts.length)}
                                     </span>
                                 </div>
                                 {contactsOpen && (
                                     <div className={directoryViewStyle.vlist}>
+                                        {trimmedSearch && searchingContacts && (
+                                            <div className={directoryViewStyle.loading_row}>{t('common.loading')}</div>
+                                        )}
                                         {visibleContacts.map((c) => (
                                             <DisplayItem
                                                 key={c.id}
@@ -365,7 +435,12 @@ function DirectoryView() {
                                                 avatar={c.avatar ? buildServerUrl(c.avatar) : defaultAvatar}
                                             />
                                         ))}
-                                        {loadingMore && (
+                                        {trimmedSearch && !searchingContacts && visibleContacts.length === 0 && (
+                                            <div className={directoryViewStyle.noResult}>
+                                                <p>{t('directory.noResult')}</p>
+                                            </div>
+                                        )}
+                                        {!trimmedSearch && loadingMore && (
                                             <div className={directoryViewStyle.loading_row}>{t('common.loading')}</div>
                                         )}
                                     </div>

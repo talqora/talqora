@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/our-chat/biz/internal/repo"
 )
@@ -26,6 +27,15 @@ func SingleConvID(a, b int64) string {
 
 func (s *FriendService) ListFriends(ctx context.Context, uid int64, p repo.Page) (repo.Result[repo.Friend], error) {
 	return s.repo.ListFriends(ctx, uid, p)
+}
+
+// SearchFriends 好友内模糊搜索:空关键词返回空,避免误把全量好友当搜索结果。
+func (s *FriendService) SearchFriends(ctx context.Context, uid int64, keyword string, limit int) ([]repo.Friend, error) {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return []repo.Friend{}, nil
+	}
+	return s.repo.SearchFriends(ctx, uid, keyword, limit)
 }
 
 func (s *FriendService) ListReqs(ctx context.Context, uid int64, p repo.Page) (repo.Result[repo.FriendReq], error) {

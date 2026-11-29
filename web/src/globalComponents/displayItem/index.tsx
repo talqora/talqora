@@ -21,6 +21,8 @@ interface DisplayItemProps {
     title: string;
     content: string;
     time?: string; // 右上角时间(会话列表用;通讯录不传)
+    // 标题行状态标签(如"会议中");不传则不渲染
+    badge?: string;
     isActive?: boolean;
     // 紧凑行:通讯录用(微信通讯录行高 ~44,比会话行 64 更密)
     compact?: boolean;
@@ -38,11 +40,13 @@ interface DisplayItemProps {
  * @param {DisplayItemProps} props - 组件属性
  * @returns {JSX.Element} - 渲染的React元素
  */
-function DisplayItem({ id, avatar, title, content, time, isActive, handleClick = () => {}, style, compact }: DisplayItemProps) {
+function DisplayItem({ id, avatar, title, content, time, badge, isActive, handleClick = () => {}, style, compact }: DisplayItemProps) {
     return (
         // 外层容器，根据isActive状态添加active类名
         <div
             className={`${styles.display_item} ${compact ? styles.compact : ''} ${isActive ? styles.active : ''}`}
+            data-conversation-id={id || undefined}
+            data-meeting={badge ? 'true' : 'false'}
             onClick={() => { handleClick(id); }}
             style={{backgroundColor: style?.backgroundColor}}
         >
@@ -54,6 +58,7 @@ function DisplayItem({ id, avatar, title, content, time, isActive, handleClick =
             <div className={styles.item_content_container}>
                 <div className={styles.item_row}>
                     <div className={styles.item_title}>{title}</div>
+                    {badge && <span className={styles.item_badge}>{badge}</span>}
                     {time && <div className={styles.item_time}>{time}</div>}
                 </div>
                 {/* 内容文本，仅在content存在时渲染 */}

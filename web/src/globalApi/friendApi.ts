@@ -28,6 +28,10 @@ export interface FriendPage {
 export const getFriendListPage = (id: number, after: number, limit = 50) => {
     return get<FriendPage>(`/user/getFriendList/${id}`, { params: { after, limit } });
 }
+// 好友内模糊搜索(用户名/昵称/备注/id):服务端搜索,不受前端已加载分页限制。
+export const searchFriends = (id: number, keyword: string, limit = 50) => {
+    return get<FriendPage>(`/user/getFriendList/${id}`, { params: { keyword, limit } });
+}
 // 查询用户信息(按 用户名 / 手机号 / 用户ID;keyword 原样传字符串,后端做多字段匹配)
 export const searchUser = ({keyword, userId}: {keyword: string | number, userId: number}) => {
     return get<SearchUserResponse>(`/user/searchUser`, { params: { keyword, userId } });

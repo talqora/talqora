@@ -94,6 +94,88 @@
             color: var(--text-1);
         }
     }
+    // 群聊会议入口:图标 + 进行中人数角标
+    .conf_entry {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+    }
+    .conf_badge {
+        position: absolute;
+        top: -6px;
+        right: -10px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background: $brand-wechat;
+        color: #fff;
+        font-size: 10px;
+        line-height: 16px;
+        text-align: center;
+        pointer-events: none;
+    }
+    // 会议进行中胶囊:占位于消息列表与输入框之间,永远在输入框正上方、左对齐。
+    .conf_capsule_bar {
+        flex-shrink: 0;
+        display: flex;
+        padding: 6px 16px 8px;
+    }
+    .conf_capsule {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        padding: 7px 12px 7px 10px;
+        border: 1px solid var(--divider);
+        border-radius: $radius-pill;
+        background: var(--surface);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        color: var(--text-1);
+        text-align: left;
+        cursor: pointer;
+        transition: transform $dur-fast ease, box-shadow $dur-fast ease;
+        &:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+        }
+    }
+    .conf_capsule_dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: $brand-wechat;
+        box-shadow: 0 0 0 3px $brand-wechat-soft;
+        flex-shrink: 0;
+        animation: confCapsulePulse 2s ease-in-out infinite;
+    }
+    .conf_capsule_avatar {
+        width: 24px;
+        height: 24px;
+        border-radius: 4px;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+    .conf_capsule_text {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.2;
+        font-size: 12px;
+        color: var(--text-1);
+        min-width: 0;
+        em {
+            font-style: normal;
+            font-size: 11px;
+            color: var(--text-3);
+        }
+    }
+    .conf_capsule_join {
+        margin-left: 4px;
+        color: $brand-wechat;
+        font-size: 12px;
+        font-weight: 500;
+        flex-shrink: 0;
+    }
     // 消息列表
     .chat_body {
         flex: 1;
@@ -230,12 +312,28 @@
     }
 }
 
+@keyframes confCapsulePulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.45;
+    }
+}
+
 // ─── 移动端(≤768px):列表↔详情单屏切换(微信手机布局) ───
 // 桌面端会话列表与聊天窗左右并排;移动端窄屏改为单屏:
 // 无选中会话(/chat)显示列表,选中(/chat/:id)整屏显示聊天并露出返回按钮。
 @include mobile {
     .chat_view_container {
         position: relative;
+    }
+    .conf_capsule_bar {
+        padding: 4px 12px 6px;
+    }
+    .conf_capsule {
+        padding: 6px 10px 6px 8px;
     }
     .chat_view_left {
         width: 100%;

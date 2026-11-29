@@ -8,6 +8,7 @@ import useGlobalMessageListener from '@/hooks/useGlobalMessageListener';
 import useAppResync from '@/hooks/useAppResync';
 import { useLogout } from '@/hooks/useLogout';
 import CallModal from '@/globalComponents/callModal';
+import ConferenceModal from '@/globalComponents/conferenceModal';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
 import { useLang } from '@/i18n';
@@ -181,6 +182,8 @@ function Layout() {
             
             {/* 语音通话弹窗 */}
             <CallModal />
+            {/* 群聊多人会议弹窗(常驻:负责接收邀请与会议舞台) */}
+            <ConferenceModal />
         </div>
     )
 }

@@ -45,6 +45,8 @@ func HandleUplink(ctx context.Context, raw []byte, uctx UplinkContext) UplinkRes
 		return handleReadReport(ctx, env.Data, uctx)
 	case len(env.Type) > 5 && env.Type[:5] == "call:":
 		return HandleCallEvent(ctx, env.Type, uctx, env.Data)
+	case len(env.Type) > 5 && env.Type[:5] == "conf:":
+		return HandleConferenceEvent(ctx, env.Type, uctx, env.Data)
 	default:
 		return UplinkResult{Status: 400, Body: map[string]any{"type": "message.error", "message": "不支持的上行类型: " + env.Type}}
 	}

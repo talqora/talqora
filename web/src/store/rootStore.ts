@@ -7,6 +7,7 @@ import UserReducer from './userStore'; // 导入 reducer
 import chatReducer from './chatStore'; // 同上
 import friendReqReducer from './friendStore'; // 同上
 import callReducer from './callStore';
+import conferenceReducer from './conferenceStore';
 
 const rootPersistConfig = {
   key: 'root',
@@ -20,6 +21,7 @@ const rootReducers = {
   chat: chatReducer,
   friendReq: friendReqReducer,
   call: callReducer,
+  conference: conferenceReducer,
 };
 // 合并所有reducer
 const rootReducer = combineReducers(rootReducers);

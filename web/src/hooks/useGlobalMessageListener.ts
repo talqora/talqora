@@ -89,8 +89,9 @@ export function createMessageHandler(
       }));
     }
     dispatch(addLastMessage({ conversationId: msg.conversationId, message: msg }));
-    // 消息提示音。注：大多数现代浏览器禁止在用户与页面交互（点击/键盘）之前自动播放音频
-    audio?.play();
+    // 消息提示音。会议记录(发起/结束)不是聊天,不响提示音。
+    // 注：大多数现代浏览器禁止在用户与页面交互（点击/键盘）之前自动播放音频
+    if (msg.type !== 'conference') audio?.play();
   };
 }
 

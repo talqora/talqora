@@ -14,7 +14,9 @@ import DisplayItem from '@/globalComponents/displayItem';
 import SearchHeader from '@/globalComponents/searchHeader';
 import FileUploader from '@/globalComponents/fileUploader';
 import { useCall } from '@/hooks/useCall';
+import { useConference } from '@/hooks/useConference';
 import type { CallUser, CallType } from '@/globalType/call';
+import type { ConfMediaType } from '@/globalType/conference';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
 import type { FileItem } from '@/utils/upload';
@@ -44,12 +46,22 @@ function ChatView() {
     // 导致类型变成 PersistPartial<RootState>，类型推断不再直接有 chat 属性(实际上能获取正确值，但类型推断报错)
     // 以下使用any类型，避免类型推断报错，但并非最佳实践
     const globalConversations = useSelector((state: RootState) => state.chat.globalConversations); // 从redux中获取全局会话列表
+    const globalUserConversations = useSelector((state: RootState) => state.chat.globalUserConversations); // 用户会话状态(含 lastActivity)
     const globalFriendInfoList = useSelector((state: RootState) => state.chat.globalFriendInfoList); // 从redux中获取全局好友信息列表
     const globalFriendList = useSelector((state: RootState) => state.chat.globalFriendList); // 好友备注表(friendId -> remark)
     const lastMessages = useSelector((state: RootState) => state.chat.lastMessages); // 从redux中获取最后一条消息
+    // 群聊多人会议:listen=false —— 全局 WS 监听由常驻的 ConferenceModal 负责,这里只做发起/加入。
+    // 必须在会话排序前调用:排序要用 activeByConversation 做"会议中置顶"。
+    const {
+        state: confState,
+        startConference,
+        joinConference,
+        queryActive,
+    } = useConference({ listen: false });
     // 展示名:有备注优先备注,否则用户名
     const friendDisplayName = (friendId: number) => globalFriendList[friendId] || globalFriendInfoList[friendId]?.username;
     const [callSheetOpen, setCallSheetOpen] = useState(false); // 视频/语音通话选择弹层(移动端)
+    const [confSheetOpen, setConfSheetOpen] = useState(false); // 群聊多人会议类型选择弹层
     const chatBodyRef = useRef<HTMLDivElement>(null); // 消息列表的ref，用来实现滚动
     // 点他人头像弹出的好友资料卡(fixed 定位 + 点击外部关闭)
     const [friendCard, setFriendCard] = useState<{ friendId: number; top: number; left: number } | null>(null);
@@ -128,6 +140,11 @@ function ChatView() {
     const isGroupConv = (id: string) => id.startsWith('group_');
     const groupIdOf = (id: string) => Number(id.split('_')[1]);
     const [groupInfo, setGroupInfo] = useState<GroupInfo | null>(null);
+    // 群消息发送者昵称:优先群成员信息(非好友也能显示),再回退好友资料。
+    const groupMemberName = (senderId: number): string => {
+        const member = groupInfo?.members.find((m) => m.userId === senderId);
+        return member?.nickname || member?.username || globalFriendInfoList[senderId]?.username || '';
+    };
     // 右侧群资料面板(微信:头部「⋯」展开)
     const [infoOpen, setInfoOpen] = useState(false);
 
@@ -213,13 +230,56 @@ function ChatView() {
         setSearchValue(value);
     }
     const keyword = searchValue.trim().toLowerCase();
-    const visibleConversations = Object.values(globalConversations).filter((item: Conversation) => {
-        if (!keyword) return true;
-        const name = isGroupConv(item.id)
-            ? (item.title || '')
-            : (friendDisplayName(parseConversationId(item.id)) || '');
-        return name.toLowerCase().includes(keyword);
-    });
+    // 会议记录消息(type=conference):客户端按 extra 本地化,避免后端写死中文。
+    const conferenceRecordText = (msg: Message): string => {
+        if (msg.type !== 'conference') return msg.content || '';
+        const extra = (msg.extra ?? {}) as {
+            conferenceEvent?: string;
+            mediaType?: string;
+            reason?: string;
+        };
+        const media = extra.mediaType === 'voice'
+            ? t('conference.recordVoice')
+            : t('conference.recordVideo');
+        if (extra.conferenceEvent === 'started') {
+            return t('conference.recordStarted', { media });
+        }
+        if (extra.conferenceEvent === 'ended') {
+            return extra.reason === 'empty'
+                ? t('conference.recordEndedAuto', { media })
+                : t('conference.recordEnded', { media });
+        }
+        return msg.content || '';
+    };
+    // 会话活跃时间:新消息 > 用户会话 lastActivity(状态变化) > 会话 updatedAt/createdAt。
+    // 微信的会话列表按最近活跃倒序;Redux 里是 map,必须显式排序,不能依赖插入顺序。
+    const lastActivityById = new Map(globalUserConversations.map((uc) => [uc.conversationId, uc.lastActivity]));
+    const conversationActivity = (id: string): number => {
+        const last = lastMessages[id];
+        if (last) {
+            const t = Date.parse(last.timestamp || last.createdAt || '');
+            if (!Number.isNaN(t)) return t;
+        }
+        const raw = lastActivityById.get(id) || globalConversations[id]?.updatedAt || globalConversations[id]?.createdAt;
+        const t = Date.parse(raw || '');
+        return Number.isNaN(t) ? 0 : t;
+    };
+    // 进行中的会议置顶:会议是实时状态,不应被新消息挤下去;结束后恢复按活跃时间排序。
+    const hasActiveMeeting = (id: string): boolean => !!confState.activeByConversation[id];
+    const visibleConversations = Object.values(globalConversations)
+        .filter((item: Conversation) => {
+            if (!keyword) return true;
+            const name = isGroupConv(item.id)
+                ? (item.title || '')
+                : (friendDisplayName(parseConversationId(item.id)) || '');
+            return name.toLowerCase().includes(keyword);
+        })
+        .sort((a: Conversation, b: Conversation) => {
+            const aMeeting = hasActiveMeeting(a.id) ? 1 : 0;
+            const bMeeting = hasActiveMeeting(b.id) ? 1 : 0;
+            if (aMeeting !== bMeeting) return bMeeting - aMeeting;
+            return conversationActivity(b.id) - conversationActivity(a.id);
+        });
     // 按钮点击事件
     const handleClickHeaderIcon = (method: string) => {
         switch(method) {
@@ -296,6 +356,11 @@ function ChatView() {
             console.warn(t('chat.errors.noActiveConversation'));
             return;
         }
+        // 群聊:1v1 通话入口改为多人会议(不支持对单个群成员发起私密通话)。
+        if (isGroupConv(activeConversation)) {
+            openGroupConference();
+            return;
+        }
         const friendId = parseConversationId(activeConversation);
         const friendInfo = globalFriendInfoList[friendId];
         if (!friendInfo) {
@@ -317,6 +382,15 @@ function ChatView() {
 
     // 渲染消息内容的函数
     const renderMessageContent = (msg: Message, isSelf: boolean) => {
+        // 会议记录:按普通发送者消息展示(群聊里显示发起人昵称 + 一条会议文本)
+        if (msg.type === 'conference') {
+            return (
+                <MessageBubble
+                    role={isSelf ? 'self' : 'other'}
+                    content={conferenceRecordText(msg)}
+                />
+            );
+        }
         // 文件消息
         if (msg.type === 'file' && msg.fileInfo) {
             const { fileName = '', fileSize = 0, fileUrl = '', fileType = '' } = msg.fileInfo;
@@ -382,6 +456,51 @@ function ChatView() {
 
     const { initiateCall } = useCall();
 
+    // 进入群聊时查询是否有进行中的会议(群头部入口 + 人数角标)。
+    useEffect(() => {
+        if (activeConversation && isGroupConv(activeConversation)) {
+            queryActive(activeConversation);
+        }
+    }, [activeConversation, queryActive]);
+
+    const activeConf = activeConversation ? confState.activeByConversation[activeConversation] : undefined;
+    const inConference = confState.status === 'active' || confState.status === 'joining';
+    // 会议胶囊里的主持人头像(群成员信息可能尚未加载,回退默认头像)
+    const confHostMember = activeConf && groupInfo
+        ? groupInfo.members.find((m) => m.userId === activeConf.hostId)
+        : undefined;
+
+
+    // 群头部"会议"入口:已在会议中不重复入会;有进行中会议直接加入,否则先选会议类型。
+    const openGroupConference = () => {
+        if (!activeConversation || !isGroupConv(activeConversation)) return;
+        if (inConference) return;
+        if (activeConf) {
+            joinConference(activeConf.roomId, activeConf.mediaType, groupInfo?.name);
+            return;
+        }
+        setConfSheetOpen(true);
+    };
+    const startGroupConference = (mediaType: ConfMediaType) => {
+        if (!activeConversation || !isGroupConv(activeConversation)) return;
+        const name = globalConversations[activeConversation]?.title
+            || groupInfo?.name
+            || t('group.defaultName');
+        startConference(activeConversation, mediaType, name);
+        setConfSheetOpen(false);
+    };
+    // 群聊头部两个按钮(语音/视频):有进行中会议直接加入,否则按对应类型发起会议。
+    // 交互与单聊保持一致——点哪个图标就是哪种通话,不再弹二次选择。
+    const startOrJoinGroupConference = (mediaType: ConfMediaType) => {
+        if (!activeConversation || !isGroupConv(activeConversation)) return;
+        if (inConference) return;
+        if (activeConf) {
+            joinConference(activeConf.roomId, activeConf.mediaType, groupInfo?.name);
+            return;
+        }
+        startGroupConference(mediaType);
+    };
+
     // 给指定好友发起通话(语音/视频)
     const callFriend = (friendId: number, callType: CallType) => {
         const info = globalFriendInfoList[friendId];
@@ -420,8 +539,11 @@ function ChatView() {
     const handleMobilePanel = (method: string) => {
         switch (method) {
             case 'album': handleClickFile(); break;
-            // 视频通话:弹出「视频通话 / 语音通话」选择,而非直接发起(微信交互)
-            case 'videoCall': setCallSheetOpen(true); break;
+            // 视频通话:群聊弹「视频会议 / 语音会议」,单聊弹「视频通话 / 语音通话」
+            case 'videoCall':
+                if (activeConversation && isGroupConv(activeConversation)) setConfSheetOpen(true);
+                else setCallSheetOpen(true);
+                break;
             default: console.log('[chat panel]', method); // 占位:拍摄/位置/红包/礼物/转账/语音输入/表情
         }
     };
@@ -439,18 +561,34 @@ function ChatView() {
                             const group = isGroupConv(item.id);
                             const fid = parseConversationId(item.id);
                             const last = lastMessages[item.id];
-                            const lastSender = last ? (globalFriendInfoList[last.senderId]?.username ?? '') : '';
+                            const lastSender = last
+                                ? (group && item.id === activeConversation
+                                    ? groupMemberName(last.senderId)
+                                    : (globalFriendInfoList[last.senderId]?.username ?? ''))
+                                : '';
                             const friendAvatar = globalFriendInfoList[fid]?.avatar
                                 ? buildServerUrl(globalFriendInfoList[fid].avatar ?? '')
                                 : defaultAvatar;
+                            // 群内会议是实时状态:列表预览改为"视频/语音会议 · N 人在会议中",并加"会议中"标签。
+                            const meeting = group ? confState.activeByConversation[item.id] : undefined;
+                            const lastText = last
+                                ? (last.type === 'conference' ? conferenceRecordText(last) : (last.content ?? ''))
+                                : '';
+                            const lastContent = group && lastSender
+                                ? `${lastSender}: ${lastText}`
+                                : lastText;
+                            const content = meeting
+                                ? `${meeting.mediaType === 'video' ? t('conference.videoMeeting') : t('conference.voiceMeeting')} · ${meeting.participantCount} ${t('conference.peopleIn')}`
+                                : lastContent;
                             return (
                                 <DisplayItem
                                     key={item.id}
                                     id={item.id}
                                     avatar={group ? defaultAvatar : friendAvatar}
                                     title={group ? (item.title || t('group.defaultName')) : friendDisplayName(fid)}
-                                    content={group && lastSender ? `${lastSender}: ${last?.content ?? ''}` : (last?.content ?? '')}
+                                    content={content}
                                     time={last ? formatMsgTime(last) : undefined}
+                                    badge={meeting ? t('conference.meetingBadge') : undefined}
                                     isActive={activeConversation === item.id}
                                     handleClick={handleClickConversation}
                                 />
@@ -478,16 +616,32 @@ function ChatView() {
                             </span>
                             {/* 右侧动作:微信桌面端的 语音通话 / 视频通话 / 更多 三件套(移动端只留 ⋯) */}
                             <div className={chatViewStyle.header_actions}>
+                                {/* 语音 / 视频两个按钮与单聊一致:群聊点它们走多人会议(有进行中会议则直接加入) */}
                                 <i
                                     className={`iconfont icon-phone ${chatViewStyle.header_icon}`}
+                                    data-testid="conf-entry-voice"
                                     title={t('chat.iconLabels.voice')}
-                                    onClick={handleClickVoice}
+                                    onClick={
+                                        isGroupConv(activeConversation)
+                                            ? () => startOrJoinGroupConference('voice')
+                                            : handleClickVoice
+                                    }
                                 />
-                                <i
-                                    className={`iconfont icon-videocameraadd ${chatViewStyle.header_icon}`}
-                                    title={t('chat.iconLabels.video')}
-                                    onClick={handleClickVideo}
-                                />
+                                <span className={chatViewStyle.conf_entry}>
+                                    <i
+                                        className={`iconfont icon-videocameraadd ${chatViewStyle.header_icon}`}
+                                        data-testid="conf-entry"
+                                        title={t('chat.iconLabels.video')}
+                                        onClick={
+                                            isGroupConv(activeConversation)
+                                                ? () => startOrJoinGroupConference('video')
+                                                : handleClickVideo
+                                        }
+                                    />
+                                    {isGroupConv(activeConversation) && activeConf && (
+                                        <span className={chatViewStyle.conf_badge}>{activeConf.participantCount}</span>
+                                    )}
+                                </span>
                                 {/* ⋯ 展开右侧群资料面板(群聊);单聊暂不接功能 */}
                                 <i
                                     className={`iconfont icon-ellipsis ${chatViewStyle.more_btn}`}
@@ -508,13 +662,17 @@ function ChatView() {
                                 const isSelf = msg.senderId === userId;
                                 const inGroup = isGroupConv(activeConversation!);
                                 const friendId = parseConversationId(activeConversation!);
-                                // 群聊:头像取「发送者」的;单聊取会话对方的
+                                // 群聊:头像取「发送者」的(优先群成员信息,非好友也能显示);单聊取会话对方
                                 const peerId = inGroup ? msg.senderId : friendId;
-                                const avatarSrc = isSelf
-                                    ? (userAvatar ? buildServerUrl(userAvatar) : defaultAvatar)
-                                    : (globalFriendInfoList[peerId]?.avatar ? buildServerUrl(globalFriendInfoList[peerId].avatar) : defaultAvatar);
+                                const memberAvatar = inGroup
+                                    ? groupInfo?.members.find((m) => m.userId === msg.senderId)?.avatar
+                                    : undefined;
+                                const avatarPath = isSelf
+                                    ? userAvatar
+                                    : (memberAvatar || globalFriendInfoList[peerId]?.avatar);
+                                const avatarSrc = avatarPath ? buildServerUrl(avatarPath) : defaultAvatar;
                                 return (
-                                    <div className={chatViewStyle.msg_item}>
+                                    <div className={chatViewStyle.msg_item} data-testid="chat-message">
                                         {shouldShowTime(messages, index) && (
                                             <div className={chatViewStyle.time_sep}>{formatMsgTime(msg)}</div>
                                         )}
@@ -528,7 +686,7 @@ function ChatView() {
                                             <div className={chatViewStyle.msg_main}>
                                                 {isGroupConv(activeConversation!) && !isSelf && (
                                                     <div className={chatViewStyle.msg_sender}>
-                                                        {globalFriendInfoList[msg.senderId]?.username ?? ''}
+                                                        {groupMemberName(msg.senderId)}
                                                     </div>
                                                 )}
                                                 {renderMessageContent(msg, isSelf)}
@@ -538,6 +696,31 @@ function ChatView() {
                                 )
                             }}
                         />
+                        {/* 会议进行中胶囊:固定在输入框正上方、左对齐;未入会成员点击即入会 */}
+                        {activeConversation && isGroupConv(activeConversation) && activeConf && !inConference && (
+                            <div className={chatViewStyle.conf_capsule_bar}>
+                                <button
+                                    type="button"
+                                    className={chatViewStyle.conf_capsule}
+                                    data-testid="conf-capsule"
+                                    onClick={() => joinConference(activeConf.roomId, activeConf.mediaType, groupInfo?.name)}
+                                >
+                                    <span className={chatViewStyle.conf_capsule_dot} />
+                                    <img
+                                        className={chatViewStyle.conf_capsule_avatar}
+                                        src={confHostMember?.avatar ? buildServerUrl(confHostMember.avatar) : defaultAvatar}
+                                        alt=""
+                                    />
+                                    <span className={chatViewStyle.conf_capsule_text}>
+                                        {activeConf.mediaType === 'video'
+                                            ? t('conference.videoMeeting')
+                                            : t('conference.voiceMeeting')}
+                                        <em>{activeConf.participantCount} {t('conference.peopleIn')}</em>
+                                    </span>
+                                    <span className={chatViewStyle.conf_capsule_join}>{t('conference.join')}</span>
+                                </button>
+                            </div>
+                        )}
                         {/* 输入框:移动端用微信式输入栏 + ＋面板,桌面端用工具条 Composer */}
                         {isMobile ? (
                             <MobileComposer
@@ -600,6 +783,15 @@ function ChatView() {
                 items={[
                     { label: t('chat.panel.videoCall'), icon: 'icon-video', onClick: () => startCallWithFriend('video') },
                     { label: t('chat.panel.voiceCall'), icon: 'icon-phone', onClick: () => startCallWithFriend('voice') },
+                ]}
+            />
+            {/* 群聊多人会议类型选择 */}
+            <ActionSheet
+                open={confSheetOpen}
+                onClose={() => setConfSheetOpen(false)}
+                items={[
+                    { label: t('conference.videoMeeting'), icon: 'icon-video', onClick: () => startGroupConference('video') },
+                    { label: t('conference.voiceMeeting'), icon: 'icon-phone', onClick: () => startGroupConference('voice') },
                 ]}
             />
             {/* 点他人头像弹出的好友资料卡 */}

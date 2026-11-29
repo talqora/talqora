@@ -16,20 +16,20 @@
   },
   "size-limit": [
     {
-      "name": "全部 JS（brotli）",
+      "name": "全部 JS（brotli，含 LiveKit SFU SDK）",
       "path": "dist/assets/*.js",
-      "limit": "410 KB"
+      "limit": "660 KB"
     },
     {
       "name": "全部 CSS（brotli）",
       "path": "dist/assets/*.css",
-      "limit": "12 KB"
+      "limit": "28 KB"
     }
   ],
   "dependencies": {
     "@ant-design/icons": "^6.0.0",
-    "@talqora/agent-contracts": "^0.2.0",
     "@reduxjs/toolkit": "^2.8.2",
+    "@talqora/agent-contracts": "^0.2.0",
     "@types/crypto-js": "^4.2.2",
     "antd": "^5.26.3",
     "antd-img-crop": "^4.25.0",
@@ -37,6 +37,7 @@
     "crypto-js": "^4.2.0",
     "i18next": "^26.3.1",
     "i18next-browser-languagedetector": "^8.2.1",
+    "livekit-client": "^2.25.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-easy-crop": "^5.4.2",

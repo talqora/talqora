@@ -455,7 +455,7 @@ components:
         seq: { type: integer, format: int64, nullable: true }
         clientMsgId: { type: string, nullable: true }
         content: { type: string }
-        type: { type: string, description: 'text | image | file | video | audio | system' }
+        type: { type: string, description: 'text | image | file | video | audio | system | conference' }
         status: { type: string, nullable: true }
         mentions:
           type: array

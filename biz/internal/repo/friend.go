@@ -46,6 +46,8 @@ type FriendReq struct {
 // FriendRepo 好友域的数据访问接口(只做 SQL 与映射,不含业务规则)。
 type FriendRepo interface {
 	ListFriends(ctx context.Context, uid int64, p Page) (Result[Friend], error)
+	// SearchFriends 在我的好友里按用户名/昵称/备注/id 模糊搜索(不受分页加载限制)。
+	SearchFriends(ctx context.Context, uid int64, keyword string, limit int) ([]Friend, error)
 	ListReqs(ctx context.Context, uid int64, p Page) (Result[FriendReq], error)
 	SearchUser(ctx context.Context, keyword string) (UserCard, error)
 	HasRelation(ctx context.Context, uid, fid int64) (bool, error)
@@ -93,6 +95,41 @@ func (friendRepo) ListFriends(ctx context.Context, uid int64, p Page) (Result[Fr
 		out = append(out, f)
 	}
 	return paginate(out, p.Limit, func(f Friend) int64 { return f.UserID }), rows.Err()
+}
+
+// SearchFriends 好友内模糊搜索:用户名 / 昵称 / 备注 / 好友 ID。
+// 用于通讯录与「发起群聊」的任意搜索——不再依赖前端已加载的分页数据。
+func (friendRepo) SearchFriends(ctx context.Context, uid int64, keyword string, limit int) ([]Friend, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	var idKw any
+	if n, err := parseInt64(keyword); err == nil {
+		idKw = n
+	}
+	q := `SELECT f.friend_id, u.username, u.avatar, u.gender, f.remark
+		FROM friendships f JOIN users u ON u.id = f.friend_id
+		WHERE f.user_id = $1
+		  AND (u.username ILIKE $2
+		       OR COALESCE(u.nickname, '') ILIKE $2
+		       OR COALESCE(f.remark, '') ILIKE $2
+		       OR ($3::bigint IS NOT NULL AND f.friend_id = $3))
+		ORDER BY f.friend_id
+		LIMIT $4`
+	rows, err := db.RO().Query(ctx, q, uid, "%"+keyword+"%", idKw, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Friend
+	for rows.Next() {
+		var f Friend
+		if err := rows.Scan(&f.UserID, &f.Username, &f.Avatar, &f.Gender, &f.Remark); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }
 
 func (friendRepo) ListReqs(ctx context.Context, uid int64, p Page) (Result[FriendReq], error) {

@@ -52,6 +52,13 @@ chmod 644 keys/oauth-private-prod.pem
   echo "TURN_SECRET=${TURN_SECRET:-}"
   echo "TURN_HOST=$(printf '%s' "${WEB_PUBLIC_ORIGIN}" | sed -E 's#^[a-z]+://##; s#[:/].*$##')"
   echo "TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}"
+  # 多人会议 SFU(LiveKit):biz 签发令牌、LiveKit 服务端校验,必须同一对 key。
+  # URL 给浏览器直连(https 页面要求 wss),经 nginx /livekit 反代到 livekit:7880。
+  # 未显式配置时用 WEB_PUBLIC_ORIGIN 派生(wss://<host>/livekit)。
+  echo "LIVEKIT_URL=${LIVEKIT_URL:-$(printf '%s' "${WEB_PUBLIC_ORIGIN}" | sed -E 's#^https#wss#')/livekit}"
+  echo "LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-}"
+  echo "LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-}"
+  echo "LIVEKIT_EXTERNAL_IP=${LIVEKIT_EXTERNAL_IP:-${TURN_EXTERNAL_IP:-}}"
   # coturn 用 host 网络会把 docker 网桥/回环也当中继地址,必须锁到真实私网网卡(默认路由源地址),
   # 否则中继落在 172.x → 对外不可达、通话打不通。取默认路由的 src IP。
   echo "TURN_LISTENING_IP=$(ip route get 1.1.1.1 2>/dev/null | grep -oE 'src [0-9.]+' | awk '{print $2}')"
