@@ -163,9 +163,10 @@ function Tokens() {
       key: 'dailyCostLimit',
       width: 140,
       align: 'right',
+      // 0 = 不限额(默认),正数 = 限额
       render: (v: number | null) => (
-        <span className={v === null ? styles.limitUnlimited : styles.limit}>
-          {v === null ? t('admin.tokens.unlimited') : `$${v}`}
+        <span className={v === null || v === 0 ? styles.limitUnlimited : styles.limit}>
+          {v === null || v === 0 ? t('admin.tokens.unlimited') : `$${v}`}
         </span>
       ),
     },

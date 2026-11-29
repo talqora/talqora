@@ -34,7 +34,7 @@ type UserUsageRow struct {
 	Username              string
 	Email                 *string
 	IsAdmin               bool
-	DailyCostLimit        *float64 // nil = 不限额
+	DailyCostLimit        *float64 // 0 = 不限额,正数 = 限额
 	TodayPromptTokens     int64
 	TodayCompletionTokens int64
 	TodayCost             float64
@@ -63,9 +63,9 @@ type AdminRepo interface {
 	GetInviteCode(ctx context.Context, code string) (*InviteCodeRow, error)
 	// ListUsersWithUsage 全量用户 + 今日/累计用量。
 	ListUsersWithUsage(ctx context.Context) ([]UserUsageRow, error)
-	// SetDailyCostLimit 设置用户每日费用限额(nil = 不限额)。
+	// SetDailyCostLimit 设置用户每日费用限额(0 = 不限额)。
 	SetDailyCostLimit(ctx context.Context, userID int64, limit *float64) error
-	// GetUserDailyCostLimit 读用户的每日限额(nil = 不限额)。
+	// GetUserDailyCostLimit 读用户的每日限额(0 = 不限额)。
 	GetUserDailyCostLimit(ctx context.Context, userID int64) (*float64, error)
 	// UpsertUsage 把本次用量累加进今日行,返回累加后的今日用量。
 	UpsertUsage(ctx context.Context, userID int64, promptTokens, completionTokens int64, cost float64) (DailyUsage, error)

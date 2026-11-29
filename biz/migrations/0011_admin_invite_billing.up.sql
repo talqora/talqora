@@ -1,9 +1,9 @@
 -- 0011_admin_invite_billing:管理员标记 + 邀请码注册 + 每日 token 计费额度
 -- 需求:注册必须邀请码;管理员页面(邀请码管理/token 管理);每账号每日 AI 费用限额。
 
--- 1) users:管理员标记 + 每日费用限额(NULL = 不限额)
+-- 1) users:管理员标记 + 每日费用限额(0 = 不限额,正数 = 限额)
 ALTER TABLE "users" ADD COLUMN "is_admin" BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE "users" ADD COLUMN "daily_cost_limit" NUMERIC(18,6);
+ALTER TABLE "users" ADD COLUMN "daily_cost_limit" NUMERIC(18,6) NOT NULL DEFAULT 0;
 
 -- 2) 邀请码表:管理员一键生成;注册时校验成功后原子标记为 used(废弃)
 CREATE TABLE "invite_codes" (

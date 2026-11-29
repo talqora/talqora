@@ -89,10 +89,24 @@ func ListUsersWithUsage(ctx context.Context) ([]repo.UserUsageRow, error) {
 	return adminRepo.ListUsersWithUsage(ctx)
 }
 
-// SetUserDailyCostLimit 设置每日费用限额(nil = 不限额)。
+// minPositiveLimit 列是 NUMERIC(18,6):小于 0.000001 的正数会被四舍五入成 0,
+// 语义上变成「不限额」,静默放大风险(管理员以为设了极小额度,实际不限)。
+// 因此 < 0.000001 的正数直接拒绝,要求显式用 0 表示不限额。
+const minPositiveLimit = 0.000001
+
+// SetUserDailyCostLimit 设置每日费用限额(0 或 nil = 不限额,正数 = 限额;负数/过小拒绝)。
 func SetUserDailyCostLimit(ctx context.Context, userID int64, limit *float64) error {
-	if limit != nil && *limit < 0 {
+	if limit == nil {
+		zero := 0.0
+		limit = &zero
+	} else if *limit < 0 {
 		return fmt.Errorf("限额不能为负数")
+	} else if *limit > 0 && *limit < minPositiveLimit {
+		return fmt.Errorf("限额过小:最小可设为 0.000001(0 表示不限额)")
+	} else {
+		// 归一化到 6 位小数,避免与 NUMERIC(18,6) 精度不一致
+		normalized := math.Round(*limit*1e6) / 1e6
+		limit = &normalized
 	}
 	return adminRepo.SetDailyCostLimit(ctx, userID, limit)
 }
@@ -101,10 +115,10 @@ func SetUserDailyCostLimit(ctx context.Context, userID int64, limit *float64) er
 type QuotaStatus struct {
 	Allowed        bool     `json:"allowed"`
 	UsedCost       float64  `json:"usedCost"`
-	DailyCostLimit *float64 `json:"dailyCostLimit"` // nil = 不限额
+	DailyCostLimit *float64 `json:"dailyCostLimit"` // 0 = 不限额
 }
 
-// CheckQuota 只读检查:今日费用是否已达上限(无限额 = 永远放行)。
+// CheckQuota 只读检查:今日费用是否已达上限(限额为 0 = 永远放行)。
 func CheckQuota(ctx context.Context, userID int64) (QuotaStatus, error) {
 	limit, err := adminRepo.GetUserDailyCostLimit(ctx, userID)
 	if err != nil {
@@ -117,14 +131,14 @@ func CheckQuota(ctx context.Context, userID int64) (QuotaStatus, error) {
 		used = d.Cost
 	}
 	return QuotaStatus{
-		Allowed:        limit == nil || used < *limit,
+		Allowed:        limit == nil || *limit <= 0 || used < *limit,
 		UsedCost:       used,
 		DailyCostLimit: limit,
 	}, nil
 }
 
 // ReportTokenUsage 把一次 AI 调用的 tokens 折价累加进今日用量,并返回累加后的额度状态。
-// 「不允许超过」语义:累加后费用 >= 限额即不再放行后续调用。
+// 「不允许超过」语义:累加后费用 >= 限额即不再放行后续调用(限额为 0 = 不限额)。
 func ReportTokenUsage(ctx context.Context, userID int64, promptTokens, completionTokens int64) (QuotaStatus, error) {
 	cost := ComputeCost(promptTokens, completionTokens)
 	d, err := adminRepo.UpsertUsage(ctx, userID, promptTokens, completionTokens, cost)
@@ -136,7 +150,7 @@ func ReportTokenUsage(ctx context.Context, userID int64, promptTokens, completio
 		return QuotaStatus{}, err
 	}
 	return QuotaStatus{
-		Allowed:        limit == nil || d.Cost < *limit,
+		Allowed:        limit == nil || *limit <= 0 || d.Cost < *limit,
 		UsedCost:       d.Cost,
 		DailyCostLimit: limit,
 	}, nil
