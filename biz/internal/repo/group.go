@@ -32,7 +32,8 @@ type GroupRepo interface {
 	Create(ctx context.Context, name string, ownerID int64, memberIDs []int64) (int64, error)
 	Info(ctx context.Context, groupID int64) (Group, []GroupMember, error)
 	Rename(ctx context.Context, groupID int64, name string) error
-	AddMembers(ctx context.Context, groupID int64, memberIDs []int64) error
+	// AddMembers 返回真正新增的成员 id(已存在的不算),供上层决定通知谁。
+	AddMembers(ctx context.Context, groupID int64, memberIDs []int64) ([]int64, error)
 	SetMemberNickname(ctx context.Context, groupID, userID int64, nickname *string) error
 	IsMember(ctx context.Context, groupID, userID int64) (bool, error)
 }
@@ -141,21 +142,26 @@ func (groupRepo) Rename(ctx context.Context, groupID int64, name string) error {
 	return tx.Commit(ctx)
 }
 
-func (groupRepo) AddMembers(ctx context.Context, groupID int64, memberIDs []int64) error {
+func (groupRepo) AddMembers(ctx context.Context, groupID int64, memberIDs []int64) ([]int64, error) {
 	convID := GroupConvID(groupID)
+	added := make([]int64, 0, len(memberIDs))
 	for _, uid := range memberIDs {
-		if _, err := db.PG().Exec(ctx,
+		tag, err := db.PG().Exec(ctx,
 			"INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-			groupID, uid); err != nil {
-			return err
+			groupID, uid)
+		if err != nil {
+			return nil, err
+		}
+		if tag.RowsAffected() > 0 {
+			added = append(added, uid)
 		}
 		if _, err := db.PG().Exec(ctx,
 			"INSERT INTO user_conversations (user_id, conversation_id) VALUES ($1, $2) ON CONFLICT (user_id, conversation_id) DO NOTHING",
 			uid, convID); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return added, nil
 }
 
 // SetMemberNickname 设置「我在本群的昵称」(空串表示清空,回落到 username)。

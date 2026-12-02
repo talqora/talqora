@@ -143,12 +143,25 @@ func NewRedis(ctx context.Context, url string) (*redis.Client, error) {
 	return client, nil
 }
 
-// NewS3 建立 minio-go 客户端(S3 兼容;MinIO 走 path-style)。
+// NewS3 建立 minio-go 客户端(S3 兼容)。
+//
+// BucketLookup 必须跟随 ForcePathStyle，不能依赖 minio-go 的 Auto:
+//   - path-style(true):  MinIO/LocalStack，URL = endpoint/bucket/key；
+//   - virtual-hosted(false): 腾讯云 COS 等，URL = bucket.endpoint/key。
+//
+// Auto 对自定义域名(如 cos.ap-nanjing.myqcloud.com)会选 path-style，
+// COS 直接拒绝: "The bucket you are attempting to access must be addressed
+// using COS virtual-styled domain." —— 这就是现网单文件/图片上传 500 的根因。
 func NewS3(cfg config.S3Config) (*minio.Client, error) {
+	lookup := minio.BucketLookupDNS
+	if cfg.ForcePathStyle {
+		lookup = minio.BucketLookupPath
+	}
 	client, err := minio.New(cfg.Endpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
-		Secure: strings.HasPrefix(cfg.Endpoint, "https://"),
-		Region: cfg.Region,
+		Creds:        credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
+		Secure:       strings.HasPrefix(cfg.Endpoint, "https://"),
+		Region:       cfg.Region,
+		BucketLookup: lookup,
 	})
 	if err != nil {
 		return nil, err

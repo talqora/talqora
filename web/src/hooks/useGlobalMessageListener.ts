@@ -52,6 +52,22 @@ export async function refreshChatBaseline(
   });
 }
 
+// refreshConversations 只重拉会话相关基线(会话列表 + 最后消息)。
+// 群相关实时事件(被拉进群 / 群改名 / 成员变化)复用它,避免连好友列表一起重拉。
+export async function refreshConversations(
+  userId: number,
+  dispatch: Dispatch,
+  refs: ChatBaselineRefs,
+): Promise<void> {
+  const res1 = await getUserConversationList(userId);
+  const list = res1.data ?? [];
+  await dispatch(initGlobalUserConversations(list));
+  const [res2, res3] = await Promise.all([getConversationList(list), getLastMessage(list)]);
+  refs.conversations = res2.data ?? {};
+  dispatch(initGlobalConversations(refs.conversations));
+  dispatch(initLastMessages(res3.data ?? {}));
+}
+
 // 处理「新消息」的共用逻辑:seq 幂等 + redux 更新 + 会话兜底创建 + 提示音。
 export function createMessageHandler(
   userId: number,
@@ -66,6 +82,13 @@ export function createMessageHandler(
     dispatch(addGlobalMessage(msg));
     // 如果会话不存在，创建会话
     if (!refs.conversations[msg.conversationId]) {
+      // 群会话不能按单聊 id 解析(group_91 的 "91" 是群 id,不是用户 id):
+      // 会话项由 groupCreated 事件/首屏基线补全,这里只更新预览,避免误查用户。
+      if (msg.conversationId.startsWith('group_')) {
+        dispatch(addLastMessage({ conversationId: msg.conversationId, message: msg }));
+        if (msg.type !== 'conference') audio?.play();
+        return;
+      }
       const splited = msg.conversationId.split('_');
       const otherUserId = splited[1] === userId.toString() ? splited[2] : splited[1];
       const otherInfo = await searchUser({ keyword: Number(otherUserId), userId });
@@ -97,6 +120,9 @@ export function createMessageHandler(
 
 export default function useGlobalMessageListener() {
     const userId = useSelector((state: RootState) => state.user.id);
+    // 会话基线引用:createMessageHandler 用它判断"会话是否已存在",
+    // 曾是永远为空的常量 {},导致每条消息都走一次 searchUser 兜底。这里跟随 store 同步。
+    const globalConversations = useSelector((state: RootState) => state.chat.globalConversations);
     const dispatch = useDispatch();
     // 用于绑定从后端获取的最新值，避免闭包陷阱
     const globalConversationsRef = useRef<Record<string, Conversation>>({});
@@ -121,6 +147,12 @@ export default function useGlobalMessageListener() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // store 里的会话表变化时同步到 ref(handler 闭包通过同一个 ref 对象读最新值)
+    useEffect(() => {
+      globalConversationsRef.current = globalConversations;
+      refs.current.conversations = globalConversations;
+    }, [globalConversations]);
+
     useEffect(() => {
        // 连接 gateway(原生 WS /ws;网关无房间概念,身份由 JWT 派生,无需 join)
        wsClient.connect('/ws');
@@ -140,15 +172,34 @@ export default function useGlobalMessageListener() {
           globalFriendInfoListRef.current = res.data.friendInfo ?? {};
         });
        }
+       // 群事件(被别人拉进群 / 群名变化 / 成员变化):重拉会话基线,会话列表即时出现。
+       // 建群给全员推、加人给新老成员分别推,多帧在 300ms 内去抖成一次拉取。
+       let refreshTimer: number | null = null;
+       const handleGroupChanged = () => {
+        if (refreshTimer != null) return;
+        refreshTimer = window.setTimeout(() => {
+          refreshTimer = null;
+          void refreshConversations(userId, dispatch, refs.current).catch((err: Error) => {
+            console.error('群事件后刷新会话列表失败:', err.message);
+          });
+        }, 300);
+       };
        // 监听 gateway 下行帧,更新消息列表,消息派发逻辑由后端实现
         const offMsg = wsClient.on('receiveMessage', handleMessage);
         const offFriendReq = wsClient.on('receiveFriendReq', handleNewFriendReq);
         const offFriendChanged = wsClient.on('friendListChanged', handleFriendListChanged);
+        const offGroupCreated = wsClient.on('groupCreated', handleGroupChanged);
+        const offGroupRenamed = wsClient.on('groupRenamed', handleGroupChanged);
+        const offGroupMembers = wsClient.on('groupMembersChanged', handleGroupChanged);
        return () => {
           console.log('退出登录时，移除事件监听');
           offMsg(); // 退出登录时，移除事件监听
           offFriendReq();
           offFriendChanged();
+          offGroupCreated();
+          offGroupRenamed();
+          offGroupMembers();
+          if (refreshTimer != null) window.clearTimeout(refreshTimer);
           wsClient.disconnect(); // 断开 ws 连接
        };
 

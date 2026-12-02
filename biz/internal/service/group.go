@@ -108,7 +108,37 @@ func (s *GroupService) AddMembers(ctx context.Context, callerID, groupID int64, 
 	if g.MemberCount+len(ids) > groupMaxMembers {
 		return ErrGroupTooMany
 	}
-	return s.repo.AddMembers(ctx, groupID, ids)
+	added, err := s.repo.AddMembers(ctx, groupID, ids)
+	if err != nil {
+		return err
+	}
+	if len(added) == 0 {
+		return nil
+	}
+	convID := repo.GroupConvID(groupID)
+	// 被拉进群的人:复用 groupCreated 事件——客户端收到后重拉会话基线,
+	// 新群立即出现在会话列表并按 last_activity 排到前面(不必刷新页面)。
+	for _, uid := range added {
+		EmitToUser(ctx, uid, "groupCreated", map[string]any{
+			"groupId": groupID, "conversationId": convID, "name": g.Name,
+		})
+	}
+	// 既有成员:通知群成员列表变化(群资料面板在线刷新),不改会话列表。
+	if _, members, err := s.repo.Info(ctx, groupID); err == nil {
+		addedSet := make(map[int64]bool, len(added))
+		for _, uid := range added {
+			addedSet[uid] = true
+		}
+		for _, m := range members {
+			if addedSet[m.UserID] {
+				continue
+			}
+			EmitToUser(ctx, m.UserID, "groupMembersChanged", map[string]any{
+				"groupId": groupID, "conversationId": convID, "name": g.Name,
+			})
+		}
+	}
+	return nil
 }
 
 var groupRepo = repo.NewGroupRepo()
