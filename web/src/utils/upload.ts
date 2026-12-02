@@ -17,6 +17,7 @@ export interface FileItem {
   url?: string;              // 上传成功后返回的文件URL
   md5?: string;              // 文件MD5（用于秒传）
   error?: string;            // 错误信息
+  preview?: string;          // 本地预览 objectURL（图片）
 }
 
 // 上传配置项类型
@@ -42,20 +43,88 @@ export const defaultConfig: UploadConfig = {
 };
 
 // 计算文件的MD5值（用于秒传）
-// 返回一个 Promise，最终值是字符串（MD5 值）
-export const calculateFileMD5 = (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader(); // 创建文件读取器，FileReader：浏览器内置的 API，可以读取文件格式：文本、二进制、DataURL 等
-    // onload：文件读取完成时触发的事件，e：事件对象，包含读取结果
-    reader.onload = (e) => {
-      const arrayBuffer = e.target?.result as ArrayBuffer; // 读取为ArrayBuffer
-      const wordArray = CryptoJS.lib.WordArray.create(arrayBuffer); // 转为CryptoJS格式
-      const md5 = CryptoJS.MD5(wordArray).toString(); // 计算MD5，toString()：将结果转换为十六进制字符串
-      resolve(md5);
+// 分片增量计算：大文件不再一次性读入内存（100MB 原实现会生成等量 ArrayBuffer + WordArray 副本）
+export const calculateFileMD5 = async (file: File): Promise<string> => {
+  const sliceSize = 2 * 1024 * 1024;
+  const hasher = CryptoJS.algo.MD5.create();
+  for (let start = 0; start < file.size; start += sliceSize) {
+    const buffer = await file.slice(start, Math.min(start + sliceSize, file.size)).arrayBuffer();
+    hasher.update(CryptoJS.lib.WordArray.create(buffer));
+  }
+  return hasher.finalize().toString();
+};
+
+// 直接拉起系统文件选择器（不渲染任何弹窗/中转 UI）。
+// 微信式交互：点「图片/相册」即弹系统相册；用户取消时 resolve([])。
+export interface PickFileOptions {
+  accept?: string;    // 例如 'image/*'
+  multiple?: boolean;
+}
+
+export const pickFiles = (options: PickFileOptions = {}): Promise<File[]> =>
+  new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (options.accept) input.accept = options.accept;
+    input.multiple = Boolean(options.multiple);
+    // 脱离布局但仍参与点击，避免部分浏览器对 display:none 的文件框不触发选择器
+    input.style.position = 'fixed';
+    input.style.left = '-9999px';
+    input.style.opacity = '0';
+
+    const finish = (files: File[]) => {
+      input.remove();
+      resolve(files);
     };
-    reader.onerror = reject; //onerror：文件读取失败时触发的事件，直接调用 reject 函数
-    reader.readAsArrayBuffer(file); // 以二进制方式开始读取，注：这行代码实际上是最早执行的，上面的代码都是在读取完后自动触发的
+
+    input.addEventListener('change', () => finish(Array.from(input.files ?? [])));
+    // cancel 事件：用户点了取消（Chrome 113+/Safari 16.4+）。旧浏览器不支持时
+    // input 会留在 DOM 中，但不会影响功能，下一次选择仍可正常触发。
+    input.addEventListener('cancel', () => finish([]));
+
+    document.body.appendChild(input);
+    input.click();
   });
+
+// 前端图片压缩：只处理大体积位图，等比缩放到最长边 maxEdge 并转 JPEG。
+// GIF/动图跳过（压缩会丢帧），压缩失败时静默回退原图。
+export const compressImage = async (
+  file: File,
+  options: { maxEdge?: number; quality?: number; minSize?: number } = {},
+): Promise<File> => {
+  const { maxEdge = 1920, quality = 0.85, minSize = 1024 * 1024 } = options;
+  if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || file.size <= minSize) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    if (scale >= 1) {
+      bitmap.close?.();
+      return file;
+    }
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bitmap.close?.();
+      return file;
+    }
+    // PNG 透明区域转 JPEG 会变黑，垫白底
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', quality),
+    );
+    if (!blob || blob.size >= file.size) return file;
+    const name = `${file.name.replace(/\.[^.]+$/, '')}.jpg`;
+    return new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() });
+  } catch {
+    return file;
+  }
 };
 
 // 将文件分片，返回Blob数组
@@ -165,4 +234,160 @@ export const request = async <T = unknown>(url: string, options: RequestInit = {
       // GET 请求
       return await get<T>(url);
     }
+};
+
+// ==================== 真实上传实现（聊天页 / FileUploader 共用） ====================
+
+export interface UploadedFile {
+  name: string;
+  size: number;
+  type: string;
+  url: string;
+  md5: string;
+}
+
+export interface UploadFileOptions {
+  onProgress?: (percent: number) => void;
+}
+
+interface CheckResp {
+  exists: boolean;
+  url?: string;
+}
+
+interface SingleResp {
+  url: string;
+  md5?: string;
+  size?: number;
+  originalName?: string;
+}
+
+interface ResumeResp {
+  uploadedChunks?: number[];
+}
+
+interface MergeResp {
+  url: string;
+  md5?: string;
+}
+
+// 上传统一走 http 封装：axios 自动携带 HttpOnly cookie，请求拦截器补 X-CSRF-Token。
+// 旧版组件用裸 XHR 直打 /api/upload/single，没带 CSRF → 一律 403，图片从未真正发出去过。
+const uploadPost = <T>(url: string, data: unknown, onUploadProgress?: (percent: number) => void) =>
+  post<T>(`api${url}`, data, {
+    // 上传耗时不可预估，关掉 axios 全局 10s 超时
+    timeout: 0,
+    onUploadProgress: (e) => {
+      if (onUploadProgress && e.total) {
+        onUploadProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    },
+  });
+
+/**
+ * 上传一个文件并返回可发送的 URL/md5。
+ * 小文件走 /api/upload/single，大文件自动分片（带秒传与断点续传）。
+ */
+export const uploadFile = async (
+  file: File,
+  config: Partial<UploadConfig> = {},
+  options: UploadFileOptions = {},
+): Promise<UploadedFile> => {
+  const cfg = { ...defaultConfig, ...config };
+  const errors = validateFile(file, cfg);
+  if (errors.length > 0) throw new Error(errors.join('，'));
+
+  const md5 = await calculateFileMD5(file);
+
+  // 秒传：同一份内容在对象存储里已有，直接复用 URL
+  try {
+    const check = await post<CheckResp>('api/upload/check', {
+      fileMD5: md5,
+      fileName: file.name,
+      fileSize: file.size,
+    });
+    if (check.success && check.data?.exists && check.data.url) {
+      options.onProgress?.(100);
+      return { name: file.name, size: file.size, type: file.type, url: check.data.url, md5 };
+    }
+  } catch {
+    // 秒传查询失败不阻断正常上传
+  }
+
+  // S3 分片除最后一片外最小 5MB：配置更小的 chunkSize 会触发 EntityTooSmall，统一抬到 5MB
+  const chunkSize = Math.max(cfg.chunkSize, MIN_CHUNK_SIZE);
+  if (file.size > chunkSize) {
+    return uploadFileInChunks(file, md5, { ...cfg, chunkSize }, options);
+  }
+
+  const form = new FormData();
+  form.append('file', file);
+  if (cfg.allowedTypes?.length) form.append('allowedTypes', cfg.allowedTypes.join(','));
+
+  const res = await uploadPost<SingleResp>('/upload/single', form, options.onProgress);
+  if (!res.success || !res.data?.url) throw new Error(res.message || '上传失败');
+  options.onProgress?.(100);
+  return {
+    name: res.data.originalName || file.name,
+    size: res.data.size ?? file.size,
+    type: file.type || 'application/octet-stream',
+    url: res.data.url,
+    md5: res.data.md5 || md5,
+  };
+};
+
+// S3 multipart 的最小分片大小（除最后一片）
+const MIN_CHUNK_SIZE = 5 * 1024 * 1024;
+
+const uploadFileInChunks = async (
+  file: File,
+  md5: string,
+  cfg: UploadConfig,
+  options: UploadFileOptions,
+): Promise<UploadedFile> => {
+  const chunks = createChunks(file, Math.max(cfg.chunkSize, MIN_CHUNK_SIZE));
+  // 会话键 = 内容哈希 + 分片数：分片数变化时不会复用旧 multipart 会话
+  // （旧实现只按 md5 建会话，chunkSize 调整后会因残留分片数与 totalChunks 不符而永远合并失败）
+  const fileId = `${md5}_${chunks.length}`;
+  const fileName = `${Date.now()}-${file.name}`;
+
+  let uploaded: number[] = [];
+  try {
+    const resume = await post<ResumeResp>(`api/upload/resume/${encodeURIComponent(fileId)}`);
+    uploaded = resume.success ? (resume.data?.uploadedChunks ?? []) : [];
+  } catch {
+    // 无历史会话则从头发
+  }
+
+  let done = uploaded.length;
+  if (done > 0) options.onProgress?.(Math.round((done / chunks.length) * 100));
+
+  for (let i = 0; i < chunks.length; i++) {
+    if (uploaded.includes(i)) continue;
+    const form = new FormData();
+    form.append('chunk', chunks[i]);
+    form.append('totalChunks', String(chunks.length));
+    form.append('fileName', fileName);
+    await uploadPost(
+      `/upload/chunk?uploadType=chunk&fileId=${encodeURIComponent(fileId)}&chunkIndex=${i}`,
+      form,
+    );
+    done += 1;
+    options.onProgress?.(Math.round((done / chunks.length) * 100));
+  }
+
+  const merge = await uploadPost<MergeResp>('/upload/merge', {
+    fileId,
+    fileName,
+    totalChunks: chunks.length,
+  });
+  if (!merge.success || !merge.data?.url) throw new Error(merge.message || '合并分片失败');
+  options.onProgress?.(100);
+  return {
+    name: file.name,
+    size: file.size,
+    type: file.type || 'application/octet-stream',
+    url: merge.data.url,
+    md5: merge.data.md5 || md5,
+  };
 };

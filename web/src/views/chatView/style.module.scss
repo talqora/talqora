@@ -213,6 +213,33 @@
         // 气泡本体已统一到共享 MessageBubble(globalComponents/messageBubble),
         // 此处不再自写气泡样式,避免两处漂移。
 
+    // 上传进度提示:选完即传,在输入框上方给一条轻提示
+    .upload_tip {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 16px 0;
+        font-size: 0.75rem;
+        color: var(--text-2);
+        i {
+            font-size: 0.875rem;
+            animation: uploadSpin 1s linear infinite;
+        }
+    }
+
+    // 图片消息:微信式只铺图片本体,无卡片底/文件名
+    .image_message {
+        max-width: 220px;
+        img {
+            display: block;
+            max-width: 200px;
+            max-height: 200px;
+            border-radius: 6px;
+            cursor: zoom-in;
+        }
+    }
+
     // 文件消息:微信是「内容卡片」,图片直接铺、文件带文件名/大小
     .file_message {
         display: flex;
@@ -249,29 +276,9 @@
     }
 }
 
-.file_uploader_container {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 270px;
-    height: 340px;
-    background-color: var(--surface);
-    box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.2);
-    .icon_close {
-        z-index: 1000;
-        position: absolute;
-        top: 0px;
-        right: 0px;
-        padding: 3px 5px;
-        font-size: 1rem;
-        cursor: pointer;
-        color: var(--text-color);
-        &:hover {
-            background-color: var(--warning-color);
-            color: var(--text-color);
-        }
-    }
+@keyframes uploadSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
 }
 
 // 返回按钮:桌面端隐藏,仅移动端单屏时显示(下方 @media 开启)。
@@ -365,10 +372,6 @@
     // 移动端微信头部只有一个 ⋯,语音/视频通话收进 ＋ 面板
     .header_icon {
         display: none;
-    }
-    // 文件上传弹层:固定 270 → 近全宽(留边距)
-    .file_uploader_container {
-        width: min(92vw, 320px);
     }
     // 好友资料卡:JS 按头像位置内联定位,移动端窄屏改为水平居中避免溢出
     .friend_card {

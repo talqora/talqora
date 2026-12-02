@@ -195,6 +195,12 @@ services:
     command:
       - --bind
       - 0.0.0.0
+      # 关键:非 --dev 模式默认用 ICE 端口段 50000-60000(日志 rtc.portICERange),
+      # 与下面只映射的 7882/udp 对不上 → 信令连上、媒体握手永远不完成,
+      # 前端一直停「正在连接媒体服务」。显式固定 UDP mux 单端口 7882。
+      # (dev 之所以正常:--dev 预设就是 rtc.portUDP=7882)
+      - --udp-port
+      - '7882'
       - --node-ip
       - ${LIVEKIT_EXTERNAL_IP:?LIVEKIT_EXTERNAL_IP 未设置（服务器公网 IP,应由 CI 写入 .env）}
     ports:

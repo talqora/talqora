@@ -12,14 +12,14 @@ import VirtualList from '@/globalComponents/virtualList';
 import type { RootState } from '@/store/rootStore';
 import DisplayItem from '@/globalComponents/displayItem';
 import SearchHeader from '@/globalComponents/searchHeader';
-import FileUploader from '@/globalComponents/fileUploader';
+import { useToast } from '@/globalComponents/toast';
 import { useCall } from '@/hooks/useCall';
 import { useConference } from '@/hooks/useConference';
 import type { CallUser, CallType } from '@/globalType/call';
 import type { ConfMediaType } from '@/globalType/conference';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
-import type { FileItem } from '@/utils/upload';
+import { compressImage, pickFiles, uploadFile } from '@/utils/upload';
 import ChatComposer, { type ComposerAction } from '@/globalComponents/chatComposer';
 import MobileComposer, { type PanelAction } from '@/globalComponents/mobileComposer';
 import ActionSheet from '@/globalComponents/actionSheet';
@@ -30,9 +30,15 @@ import ProfileCard from '@/globalComponents/profileCard';
 import { getGroupInfo, type GroupInfo } from '@/globalApi/groupApi';
 import GroupInfoPanel from '@/globalComponents/groupInfoPanel';
 
+// 聊天附件上限：图片走前端压缩后上传，文件保持 100MB 与后端 multer 限制一致
+const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
+const MAX_FILE_SIZE = 100 * 1024 * 1024;
+const MAX_BATCH = 9;
+
 function ChatView() {
 
     const { t } = useLang();
+    const toast = useToast();
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const isMobile = useIsMobile(); // 移动端聊天页用微信式头部栏 + 输入栏
@@ -286,8 +292,11 @@ function ChatView() {
             case 'handleClickEmoji':
                 handleClickEmoji();
                 break;
+            case 'handleClickImage':
+                void handleClickImage();
+                break;
             case 'handleClickFile':
-                handleClickFile();
+                void handleClickFile();
                 break;
             case 'handleClickScreenshot':
                 handleClickScreenshot();
@@ -307,41 +316,57 @@ function ChatView() {
     const handleClickEmoji = () => {
         console.log('handleClickEmoji');
     }
-    // 文件
-    const [fileUploaderVisible, setFileUploaderVisible] = useState(false);
-    const handleClickFile = () => {
-        setFileUploaderVisible(true);
-    }
-    // 文件上传成功后发送消息
-    const handleFileUploadSuccess = (files: FileItem[]) => {
-        try {
-            files.forEach(file => {
+    // 图片/文件：点击直接拉起系统选择器，选完立即上传并发送，不再弹中转面板
+    const [uploadingCount, setUploadingCount] = useState(0);
+
+    // 上传 -> 发送 WS 文件消息（图片以 type=file + image/* 的 fileInfo 表达，与接收端渲染一致）
+    const sendFiles = useCallback(async (picked: File[]) => {
+        if (!activeConversation || picked.length === 0) return;
+        const list = picked.slice(0, MAX_BATCH);
+        setUploadingCount((n) => n + list.length);
+
+        for (const raw of list) {
+            try {
+                const isImage = raw.type.startsWith('image/');
+                const file = isImage ? await compressImage(raw) : raw;
+                const uploaded = await uploadFile(file, {
+                    maxSize: isImage ? MAX_IMAGE_SIZE : MAX_FILE_SIZE,
+                    chunkSize: 5 * 1024 * 1024,
+                });
+
                 const clientMsgId = crypto.randomUUID();
                 const sentAt = Date.now();
-                wsClient
-                    .sendMessage({
-                        clientMsgId,
-                        conversationId: activeConversation!,
-                        content: t('chat.sentFile'),
-                        type: 'file',
-                        mentions: [],
-                        fileInfo: {
-                            fileName: file.name,
-                            fileSize: file.size,
-                            fileUrl: file.url ?? '',
-                            fileType: file.type || 'application/octet-stream',
-                            fileMd5: file.md5 ?? ''
-                        },
-                    })
-                    .then(() => reportRealtimeRtt('ws', Date.now() - sentAt, 'message.send'))
-                    .catch((err: Error) => console.error('文件消息发送未确认:', err.message));
-            });            
-        } catch (error) {
-            console.error(t('chat.errors.uploadFailed'), error);
+                await wsClient.sendMessage({
+                    clientMsgId,
+                    conversationId: activeConversation,
+                    content: isImage ? t('chat.sentImage') : t('chat.sentFile'),
+                    type: 'file',
+                    mentions: [],
+                    fileInfo: {
+                        fileName: uploaded.name,
+                        fileSize: uploaded.size,
+                        fileUrl: uploaded.url,
+                        fileType: uploaded.type || 'application/octet-stream',
+                        fileMd5: uploaded.md5,
+                    },
+                });
+                reportRealtimeRtt('ws', Date.now() - sentAt, 'message.send');
+            } catch (error) {
+                const msg = error instanceof Error ? error.message : t('chat.errors.uploadFailed');
+                toast.err(`${raw.name}: ${msg}`);
+            } finally {
+                setUploadingCount((n) => Math.max(0, n - 1));
+            }
         }
-        // 关闭文件上传弹窗
-        setFileUploaderVisible(false);
-    };
+    }, [activeConversation, toast, t]);
+
+    // 图片：accept=image/*，可多选；系统相册/文件选择器直出
+    const handleClickImage = () =>
+        pickFiles({ accept: 'image/*', multiple: true }).then((files) => sendFiles(files));
+
+    // 文件：任意类型，可多选
+    const handleClickFile = () =>
+        pickFiles({ multiple: true }).then((files) => sendFiles(files));
     // 截图
     const handleClickScreenshot = () => {
         console.log('handleClickScreenshot');
@@ -404,48 +429,51 @@ function ChatView() {
                 return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
             };
 
-            // 根据文件类型显示不同内容
-            if (fileType.startsWith('image/')) {
+            // 图片消息:微信式只展示图片本体(文件名/大小不进气泡),点击看原图
+            if (fileType.startsWith('image/') && fileUrl) {
                 return (
-                    <div className={chatViewStyle.file_message}>
-                        <img 
-                            src={buildServerUrl(fileUrl)} 
+                    <div className={chatViewStyle.image_message}>
+                        <img
+                            src={buildServerUrl(fileUrl)}
                             alt={fileName}
-                            style={{ maxWidth: '200px', maxHeight: '150px', borderRadius: '8px' }}
+                            loading="lazy"
                             onClick={() => window.open(buildServerUrl(fileUrl), '_blank', 'noopener,noreferrer')}
                         />
-                        <div className={chatViewStyle.file_info}>
-                            <span>{fileName}</span>
-                            <span>{formatFileSize(fileSize)}</span>
-                        </div>
-                    </div>
-                );
-            } else {
-                return (
-                    <div className={chatViewStyle.file_message}>
-                        <div className={chatViewStyle.file_icon}>
-                            <i className="iconfont icon-folder" style={{ fontSize: '24px' }}></i>
-                        </div>
-                        <div className={chatViewStyle.file_info}>
-                            <div>{fileName}</div>
-                            <div>{formatFileSize(fileSize)}</div>
-                        </div>
-                        <button 
-                            onClick={() => {
-                                const link = document.createElement('a');
-                                link.href = buildServerUrl(fileUrl);
-                                link.download = fileName;
-                                document.body.appendChild(link);
-                                link.click();
-                                document.body.removeChild(link);
-                            }}
-                            className={chatViewStyle.download_btn}
-                        >
-                            {t('chat.download')}
-                        </button>
                     </div>
                 );
             }
+            if (fileType.startsWith('image/')) {
+                return (
+                    <MessageBubble
+                        role={isSelf ? 'self' : 'other'}
+                        content={`[${t('chat.iconLabels.image')}] ${fileName}`}
+                    />
+                );
+            }
+            return (
+                <div className={chatViewStyle.file_message}>
+                    <div className={chatViewStyle.file_icon}>
+                        <i className="iconfont icon-folder" style={{ fontSize: '24px' }}></i>
+                    </div>
+                    <div className={chatViewStyle.file_info}>
+                        <div>{fileName}</div>
+                        <div>{formatFileSize(fileSize)}</div>
+                    </div>
+                    <button
+                        onClick={() => {
+                            const link = document.createElement('a');
+                            link.href = buildServerUrl(fileUrl);
+                            link.download = fileName;
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                        }}
+                        className={chatViewStyle.download_btn}
+                    >
+                        {t('chat.download')}
+                    </button>
+                </div>
+            );
         }
         
         // 文本消息:统一走共享 MessageBubble(微信式气泡本体)
@@ -519,9 +547,11 @@ function ChatView() {
         setFriendCard({ friendId, top: Math.min(r.top, window.innerHeight - 280), left: r.right + 8 });
     };
 
-    // 输入框顶部图标(左 4 + 右 2)
+    // 输入框顶部图标(表情 / 图片 / 文件 / 截图)
+    // 图片与文件都是「点击即弹系统选择器」，不再有中转上传弹窗
     const leftActions: ComposerAction[] = [
         { label: t('chat.iconLabels.emoji'),      icon: 'icon-meh',            method: 'handleClickEmoji' },
+        { label: t('chat.iconLabels.image'),      icon: 'icon-image',          method: 'handleClickImage' },
         { label: t('chat.iconLabels.file'),       icon: 'icon-folder',         method: 'handleClickFile' },
         { label: t('chat.iconLabels.screenshot'), icon: 'icon-scissor',        method: 'handleClickScreenshot' },
     ];
@@ -538,7 +568,7 @@ function ChatView() {
     ];
     const handleMobilePanel = (method: string) => {
         switch (method) {
-            case 'album': handleClickFile(); break;
+            case 'album': void handleClickImage(); break;
             // 视频通话:群聊弹「视频会议 / 语音会议」,单聊弹「视频通话 / 语音通话」
             case 'videoCall':
                 if (activeConversation && isGroupConv(activeConversation)) setConfSheetOpen(true);
@@ -721,6 +751,13 @@ function ChatView() {
                                 </button>
                             </div>
                         )}
+                        {/* 上传进度:选完即传,期间在输入区上方给一条轻提示 */}
+                        {uploadingCount > 0 && (
+                            <div className={chatViewStyle.upload_tip}>
+                                <i className="iconfont icon-sync" />
+                                <span>{t('chat.uploading', { count: uploadingCount })}</span>
+                            </div>
+                        )}
                         {/* 输入框:移动端用微信式输入栏 + ＋面板,桌面端用工具条 Composer */}
                         {isMobile ? (
                             <MobileComposer
@@ -747,21 +784,6 @@ function ChatView() {
                         <span>{t('chat.noConversation')}</span>
                     </div>
                 )}
-                {/* 文件上传弹窗 */}
-                {fileUploaderVisible && 
-                <div className={chatViewStyle.file_uploader_container}>
-                    <i className={`iconfont icon-close ${chatViewStyle.icon_close}`} onClick={() => setFileUploaderVisible(false)}></i>
-                    <FileUploader
-                    config={{
-                        maxSize: 100 * 1024 * 1024,        // 最大文件大小：100MB
-                        chunkSize: 5 * 1024 * 1024         // 分片大小：5MB（默认分片大小）
-                    }}
-                        multiple={false}                      // 单文件上传
-                        onSuccess={handleFileUploadSuccess}            // 上传成功回调
-                        // onError={handleError}                // 上传失败回调
-                    />
-                </div>
-                }
             </div>
             {/* 群资料面板:仅群聊且有会话时展示 */}
             {activeConversation && isGroupConv(activeConversation) && infoOpen && (
