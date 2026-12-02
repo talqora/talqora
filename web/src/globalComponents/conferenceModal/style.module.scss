@@ -201,6 +201,10 @@
 .tileVideoContain {
   object-fit: contain;
 }
+// 只看自己的画面时镜像(照镜子习惯);远端画面不能镜像,否则左右会反。
+.tileVideoMirrored {
+  transform: scaleX(-1);
+}
 .tileVideoHidden {
   opacity: 0;
   pointer-events: none;

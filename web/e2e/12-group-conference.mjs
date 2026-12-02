@@ -321,6 +321,23 @@ try {
   await waitTiles(pageC, 3, 35000);
   ok('三方各看到 3 个参会画面', true);
 
+  // 本地自视镜像(照镜子习惯),远端画面必须保持正常
+  const mirrorState = await pageA.evaluate((localId) => {
+    const tiles = Array.from(document.querySelectorAll('[data-testid="conf-tile"]'));
+    const transformOf = (tile) => {
+      const video = tile?.querySelector('video');
+      return video ? getComputedStyle(video).transform : '';
+    };
+    const local = tiles.find((t) => t.getAttribute('data-user-id') === String(localId));
+    const remote = tiles.find((t) => t.getAttribute('data-user-id') !== String(localId));
+    return { local: transformOf(local), remote: transformOf(remote) };
+  }, idA);
+  ok(
+    '群聊本地画面镜像、远端画面正常',
+    mirrorState.local.includes('-1') && !mirrorState.remote.includes('-1'),
+    JSON.stringify(mirrorState),
+  );
+
   // 3 人小会应订阅最高档(桌面 1080p / 移动 720p)
   const highTiles = await pageA.locator('[data-testid="conf-tile"][data-quality="high"]').count();
   ok('3 人会议使用高档位画质', highTiles >= 3, `high tiles=${highTiles}`);

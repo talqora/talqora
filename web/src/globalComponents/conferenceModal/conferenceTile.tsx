@@ -78,13 +78,13 @@ const ConferenceTile: React.FC<ConferenceTileProps> = ({
     >
       <video
         ref={videoRef}
-        className={
+        className={`${
           showVideo
             ? contain
               ? styles.tileVideoContain
               : styles.tileVideo
             : styles.tileVideoHidden
-        }
+        } ${isSelf ? styles.tileVideoMirrored : ''}`}
         autoPlay
         playsInline
         muted={isSelf}
