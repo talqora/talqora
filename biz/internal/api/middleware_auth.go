@@ -17,10 +17,10 @@ var authCfg *config.Config
 
 func initAuthConfig(cfg *config.Config) { authCfg = cfg }
 
-// safeMethods 读操作不改变状态,无需 CSRF 校验(middleware/auth.ts:13)。
+// safeMethods 读操作不改变状态,无需 CSRF 校验。
 var safeMethods = map[string]bool{"GET": true, "HEAD": true, "OPTIONS": true}
 
-// extractToken 优先 Authorization: Bearer,回落 HttpOnly cookie(auth.ts:30-37)。
+// extractToken 优先 Authorization: Bearer,回落 HttpOnly cookie。
 func extractToken(c *gin.Context) (token string, viaBearer bool) {
 	authHeader := c.GetHeader("Authorization")
 	if strings.HasPrefix(authHeader, "Bearer ") {
@@ -34,7 +34,7 @@ func extractToken(c *gin.Context) (token string, viaBearer bool) {
 	return "", false
 }
 
-// verifyCsrf 双提交 CSRF:变更类请求 X-CSRF-Token 头必须等于 csrfToken cookie(auth.ts:17-26)。
+// verifyCsrf 双提交 CSRF:变更类请求 X-CSRF-Token 头必须等于 csrfToken cookie。
 func verifyCsrf(c *gin.Context) bool {
 	if safeMethods[c.Request.Method] {
 		return true
@@ -51,7 +51,7 @@ func verifyCsrf(c *gin.Context) bool {
 	return true
 }
 
-// AuthenticateToken JWT 验证中间件:双鉴权 + CSRF + 用户存在性校验(auth.ts:40-101)。
+// AuthenticateToken JWT 验证中间件:双鉴权 + CSRF + 用户存在性校验。
 // 通过后把用户资料挂到 c.Set("user", profile)。
 func AuthenticateToken() gin.HandlerFunc {
 	return func(c *gin.Context) {

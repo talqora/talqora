@@ -1,5 +1,5 @@
 // Package hub 维护本副本持有的全部连接,并提供下行路由(把 backplane 收到的下行帧投给本地连接)。
-// 网关无状态:连接的可发现状态(在哪台副本)全在 Redis presence,hub 只是本进程的 fd 索引(docs 16 §4.3)。
+// 网关无状态:连接的可发现状态(在哪台副本)全在 Redis presence,hub 只是本进程的 fd 索引。
 package hub
 
 import (
@@ -15,7 +15,7 @@ import (
 	"github.com/our-chat/gateway/internal/upstream"
 )
 
-// ErrOverQuota 表示本副本连接数已达硬上限,拒绝新连接(防 fd/内存爆,docs 16 坑6)。
+// ErrOverQuota 表示本副本连接数已达硬上限,拒绝新连接(防 fd/内存爆)。
 var ErrOverQuota = errors.New("网关连接数已达上限")
 
 // presenceRegistry 是连接登记表的最小抽象,生产实现为 presence.Registry(Redis),
@@ -43,7 +43,7 @@ type Hub struct {
 
 	presence presenceRegistry
 	upstream upstream.Upstream // 上行通道抽象(http 或 grpc 流实现)
-	mailbox  mailboxReplayer  // 设备邮箱读侧(Resume 重放);nil 安全
+	mailbox  mailboxReplayer   // 设备邮箱读侧(Resume 重放);nil 安全
 	// concurrentUpstream 表示上行通道支持每连接并发上行(grpc 流);false 时读循环串行等回包(http 模式)。
 	concurrentUpstream bool
 	log                *slog.Logger
@@ -68,7 +68,7 @@ func New(maxConns, sendBuffer int, heartbeatTimeout time.Duration, p presenceReg
 }
 
 // NewConn 构造一条连接并接入 hub:配额校验通过即登记到本地索引,返回的连接由调用方启动读写循环。
-// 同 (userID, deviceId) 重连时踢掉旧连接(同设备只保留最新一条,避免幽灵连接,docs 16 §5.1)。
+// 同 (userID, deviceId) 重连时踢掉旧连接(同设备只保留最新一条,避免幽灵连接)。
 func (h *Hub) NewConn(userID int64, deviceID, socketID string, ws *websocket.Conn) (*Conn, error) {
 	c := &Conn{
 		userID:   userID,
@@ -154,7 +154,7 @@ func (h *Hub) RouteToUser(userID int64, targetDeviceID, exceptDeviceID string, p
 		} else {
 			metrics.Downlink.WithLabelValues("evicted").Inc()
 			metrics.Evicted.Inc()
-			c.close() // 慢消费者:缓冲打满,逐出(docs 16 §4.4)
+			c.close() // 慢消费者:缓冲打满,逐出
 		}
 	}
 	return delivered

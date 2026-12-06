@@ -1,8 +1,8 @@
 // Package metrics 注册业务层 Prometheus 指标。
-// 指标名/buckets 与 server/src/metrics/metrics.ts 注册全集逐一对齐(监测看板口径断裂 = 验收失败)。
-// 口径差异(报告注明):nodejs_gc_pause_seconds → go_gc_duration_seconds(Go runtime 默认指标);
-// server_ws_connections 语义改为「本副本当前 gRPC edge 流连接数」(连接在 gateway);
-// server_online_users 在业务层无本地连接注册表,恒 0(presence 在 Redis,多副本口径同 Node 近似)。
+// 指标名/buckets 与既有监测看板口径保持一致(口径断裂 = 验收失败)。
+// 口径说明:GC 指标用 go_gc_duration_seconds(Go runtime 默认);
+// server_ws_connections 表示「本副本当前 gRPC edge 流连接数」(连接实体在 gateway);
+// server_online_users 在业务层无本地连接注册表,恒 0(presence 在 Redis)。
 package metrics
 
 import (
@@ -54,10 +54,10 @@ var (
 		Name: "server_ws_disconnects_total",
 		Help: "实时流断连计数,按断连原因分类",
 	}, []string{"reason"})
-	// 在线用户数:业务层无本地连接注册表,恒 0 占位(口径见 docs)。
+	// 在线用户数:业务层无本地连接注册表,恒 0 占位(口径见包注释)。
 	OnlineUsers = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "server_online_users",
-		Help: "当前在线用户数(业务层无本地连接,恒 0;多副本口径同 Node 近似)",
+		Help: "当前在线用户数(业务层无本地连接,恒 0;多副本口径为近似值)",
 	})
 	// 单次消息广播的接收者数量分布。
 	BroadcastRecipients = prometheus.NewHistogram(prometheus.HistogramOpts{
@@ -87,7 +87,7 @@ var (
 		Help:    "HTTP 请求处理耗时",
 		Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
 	}, []string{"method", "route", "status"})
-	// DB 单次操作耗时(pgx 查询计时埋点,替代 Prisma 扩展埋点)。
+	// DB 单次操作耗时(pgx 查询计时埋点)。
 	// buckets 上限补到 5s:全量读端点曾出现 p99 4.1s,原 1s 封顶会把尾部拍平(问题05)。
 	DBQueryDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "db_query_duration_seconds",

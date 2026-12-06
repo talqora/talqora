@@ -1,7 +1,7 @@
-// Package presence 把网关持有的连接镜像进与 Node 同一套 Redis 注册表,
-// 让 Node 的读扩散(filterOnline)把网关上的在线用户也算进在线子集(docs 14 §6③ / 15 §5.1)。
+// Package presence 把网关持有的连接镜像进 biz 共用的 Redis 注册表,
+// 让 biz 的读扩散(filterOnline)把网关上的在线用户也算进在线子集。
 //
-// 键结构与 server/src/realtime/presence.ts 完全一致(必须一致,否则两侧互相看不见对方的连接):
+// 键结构必须与 biz 侧完全一致,否则两侧互相看不见对方的连接:
 //
 //	presence:{userId}        ZSET  member=deviceId, score=过期时刻(ms)
 //	presence:{userId}:meta   HASH  field=deviceId,  value="{replica}:{socketId}"
@@ -62,7 +62,7 @@ func (r *Registry) touchDevice(pipe redis.Pipeliner, ctx context.Context, userID
 	pipe.Expire(ctx, key, mailbox.DevicesTTL)
 }
 
-// Remove 优雅断开:即时摘除设备与 meta(非优雅断开靠 Node 读取时的惰性过期兜底)。
+// Remove 优雅断开:即时摘除设备与 meta(非优雅断开靠 biz 读取时的惰性过期兜底)。
 func (r *Registry) Remove(ctx context.Context, userID int64, deviceID string) error {
 	pipe := r.rdb.TxPipeline()
 	pipe.ZRem(ctx, zkey(userID), deviceID)

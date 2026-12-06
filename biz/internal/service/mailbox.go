@@ -41,15 +41,15 @@ func dseqKey(userID int64, deviceID string) string {
 // InboxTypes 进邮箱的瞬态帧类型:呼叫域事件(消息/好友/提及等由 resync 的 REST 兜底,不进邮箱)。
 // call:ice 高频且错过无意义,刻意排除(重放旧 ICE 候选反而有害)。
 var InboxTypes = map[string]bool{
-	"call:start":            true,
-	"call:accept":           true,
-	"call:reject":           true,
-	"call:end":              true,
-	"call:rejoin":           true,
-	"call:busy":             true,
-	"call:handled":          true,
+	"call:start":             true,
+	"call:accept":            true,
+	"call:reject":            true,
+	"call:end":               true,
+	"call:rejoin":            true,
+	"call:busy":              true,
+	"call:handled":           true,
 	"call:peer-reconnecting": true,
-	"call:missed":           true,
+	"call:missed":            true,
 }
 
 // IsInboxType 帧类型是否进设备邮箱。

@@ -11,28 +11,21 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// presence.go:连接注册表读侧(写侧在 gateway,键结构与 server/src/realtime/presence.ts 完全一致):
+// presence.go:连接注册表读侧(写侧在 gateway,两侧键结构必须完全一致):
 //
 //	presence:{userId}        ZSET  member=deviceId, score=过期时刻(ms)
 //	presence:{userId}:meta   HASH  field=deviceId,  value="{replica}:{socketId}"
 //
-// 业务层只读:filterOnline(群扇出在线子集)与 getDevices(属主路由)。
+// 业务层只读:FilterOnline(群扇出在线子集)与 ReplicaForDevice(属主路由)。
 
 func presenceZKey(userID int64) string { return "presence:" + strconv.FormatInt(userID, 10) }
-
-// DeviceEntry 在线设备条目(presence.ts:22-26)。
-type DeviceEntry struct {
-	DeviceID string
-	Replica  string
-	SocketID string
-}
 
 // replicaSet 去重后的副本集合(问题 05 的类型设计修复)。
 // 不变式:元素唯一(同一副本只出现一次);元素是「副本 id」而非「设备 id」。
 // 用命名类型把这一语义写进签名,避免调用方把副本列表误当成设备列表。
 type replicaSet []string
 
-// FilterOnline 批量在线判定:返回「至少有一台设备在 TTL 内」的 userId 子集(presence.ts:94-112)。
+// FilterOnline 批量在线判定:返回「至少有一台设备在 TTL 内」的 userId 子集。
 // 单条 pipeline 把 N 次 ZRANGEBYSCORE 压成一次往返。
 func FilterOnline(ctx context.Context, userIDs []int64) (map[int64]bool, error) {
 	online := make(map[int64]bool)
@@ -56,55 +49,6 @@ func FilterOnline(ctx context.Context, userIDs []int64) (map[int64]bool, error) 
 		}
 	}
 	return online, nil
-}
-
-// GetDevices 枚举一个用户当前在线的全部设备(presence.ts:61-89):
-// 读取前惰性摘除已过期项,再解析 meta 返回活跃设备。
-func GetDevices(ctx context.Context, userID int64) ([]DeviceEntry, error) {
-	rdb := db.Redis()
-	zkey := presenceZKey(userID)
-	mkey := zkey + ":meta"
-	now := unixMilli()
-
-	// 惰性摘除过期项(score < now)
-	expired, err := rdb.ZRangeByScore(ctx, zkey, &redis.ZRangeBy{Min: "0", Max: strconv.FormatInt(now-1, 10)}).Result()
-	if err != nil {
-		return nil, err
-	}
-	if len(expired) > 0 {
-		pipe := rdb.TxPipeline()
-		pipe.ZRemRangeByScore(ctx, zkey, "0", strconv.FormatInt(now-1, 10))
-		pipe.HDel(ctx, mkey, expired...)
-		if _, err := pipe.Exec(ctx); err != nil {
-			return nil, err
-		}
-	}
-
-	alive, err := rdb.ZRangeByScore(ctx, zkey, &redis.ZRangeBy{Min: strconv.FormatInt(now, 10), Max: "+inf"}).Result()
-	if err != nil {
-		return nil, err
-	}
-	if len(alive) == 0 {
-		return nil, nil
-	}
-	metas, err := rdb.HMGet(ctx, mkey, alive...).Result()
-	if err != nil {
-		return nil, err
-	}
-	out := make([]DeviceEntry, 0, len(alive))
-	for i, deviceID := range alive {
-		raw, _ := metas[i].(string)
-		sep := strings.Index(raw, ":")
-		if sep == -1 {
-			continue
-		}
-		out = append(out, DeviceEntry{
-			DeviceID: deviceID,
-			Replica:  raw[:sep],
-			SocketID: raw[sep+1:],
-		})
-	}
-	return out, nil
 }
 
 // ReplicaOf 单用户在线副本集合(定向下行用)。

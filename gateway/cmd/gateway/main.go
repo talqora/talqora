@@ -1,10 +1,8 @@
 // Command gateway 是 our-chat 的无状态 Go 连接网关:承载 WS 连接生命周期 + 心跳 + JWT 握手
-// + 订阅 backplane 下行 + 上行透传 Node + 背压/配额 + Prometheus 指标。业务仍在 Node(docs 16)。
+// + 订阅 backplane 下行 + 上行透传给 biz + 背压/配额 + Prometheus 指标。
 // 上行通道两种模式(env GATEWAY_UPSTREAM):
-//   - http:每消息一次 POST /internal/gateway/uplink(默认,回滚兼容);
-//   - grpc :双向流(ourchat.edge.v1.Realtime/Stream),单长连接复用 + 异步确认(演进方案文档 §4)。
-//
-// GATEWAY_PROXY_API=true 时网关同时反代 /api、/user 到 Node,作为唯一对外入口(目标态,方案文档 §6)。
+//   - grpc:双向流(ourchat.edge.v1.Realtime/Stream),单长连接复用 + 异步确认(默认);
+//   - http:每消息一次 POST /internal/gateway/uplink(历史部署的回滚通道)。
 package main
 
 import (

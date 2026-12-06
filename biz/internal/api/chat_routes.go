@@ -14,7 +14,7 @@ import (
 // chatSvc 会话/消息用例(见 internal/service/chat.go)。
 var chatSvc = service.NewChatService(repo.NewChatRepo())
 
-// mountChatRoutes 挂载 /user 面的会话与消息路由(chat.ts 全部端点)。
+// mountChatRoutes 挂载 /user 面的会话与消息路由。
 func mountChatRoutes(r *gin.Engine) {
 	g := r.Group("/user")
 	g.GET("/userConversations", AuthenticateToken(), handleUserConversations)
@@ -30,7 +30,7 @@ type (
 	Conversation     = service.Conversation
 )
 
-// handleUserConversations 会话列表(chat.ts:8-23,按 lastActivity 降序)。
+// handleUserConversations 会话列表(按 lastActivity 降序)。
 func handleUserConversations(c *gin.Context) {
 	userID := c.Query("userId")
 	if strconvFormatInt(CurrentUser(c).ID) != userID {
@@ -45,7 +45,7 @@ func handleUserConversations(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
 }
 
-// handleConversations 按 ID 集合取会话(chat.ts:26-46,空集合返回 {})。
+// handleConversations 按 ID 集合取会话(空集合返回 {})。
 func handleConversations(c *gin.Context) {
 	ids := parseStringArray(c.Query("userConversationIds"))
 	if len(ids) == 0 {
@@ -74,17 +74,16 @@ func handleConversations(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
 }
 
-// handleMessages 会话消息(chat.ts:49-64)。
+// handleMessages 会话消息。
 //
-// 三种调用形态(报告 问题 03):
+// 两种调用形态(报告 问题 03):
 //  1. 传 limit → 历史回看游标分页:seq DESC 一页(≤limit,1~200)+ hasMore,
-//     翻页游标 beforeSeq = 上一页最后一条的 seq(语义与改造前完全一致);
+//     翻页游标 beforeSeq = 上一页最后一条的 seq;
 //  2. 不传 limit → 最近一页(defaultMessageLimit=50),**升序**返回 + hasMore + beforeSeq。
 //     旧实现此路径是全量 ORDER BY timestamp ASC:实测 3.5 万行 / p50 1874 ms,
-//     单请求独占连接池 ~2s,16 个并发即可把 32 条连接占满并饿死写路径(7 rps 对 3964 rps,558×);
-//  3. all=1 → 兼容旧「打开会话要全部历史」的客户端,但仍受 allMessageHardCap 硬上限约束。
+//     单请求独占连接池 ~2s,16 个并发即可把 32 条连接占满并饿死写路径(7 rps 对 3964 rps,558×)。
 //
-// 第 2、3 种返回升序,是因为老前端按数组顺序从上到下渲染;第 1 种保持 DESC 不动,
+// 第 2 种返回升序,是因为前端按数组顺序从上到下渲染;第 1 种保持 DESC 不动,
 // 避免改变已有消费者的契约。
 func handleMessages(c *gin.Context) {
 	conversationID := c.Query("conversationId")
@@ -114,20 +113,14 @@ func handleMessages(c *gin.Context) {
 		return
 	}
 
-	limit := defaultMessageLimit
-	if c.Query("all") == "1" {
-		limit = allMessageHardCap // 兼容旧客户端,但不允许单请求无限扫描
-	}
-	handleMessagesAsc(c, conversationID, limit)
+	handleMessagesAsc(c, conversationID, defaultMessageLimit)
 }
 
 const (
-	// defaultMessageLimit 缺省页大小:不传 limit 时不再全量返回。
+	// defaultMessageLimit 缺省页大小:不传 limit 时返回最近一页。
 	defaultMessageLimit = 50
-	// maxMessageLimit 显式 limit 的上限(保持既有契约 1~200)。
+	// maxMessageLimit 显式 limit 的上限(1~200)。
 	maxMessageLimit = 200
-	// allMessageHardCap all=1 的硬上限(安全网:任何路径都不允许无界扫描)。
-	allMessageHardCap = 2000
 )
 
 // handleMessagesDescPage 历史回看分页:seq DESC + hasMore(改造前既有语义)。
@@ -184,7 +177,7 @@ func pageAsc(rows []service.Message, limit int) (out []service.Message, hasMore 
 	return rows, hasMore, beforeSeq
 }
 
-// handleUpdateConversationTime 会话/关系行双幂等 upsert(chat.ts:67-93)。
+// handleUpdateConversationTime 会话/关系行双幂等 upsert。
 func handleUpdateConversationTime(c *gin.Context) {
 	var body struct {
 		ConversationID string `json:"conversationId"`
@@ -198,7 +191,7 @@ func handleUpdateConversationTime(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权更新其他用户的会话"})
 		return
 	}
-	// 会话与「我的」视图各自幂等 upsert(chat.ts:76-87 语义)
+	// 会话与「我的」视图各自幂等 upsert
 	if err := chatSvc.Touch(c.Request.Context(), userID, body.ConversationID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "更新会话时间失败"})
 		return
@@ -206,8 +199,8 @@ func handleUpdateConversationTime(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-// handleLastMessages 每个会话最后一条消息(DISTINCT ON,chat.ts:99-115)。
-// 注意:此端点输出 snake_case 列名($queryRaw 原始行形态,web 前端依赖)。
+// handleLastMessages 每个会话最后一条消息(DISTINCT ON)。
+// 注意:此端点输出 snake_case 列名(web 前端依赖该形态)。
 func handleLastMessages(c *gin.Context) {
 	ids := parseStringArray(c.Query("userConversationIds"))
 	if len(ids) == 0 {

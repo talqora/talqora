@@ -6,12 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestSingleConvID(t *testing.T) {
-	assert.Equal(t, "single_1_2", singleConvID(2, 1))
-	assert.Equal(t, "single_1_2", singleConvID(1, 2))
-	assert.Equal(t, "single_5_5", singleConvID(5, 5))
-}
-
 func TestParseNonneg(t *testing.T) {
 	v, ok := parseNonneg("123")
 	assert.True(t, ok)
@@ -29,13 +23,6 @@ func TestParseNonneg(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = parseNonneg(nil)
 	assert.False(t, ok)
-}
-
-func TestRandomUUID(t *testing.T) {
-	u1 := randomUUID()
-	u2 := randomUUID()
-	assert.Len(t, u1, 36)
-	assert.NotEqual(t, u1, u2)
 }
 
 func TestParseStringArray(t *testing.T) {

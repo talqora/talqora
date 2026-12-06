@@ -1,9 +1,9 @@
-// Package oauth 是 OAuth2.1/OIDC IdP(自研流程,语义对齐 server/src/oauth/)。
+// Package oauth 是 OAuth2.1/OIDC IdP。
 //
 // 密码学选型偏离说明(报告记录):选型报告定稿 lestrrat-go/jwx/v4,但 jwx v4 全版本
 // (v4.0.0~v4.5.0)无条件依赖 Go 1.26 实验包 encoding/json/v2(需 GOEXPERIMENT=jsonv2
 // 才能编译,默认 Go 工具链构建失败),属硬性构建阻塞;故按选型报告 §2.6 的备选切换
-// go-jose/v4(标准 encoding/json、fosite 底层、久经考验)。API 语义与 Node jose 对齐。
+// go-jose/v4(标准 encoding/json、fosite 底层、久经考验),API 语义遵循 JOSE 标准。
 package oauth
 
 import (
@@ -18,7 +18,7 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 )
 
-// SigningKey 签名密钥(keys.ts:9-15)。
+// SigningKey 签名密钥。
 type SigningKey struct {
 	Kid        string
 	PrivateKey *rsa.PrivateKey // 签发
@@ -26,13 +26,13 @@ type SigningKey struct {
 	PublicJWK  map[string]any
 }
 
-// KeyStore 密钥库(keys.ts:17-20)。
+// KeyStore 密钥库。
 type KeyStore struct {
 	Active *SigningKey
 	All    map[string]*SigningKey
 }
 
-// LoadOptions 装载选项(keys.ts:22-27)。
+// LoadOptions 装载选项。
 type LoadOptions struct {
 	ActiveKid      string
 	RetiredKids    []string
@@ -62,12 +62,12 @@ func loadOne(kid, file string) (*SigningKey, error) {
 	}
 	pub := &priv.PublicKey
 
-	// 模数 ≥2048 校验(keys.ts:46-49)
+	// 模数 ≥2048 校验
 	if bits := pub.N.BitLen(); bits < 2048 {
 		return nil, fmt.Errorf("oauth-keys: %s 模数 %d 位,不满足 ≥ 2048", kid, bits)
 	}
 
-	// 公钥 JWK(keys.ts:51-58:kty/n/e + alg/use/kid)
+	// 公钥 JWK(kty/n/e + alg/use/kid)
 	jwks := jose.JSONWebKey{Key: pub, Algorithm: "RS256", Use: "sig", KeyID: kid}
 	pubJWK, err := jwks.Public().MarshalJSON()
 	if err != nil {
@@ -101,7 +101,7 @@ func resolveFile(opts *LoadOptions, kid string) string {
 	return filepath.Join(opts.KeyDir, "oauth-private-"+kid+".pem")
 }
 
-// LoadKeyStore 装载密钥库(keys.ts:73-82)。
+// LoadKeyStore 装载密钥库。
 func LoadKeyStore(opts *LoadOptions) (*KeyStore, error) {
 	all := map[string]*SigningKey{}
 	file := resolveFile(opts, opts.ActiveKid)
@@ -123,7 +123,7 @@ func LoadKeyStore(opts *LoadOptions) (*KeyStore, error) {
 	return &KeyStore{Active: active, All: all}, nil
 }
 
-// BuildJwksResponse JWKS 响应(keys.ts:84-86)。
+// BuildJwksResponse JWKS 响应。
 func BuildJwksResponse(store *KeyStore) map[string]any {
 	keys := make([]map[string]any, 0, len(store.All))
 	for _, k := range store.All {
@@ -132,7 +132,7 @@ func BuildJwksResponse(store *KeyStore) map[string]any {
 	return map[string]any{"keys": keys}
 }
 
-// ReadKeyOptionsFromEnv 从 env 读取装载选项(keys.ts:88-103;OAUTH_ACTIVE_KID 缺失 fail-fast)。
+// ReadKeyOptionsFromEnv 从 env 读取装载选项(OAUTH_ACTIVE_KID 缺失 fail-fast)。
 func ReadKeyOptionsFromEnv() (*LoadOptions, error) {
 	activeKid := os.Getenv("OAUTH_ACTIVE_KID")
 	if activeKid == "" {

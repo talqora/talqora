@@ -9,7 +9,7 @@ import (
 	"github.com/our-chat/biz/internal/oauth"
 )
 
-// mountOAuthRoutes 挂载 OAuth IdP 全部端点(index.ts:22-44 同面):
+// mountOAuthRoutes 挂载 OAuth IdP 全部端点:
 // .well-known/openid-configuration、jwks.json + /oauth 下 6 个端点。
 // 密钥装载/seed client 在 main 启动时完成(fail-fast),此处只挂端点。
 func mountOAuthRoutes(r *gin.Engine, cfg *config.Config, logger *slog.Logger) {

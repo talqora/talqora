@@ -1,13 +1,8 @@
 package oauth
 
-import (
-	"fmt"
-	"net/http"
-)
+// errors.go:OAuth 标准错误,RFC 6749 §5.2。
 
-// errors.go:OAuth 标准错误,RFC 6749 §5.2(对齐 server/src/oauth/errors.ts)。
-
-// OAuthErrorCode 错误码全集(errors.ts:5-15)。
+// OAuthErrorCode 错误码全集。
 type OAuthErrorCode string
 
 const (
@@ -36,7 +31,7 @@ var httpStatusByCode = map[OAuthErrorCode]int{
 	ErrTemporarilyUnavailable:  503,
 }
 
-// OAuthError 标准错误(errors.ts:30-41)。
+// OAuthError 标准错误。
 type OAuthError struct {
 	Code        OAuthErrorCode
 	Description string
@@ -52,7 +47,7 @@ func NewOAuthError(code OAuthErrorCode, description string) *OAuthError {
 	return &OAuthError{Code: code, Description: description}
 }
 
-// AsOAuthError 任意异常映射(errors.ts:52-55)。
+// AsOAuthError 任意异常映射。
 func AsOAuthError(err error) *OAuthError {
 	if oe, ok := err.(*OAuthError); ok {
 		return oe
@@ -60,7 +55,7 @@ func AsOAuthError(err error) *OAuthError {
 	return NewOAuthError(ErrServerError, err.Error())
 }
 
-// BuildRedirectError 在 redirect_uri 回挂错误参数(errors.ts:58-68)。
+// BuildRedirectError 在 redirect_uri 回挂错误参数。
 func BuildRedirectError(redirectURI string, err *OAuthError, state string) string {
 	u, perr := parseURL(redirectURI)
 	if perr != nil {
@@ -77,6 +72,3 @@ func BuildRedirectError(redirectURI string, err *OAuthError, state string) strin
 	u.RawQuery = q.Encode()
 	return u.String()
 }
-
-var _ = fmt.Sprintf
-var _ = http.StatusOK

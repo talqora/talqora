@@ -22,7 +22,7 @@ import (
 	edgev1 "github.com/our-chat/gateway/internal/contracts/gen/ourchat/edge/v1"
 )
 
-// DownlinkHandler 接收目标态下行帧(server → gateway)。生产装配为 hub 路由,测试可注入 fake。
+// DownlinkHandler 接收目标态下行帧(biz → gateway)。生产装配为 hub 路由,测试可注入 fake。
 // 返回 false 表示本副本无该用户连接(问题 04),recvLoop 据此回 DownlinkMiss。
 type DownlinkHandler func(*edgev1.DownlinkFrame) bool
 
@@ -49,12 +49,12 @@ func (t tokenAuth) GetRequestMetadata(_ context.Context, _ ...string) (map[strin
 
 func (t tokenAuth) RequireTransportSecurity() bool { return false }
 
-// NewGrpc 建立到 Node 的 gRPC 连接并拉起 n 条双向流(每条流自带 recv 循环)。
+// NewGrpc 建立到 biz 的 gRPC 连接并拉起 n 条双向流(每条流自带 recv 循环)。
 func NewGrpc(addr string, n int, token string, replica string, log *slog.Logger, onDownlink DownlinkHandler) (*GrpcClient, error) {
 	conn, err := grpc.NewClient(addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithPerRPCCredentials(tokenAuth{token: token, replica: replica}),
-		// 长连接保活:空闲 30s 发 ping,1s 内无 ack 判死——gateway 侧尽快感知 server 重启。
+		// 长连接保活:空闲 30s 发 ping,1s 内无 ack 判死——gateway 侧尽快感知 biz 重启。
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
 			Time:                30 * time.Second,
 			Timeout:             time.Second,
@@ -94,7 +94,7 @@ func (g *GrpcClient) IsHealthy() bool {
 	return false
 }
 
-// Forward 把一条客户端上行帧经 gRPC 流交给 Node,等 UplinkAck 后返回回投载荷(raw_response)。
+// Forward 把一条客户端上行帧经 gRPC 流交给 biz,等 UplinkAck 后返回回投载荷(raw_response)。
 // 与 HTTP 实现语义一致:返回的 []byte 非空时网关原样回投给客户端连接。
 func (g *GrpcClient) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, int32, error) {
 	shard := g.shardFor(userID)
@@ -105,7 +105,7 @@ func (g *GrpcClient) Forward(ctx context.Context, userID int64, deviceID string,
 // ConcurrentSafe 返回 true:gRPC 流异步确认,支持每连接并发上行(方案文档 §4.4)。
 func (g *GrpcClient) ConcurrentSafe() bool { return true }
 
-// NotifyDisconnect 经流内 ConnClosed 帧通知 Node(替代 HTTP 端点,fire-and-forget)。
+// NotifyDisconnect 经流内 ConnClosed 帧通知 biz(替代 HTTP 端点,fire-and-forget)。
 func (g *GrpcClient) NotifyDisconnect(ctx context.Context, userID int64, deviceID string) error {
 	return g.shardFor(userID).send(&edgev1.EdgeFrame{
 		Kind: &edgev1.EdgeFrame_Closed{Closed: &edgev1.ConnClosed{UserId: userID, DeviceId: deviceID}},
@@ -321,20 +321,16 @@ func bmin(a, b int) int {
 	return b
 }
 
-// extractClientMsgID 从客户端信封里解出幂等键(仅用于关联 ack,不解业务):
-// 兼容 {type, data:{clientMsgId}} 与旧 PoC 平铺 {type, clientMsgId} 两种形态。
+// extractClientMsgID 从客户端信封 {type,data:{clientMsgId}} 里解出幂等键
+// (仅用于关联 ack,不解业务)。
 func extractClientMsgID(frame []byte) string {
 	var env struct {
-		ClientMsgID string `json:"clientMsgId"`
-		Data        struct {
+		Data struct {
 			ClientMsgID string `json:"clientMsgId"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(frame, &env); err != nil {
 		return ""
 	}
-	if env.Data.ClientMsgID != "" {
-		return env.Data.ClientMsgID
-	}
-	return env.ClientMsgID
+	return env.Data.ClientMsgID
 }

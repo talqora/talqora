@@ -9,7 +9,7 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// FullUser users 表全量字段(Prisma User 对齐;BigInt→int64 JSON 输出 number)。
+// FullUser users 表全量字段(BigInt→int64 JSON 输出 number)。
 type FullUser struct {
 	ID        int64     `json:"id"`
 	Username  string    `json:"username"`
@@ -27,7 +27,7 @@ type FullUser struct {
 	UpdatedAt JSONTime  `json:"updatedAt"`
 }
 
-// WithoutPassword 返回剔除密码后的用户信息(login.ts:45 语义:...userInfo + token)。
+// WithoutPassword 返回剔除密码后的用户信息(附带刚签发的 token)。
 func (u *FullUser) WithoutPassword(token string) map[string]any {
 	return map[string]any{
 		"id":        u.ID,
@@ -47,7 +47,7 @@ func (u *FullUser) WithoutPassword(token string) map[string]any {
 	}
 }
 
-// FindUserByUsername 按 username 查全量用户(login.ts:25)。不存在返回 nil。
+// FindUserByUsername 按 username 查全量用户。不存在返回 nil。
 func FindUserByUsername(ctx context.Context, username string) (*FullUser, error) {
 	var u FullUser
 	err := db.RO().QueryRow(ctx, `

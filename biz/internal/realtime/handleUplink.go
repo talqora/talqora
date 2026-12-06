@@ -10,7 +10,7 @@ import (
 	"github.com/our-chat/biz/internal/service"
 )
 
-// handleUplink.go:网关上行帧共用业务处理,语义对齐 server/src/realtime/handleUplink.ts。
+// handleUplink.go:网关上行帧共用业务处理。
 // HTTP 端点(/internal/gateway/uplink)与 gRPC 流服务共用同一份实现。
 
 // UplinkContext 网关注入的身份(不信任帧内自报)。
@@ -31,7 +31,7 @@ type wsEnvelope struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// HandleUplink 处理一条网关上行帧(message.send / read.report / call:*)。见 handleUplink.ts:52-181。
+// HandleUplink 处理一条网关上行帧(message.send / read.report / call:* / conf:*)。
 func HandleUplink(ctx context.Context, raw []byte, uctx UplinkContext) UplinkResult {
 	var env wsEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil || env.Type == "" {
@@ -40,7 +40,7 @@ func HandleUplink(ctx context.Context, raw []byte, uctx UplinkContext) UplinkRes
 
 	switch {
 	case env.Type == "message.send":
-		return handleMessageSend(ctx, env.Data, raw, uctx)
+		return handleMessageSend(ctx, env.Data, uctx)
 	case env.Type == "read.report":
 		return handleReadReport(ctx, env.Data, uctx)
 	case len(env.Type) > 5 && env.Type[:5] == "call:":
@@ -52,9 +52,9 @@ func HandleUplink(ctx context.Context, raw []byte, uctx UplinkContext) UplinkRes
 	}
 }
 
-// ---- message.send(handleUplink.ts:60-137) ----
+// ---- message.send ----
 
-// sendMessageInput 上行发消息入参(contracts/message.ts 的 sendMessageInput 等价)。
+// sendMessageInput 上行发消息入参。
 type sendMessageInput struct {
 	ClientMsgID    string          `json:"clientMsgId"`
 	ConversationID string          `json:"conversationId"`
@@ -66,7 +66,7 @@ type sendMessageInput struct {
 	FileInfo       json.RawMessage `json:"fileInfo"`
 }
 
-// parseSendMessage 校验入参(默认值对齐 zod default 语义)。
+// parseSendMessage 校验入参并补齐缺省值。
 func parseSendMessage(payload json.RawMessage) (sendMessageInput, bool) {
 	var in sendMessageInput
 	if err := json.Unmarshal(payload, &in); err != nil {
@@ -87,19 +87,13 @@ func parseSendMessage(payload json.RawMessage) (sendMessageInput, bool) {
 	return in, true
 }
 
-func handleMessageSend(ctx context.Context, data json.RawMessage, raw []byte, uctx UplinkContext) UplinkResult {
-	// 兼容两种上行帧形态:①{type,data} 推荐;②直接整帧即消息载荷(早期 PoC,handleUplink.ts:61-64)
-	payload := data
-	if len(payload) == 0 {
-		payload = raw
-	}
-	in, ok := parseSendMessage(payload)
+func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkContext) UplinkResult {
+	in, ok := parseSendMessage(data)
 	if !ok {
-		// 错误回投带 clientMsgId(handleUplink.ts:66-75)
+		// 错误回投带 clientMsgId
 		var cmid struct {
 			ClientMsgID string `json:"clientMsgId"`
 		}
-		_ = json.Unmarshal(raw, &cmid)
 		_ = json.Unmarshal(data, &cmid)
 		return UplinkResult{Status: 400, Body: map[string]any{
 			"type": "message.error", "message": "消息参数非法",
@@ -168,7 +162,7 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, raw []byte, uc
 	}
 	metrics.MessageOutTotal.WithLabelValues("ok").Inc()
 
-	// 去重命中不重复扇出(handleUplink.ts:94-117)
+	// 去重命中不重复扇出
 	if !res.Deduped {
 		isGroup := len(in.ConversationID) > 0 && in.ConversationID[0] == 'g'
 		targets := map[int64]bool{}
@@ -220,7 +214,7 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, raw []byte, uc
 	}}
 }
 
-// ---- read.report(handleUplink.ts:140-163) ----
+// ---- read.report ----
 
 func handleReadReport(ctx context.Context, data json.RawMessage, uctx UplinkContext) UplinkResult {
 	var in struct {
@@ -250,7 +244,7 @@ func handleReadReport(ctx context.Context, data json.RawMessage, uctx UplinkCont
 	if err != nil {
 		return UplinkResult{Status: 500, Body: map[string]any{"type": "message.error", "message": "已读上报失败"}}
 	}
-	// 单调未推进时无需扰动其它端(handleUplink.ts:152-157)
+	// 单调未推进时无需扰动其它端
 	if advanced {
 		if err := service.PublishDownlink(ctx, uctx.UserID, "read.sync",
 			map[string]any{"conversationId": in.ConversationID, "uptoSeq": upto},

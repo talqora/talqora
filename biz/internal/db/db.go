@@ -1,5 +1,5 @@
 // Package db 是唯一触达 PG/Redis/S3 的数据访问层(V3「模块化单体接口化」的存储边界)。
-// pgxpool 配查询计时 tracer(db_query_duration_seconds 埋点,替代 Node 的 Prisma Client Extension)。
+// pgxpool 配查询计时 tracer(db_query_duration_seconds 埋点)。
 package db
 
 import (
@@ -61,7 +61,7 @@ func NewRO(ctx context.Context, url string) (*pgxpool.Pool, error) {
 
 // newPool 池工厂:sslmode 补全(dev 语义) + 计时 tracer + 上限。
 func newPool(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, error) {
-	// 本地 dev 的 DATABASE_URL 无 sslmode 参数(Prisma 默认容忍明文),pgx 默认 prefer 会因
+	// 本地 dev 的 DATABASE_URL 常无 sslmode 参数,pgx 默认 prefer 会因
 	// "SSL is not enabled on the server" 失败;未显式指定 sslmode 时补 disable(dev 语义)。
 	if !strings.Contains(url, "sslmode=") {
 		sep := "?"
@@ -186,7 +186,7 @@ func SetRedisForTest(c *redis.Client) { rdb = c }
 func S3() *minio.Client { return s3Client }
 
 // queryTracer 为 pgx 实现计时埋点:每次查询记录 db_query_duration_seconds。
-// model 标签从 SQL 提取首个目标表名(与 Node 的 Prisma model 标签口径近似)。
+// model 标签从 SQL 提取首个目标表名(用作低基数分类)。
 type queryTracer struct{}
 
 var tableRe = regexp.MustCompile(`(?i)(?:from|into|update)\s+["]?([a-z_][a-z0-9_]*)`)

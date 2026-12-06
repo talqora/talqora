@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// audit.go:OAuth 审计日志(对齐 server/src/oauth/audit.ts,stdout 结构化 JSON)。
+// audit.go:OAuth 审计日志(stdout 结构化 JSON)。
 
 // AuditLevel 级别。
 type AuditLevel string
@@ -18,7 +18,7 @@ const (
 	AuditError AuditLevel = "ERROR"
 )
 
-// defaultLevel 事件默认级别(audit.ts:38-52)。
+// defaultLevel 事件默认级别。
 var defaultLevel = map[string]AuditLevel{
 	"client_created":     AuditInfo,
 	"code_issued":        AuditInfo,
@@ -35,7 +35,7 @@ var defaultLevel = map[string]AuditLevel{
 	"internal_error":     AuditError,
 }
 
-// Audit 输出结构化审计日志(audit.ts:54-65)。
+// Audit 输出结构化审计日志。
 func Audit(fields map[string]any) {
 	event, _ := fields["event"].(string)
 	level, ok := defaultLevel[event]

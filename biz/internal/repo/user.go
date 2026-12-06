@@ -37,7 +37,6 @@ type CreatedUser struct {
 
 // UserRepo 用户域写路径与唯一性查询。
 type UserRepo interface {
-	Create(ctx context.Context, in NewUser) (CreatedUser, error)
 	ExistsBy(ctx context.Context, col, val string) (bool, error)
 	UpdateFields(ctx context.Context, id int64, fields map[string]any) error
 }
@@ -45,23 +44,6 @@ type UserRepo interface {
 type userRepo struct{}
 
 func NewUserRepo() UserRepo { return userRepo{} }
-
-func (userRepo) Create(ctx context.Context, in NewUser) (CreatedUser, error) {
-	var u CreatedUser
-	err := db.PG().QueryRow(ctx, `
-		INSERT INTO users (username, email, phone, password, nickname, avatar, bio, status, last_seen)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'online', now())
-		RETURNING id, username, email, phone, status, created_at`,
-		in.Username, in.Email, in.Phone, in.Password, in.Nickname, in.Avatar, in.Bio,
-	).Scan(&u.ID, &u.Username, &u.Email, &u.Phone, &u.Status, &u.CreatedAt)
-	if isUniqueViolation(err) {
-		return CreatedUser{}, ErrConflict
-	}
-	if err != nil {
-		return CreatedUser{}, err
-	}
-	return u, nil
-}
 
 // ExistsBy 唯一性探针:col 只允许白名单列(由 service 保证),避免拼接注入。
 func (userRepo) ExistsBy(ctx context.Context, col, val string) (bool, error) {

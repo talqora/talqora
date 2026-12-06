@@ -1,6 +1,6 @@
 // Package config 从环境变量装载业务层配置。
-// env 全集以 docker/.env.debug 为基础,并补齐 Node 源码引用而 .env.debug 缺失的键
-// (EDGE_GRPC_* / TURN_* / AUTH_RATE_LIMIT_* / OAUTH_WEB_REDIRECT_URI 等,见 prompts/26-9-16)。
+// env 全集以 docker/.env.debug 为基础,其中 EDGE_GRPC_* / TURN_* / AUTH_RATE_LIMIT_* /
+// OAUTH_WEB_REDIRECT_URI 等键需与部署环境保持一致。
 package config
 
 import (
@@ -26,10 +26,6 @@ type RateLimitConfig struct {
 
 type OAuthConfig struct {
 	IssuerBaseURL  string
-	ActiveKid      string
-	RetiredKids    []string
-	PrivateKeyFile string // OAUTH_PRIVATE_KEY_FILE(active kid 优先)
-	KeyDir         string // OAUTH_KEY_DIR(未配 privateKeyFile 时按 kid 拼文件名)
 	ATTtlSec       int
 	RTTtlSec       int
 	IDTtlSec       int
@@ -49,9 +45,9 @@ type S3Config struct {
 
 // BillingConfig token 计费:单价(每 1K tokens 的美元价)+ agent-server 上报/查询用的共享令牌。
 type BillingConfig struct {
-	InternalToken         string
-	PromptPricePer1K      float64
-	CompletionPricePer1K  float64
+	InternalToken        string
+	PromptPricePer1K     float64
+	CompletionPricePer1K float64
 }
 
 type Config struct {
@@ -80,7 +76,7 @@ type Config struct {
 	Billing             BillingConfig
 }
 
-// Load 装载全部配置。JWT_SECRET 缺失 fail-fast(与 gateway/Node 同语义)。
+// Load 装载全部配置。JWT_SECRET 缺失 fail-fast(与 gateway 同语义)。
 func Load() (*Config, error) {
 	isProd := os.Getenv("NODE_ENV") == "production"
 	secret := os.Getenv("JWT_SECRET")
@@ -100,7 +96,7 @@ func Load() (*Config, error) {
 		JWTExpiresIn:   envOr("JWT_EXPIRES_IN", "7d"),
 		InternalToken:  envOr("GATEWAY_INTERNAL_TOKEN", "dev-internal-token"),
 		DatabaseURL:    envOr("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/our_chat"),
-		// 只读副本:未配置回退写库(store.NewRO 空串处理,单实例部署零改动)。
+		// 只读副本:未配置时 db.NewRO 回退到写库,单实例部署零改动。
 		ReadOnlyDatabaseURL: envOr("PG_READONLY_URL", ""),
 		RedisURL:            envOr("REDIS_URL", "redis://localhost:6379"),
 		Turn: TurnConfig{
@@ -131,10 +127,6 @@ func Load() (*Config, error) {
 		RingTimeout: time.Duration(envInt("RING_TIMEOUT_SEC", 30)) * time.Second,
 		OAuth: OAuthConfig{
 			IssuerBaseURL:  strings.TrimRight(envOr("OAUTH_ISSUER_BASE_URL", "http://localhost:3007"), "/"),
-			ActiveKid:      os.Getenv("OAUTH_ACTIVE_KID"),
-			RetiredKids:    parseList(os.Getenv("OAUTH_RETIRED_KIDS")),
-			PrivateKeyFile: os.Getenv("OAUTH_PRIVATE_KEY_FILE"),
-			KeyDir:         os.Getenv("OAUTH_KEY_DIR"),
 			ATTtlSec:       envInt("OAUTH_AT_TTL_SEC", 900),
 			RTTtlSec:       envInt("OAUTH_RT_TTL_SEC", 2592000),
 			IDTtlSec:       envInt("OAUTH_ID_TTL_SEC", 900),
@@ -199,7 +191,7 @@ func envFloat(key string, def float64) float64 {
 	return def
 }
 
-// positiveIntEnv 取正整数环境变量,非法/缺失回退默认(对齐 Node config.ts)。
+// positiveIntEnv 取正整数环境变量,非法/缺失回退默认。
 func positiveIntEnv(key string, def int) int {
 	n := envInt(key, def)
 	if n <= 0 {

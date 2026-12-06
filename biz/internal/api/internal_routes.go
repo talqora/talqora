@@ -12,7 +12,7 @@ import (
 	"github.com/our-chat/biz/internal/realtime"
 )
 
-// mountInternalRoutes 挂载网关内部端点(HTTP 模式回滚兼容保留,routes/internal.ts 同语义)。
+// mountInternalRoutes 挂载网关内部端点(HTTP 模式回滚兼容保留)。
 func mountInternalRoutes(r *gin.Engine, cfg *config.Config) {
 	g := r.Group("/internal")
 	g.POST("/gateway/uplink", func(c *gin.Context) {
@@ -23,7 +23,7 @@ func mountInternalRoutes(r *gin.Engine, cfg *config.Config) {
 	})
 }
 
-// checkInternalToken X-Gateway-Token 必须等于共享内部令牌(internal.ts:15)。
+// checkInternalToken X-Gateway-Token 必须等于共享内部令牌。
 func checkInternalToken(c *gin.Context, cfg *config.Config) bool {
 	if c.GetHeader("X-Gateway-Token") != cfg.InternalToken {
 		c.JSON(http.StatusUnauthorized, gin.H{"type": "message.error", "message": "内部令牌校验失败"})
@@ -32,7 +32,7 @@ func checkInternalToken(c *gin.Context, cfg *config.Config) bool {
 	return true
 }
 
-// resolveIdentity X-User-Id / X-Device-Id(internal.ts:21-25)。
+// resolveIdentity X-User-Id / X-Device-Id。
 func resolveIdentity(c *gin.Context) (int64, string, bool) {
 	userID, err := strconv.ParseInt(c.GetHeader("X-User-Id"), 10, 64)
 	if err != nil || userID <= 0 {

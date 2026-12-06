@@ -15,14 +15,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/our-chat/biz/internal/config"
 	"github.com/our-chat/biz/internal/repo"
 	"github.com/our-chat/biz/internal/service"
 )
 
-// mountAuthRoutes 挂载 /api 面的认证与注册路由(app.ts:91-95:registerRouter/loginRouter/turnRouter)。
+// mountAuthRoutes 挂载 /api 面的认证与注册路由(registerRouter/loginRouter/turnRouter)。
 func mountAuthRoutes(r *gin.Engine, cfg *config.Config) {
 	initAuthConfig(cfg)
 	g := r.Group("/api")
@@ -36,7 +35,7 @@ func mountAuthRoutes(r *gin.Engine, cfg *config.Config) {
 	g.GET("/turn-credentials", AuthenticateToken(), handleTurnCredentials)
 }
 
-// ==================== 注册(register.ts:8-114) ====================
+// ==================== 注册 ====================
 
 var (
 	emailRe    = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
@@ -63,7 +62,7 @@ func handleRegister(c *gin.Context) {
 		return
 	}
 
-	// 校验顺序与文案逐条对齐 register.ts:12-46
+	// 校验顺序与文案固定如下(与前端表单提示一致)
 	switch {
 	case b.Username == "" || b.Email == "" || b.Password == "":
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "用户名、邮箱和密码不能为空"})
@@ -100,7 +99,7 @@ func handleRegister(c *gin.Context) {
 		return
 	}
 
-	// 三个唯一字段冲突单独提示(register.ts:49-57)
+	// 三个唯一字段冲突单独提示
 	if exists, err := userExistsBy(c, "username", b.Username); err != nil {
 		serverError(c)
 		return
@@ -154,7 +153,7 @@ func handleRegister(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "邀请码已被使用"})
 			return
 		}
-		// 唯一约束兜底(并发预检 race,register.ts:102-111):409
+		// 唯一约束兜底(并发预检 race):409
 		if errors.Is(err, repo.ErrConflict) {
 			c.JSON(http.StatusConflict, gin.H{
 				"success": false,
@@ -194,7 +193,7 @@ func handleRegister(c *gin.Context) {
 	})
 }
 
-// ==================== 唯一性检查(register.ts:116-182) ====================
+// ==================== 唯一性检查 ====================
 
 func handleCheckUsername(c *gin.Context) {
 	username := c.Query("username")
@@ -283,7 +282,7 @@ func userExistsBy(c *gin.Context, col, val string) (bool, error) {
 	return false, errors.New("column not allowed")
 }
 
-// ==================== 登录(login.ts:17-51) ====================
+// ==================== 登录 ====================
 
 type loginBody struct {
 	Username string `json:"username"`
@@ -294,7 +293,7 @@ type loginBody struct {
 func handleLogin(c *gin.Context) {
 	var b loginBody
 	_ = c.ShouldBindJSON(&b)
-	// 入参校验:缺失直接 400(login.ts:21-23)
+	// 入参校验:缺失直接 400
 	if b.Username == "" || b.Password == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "用户名和密码不能为空"})
 		return
@@ -315,7 +314,7 @@ func handleLogin(c *gin.Context) {
 		return
 	}
 
-	// 记住我 7d,否则 1h;cookie maxAge 对齐(login.ts:32-33)
+	// 记住我 7d,否则 1h;cookie maxAge 与之一致
 	expiresIn := "1h"
 	maxAge := SessionMaxAge
 	if b.Remember {
@@ -330,14 +329,14 @@ func handleLogin(c *gin.Context) {
 	csrf := GenerateCsrfToken()
 	SetAuthCookies(c, token, csrf, maxAge, authCfg.IsProduction)
 
-	// 剔除密码后的全字段 userInfo(login.ts:45)
+	// 剔除密码后的全字段 userInfo
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    user.WithoutPassword(token),
 	})
 }
 
-// ==================== 刷新(login.ts:54-116) ====================
+// ==================== 刷新 ====================
 
 func handleRefresh(c *gin.Context) {
 	token, viaBearer := extractToken(c)
@@ -357,7 +356,7 @@ func handleRefresh(c *gin.Context) {
 		}
 	}
 
-	// 验证 token(过期也要解析出用户信息,login.ts:76-85)
+	// 验证 token(过期也要解析出用户信息)
 	claims, err := service.VerifySessionToken(authCfg.JWTSecret, token)
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
@@ -370,7 +369,7 @@ func handleRefresh(c *gin.Context) {
 			return
 		}
 	}
-	// id 为 0 也合法(官方/测试号),这里只判 claims 存在性(login.ts:87-91)
+	// id 为 0 也合法(官方/测试号),这里只判 claims 存在性
 	if claims == nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "Token格式错误"})
 		return
@@ -399,14 +398,14 @@ func handleRefresh(c *gin.Context) {
 	})
 }
 
-// ==================== 登出(login.ts:119-122) ====================
+// ==================== 登出 ====================
 
 func handleLogout(c *gin.Context) {
 	ClearAuthCookies(c)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "已登出"})
 }
 
-// ==================== TURN 凭证(turn.ts + turnCredentials.ts) ====================
+// ==================== TURN 凭证 ====================
 
 func handleTurnCredentials(c *gin.Context) {
 	user := CurrentUser(c)
@@ -441,12 +440,6 @@ func buildTurnIceServers(secret, host string, stunPort, tlsPort, ttlSec int, use
 // serverError 统一 500 信封。
 func serverError(c *gin.Context) {
 	c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "服务器内部错误"})
-}
-
-// isUniqueViolation 判断 pg 唯一约束冲突(SQLSTATE 23505)。
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // nowUnix 当前 unix 秒。

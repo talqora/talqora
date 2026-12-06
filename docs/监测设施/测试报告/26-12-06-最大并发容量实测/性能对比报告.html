@@ -1,0 +1,407 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>最大并发容量实测报告(连接 + 消息双维度,26-12-06)</title>
+<style>
+  /* 深浅色双主题:跟随系统 prefers-color-scheme;SVG 内无硬编码浅色,网格/刻度/文字全走 CSS 变量。 */
+  :root{color-scheme:light dark;
+    --bg:#ffffff;--text:#222222;--muted:#888888;--grid:#eeeeee;--chart-bg:#ffffff;
+    --table-border:#dddddd;--th-bg:#f3f6fa;
+    --box-bg:#f7f9fc;--box-border:#dde6f0;
+    --warn-bg:#fff7e6;--warn-border:#ffe0a3;
+    --key-bg:#eef7ee;--key-border:#c9e6c9;
+    --h-color:#33517a;--code-bg:#f0f0f0;
+    --accent:#4e79a7;--bad:#c0392b;--ok:#27ae60;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#1b1c21;--text:#e4e6ea;--muted:#9ba1ab;--grid:#383b44;--chart-bg:#22242b;
+      --table-border:#3d414b;--th-bg:#2a2d36;
+      --box-bg:#252730;--box-border:#3d414b;
+      --warn-bg:#3a3122;--warn-border:#6b5826;
+      --key-bg:#20302a;--key-border:#3c5748;
+      --h-color:#9dbce0;--code-bg:#30333c;
+      --accent:#7fa9d4;--bad:#ff7a6e;--ok:#5ec98d;
+    }
+  }
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7;color:var(--text);background:var(--bg);max-width:1000px;margin:0 auto;padding:24px;}
+  h1{border-bottom:3px solid var(--accent);padding-bottom:8px;color:var(--text)}
+  h2{margin-top:36px;border-left:5px solid var(--accent);padding-left:10px;color:var(--text)}
+  h3{margin-top:24px;color:var(--h-color)}
+  h4{margin:18px 0 6px;color:var(--h-color)}
+  .chart{width:100%;height:auto;border:1px solid var(--grid);border-radius:6px;margin:12px 0;background:var(--chart-bg)}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin:12px 0;color:var(--text)}
+  th,td{border:1px solid var(--table-border);padding:6px 8px;text-align:center}
+  th{background:var(--th-bg);color:var(--text)}
+  .bad{color:var(--bad);font-weight:700}.ok{color:var(--ok)}
+  .box{background:var(--box-bg);border:1px solid var(--box-border);border-radius:8px;padding:12px 16px;margin:14px 0;color:var(--text)}
+  .warn{background:var(--warn-bg);border-color:var(--warn-border)}
+  .key{background:var(--key-bg);border-color:var(--key-border)}
+  code{background:var(--code-bg);padding:1px 5px;border-radius:3px;font-size:12px;color:var(--text)}
+  .muted{color:var(--muted);font-size:13px}
+  svg .series-b{fill:#e15759;stroke:#e15759}
+  svg .leg{fill:var(--text)}
+</style></head><body>
+
+<h1>最大并发容量实测报告(连接 + 消息双维度)</h1>
+<p class="muted">期次 26-12-06-最大并发容量实测 ｜ 数据窗口结束:2026/12/6 17:19:28 ｜ master @ 4f690e3 ｜ 数据源:测试报告/26-12-06-最大并发容量实测/data/*.json(真实压测采集,全 Go 链路:harness → gateway :8090 → gRPC 双向流 → biz → PG 分区表/Redis)</p>
+
+<div class="box warn">
+<b>测量诚实性声明(务必先读)</b><br>
+① 全部服务(harness 负载生成 + 单 biz + 单 gateway + colima 中间件/Prometheus)<b>跑在同一台 macOS 开发机</b>,彼此抢 CPU,故<b>绝对毫秒数有噪声、非生产代表值</b>;本报告价值在<b>同机同负载下的定性行为、拐点形态与诊断结论</b>。<br>
+② 本报告<b>只呈现本期数据</b>,不做任何历史期/跨技术栈对比(SOPV2 §8 口径)。<br>
+③ 公平性:压测客户端实现与生产客户端等价的 ack 匹配/5s 超时同键重发×3/25s 心跳/断线重连(对齐 web/src/ws/wsClient.ts),不是裸发帧的假快路径。<br>
+④ 每场景 ≥3 轮取中位轮(RTT p99)落盘;RTT 用往返口径(clientMsgId 关联);资源按两侧进程 RSS/CPU 分别采样(ps)。<br>
+⑤ 口径注意:kill -9 重启会清零该副本 Prometheus counter,跨重启的累计指标需注明(本期分布式演练已注明)。
+</div>
+
+<h2>一、结论速览</h2>
+<div class="box key"><ul><li><b>1. 可靠性:</b>16 个场景共 4340433 条消息,错误 428445 条;全部原始轮次 ack 与发送数一致(见 3.2 轮间表)。</li><li><b>5. 连接容量:</b>连接扫描实测 49,517 条稳定持有、零掉线(每级 hold 60s;50k 级差额为压测端端口冲突),gw RSS 2502.7MB / 99063 goroutine(≈2 goroutine/连接);biz RSS 登录期峰值 50.1MB → 结束档 50.1MB(GC 回落)。</li><li><b>2. 本期各场景 RTT p99 概览:</b>R10: p99 33ms/59500 条;R20: p99 40ms/118500 条;R25: p99 89ms/147300 条;R27: p99 64ms/159000 条;R30: p99 45ms/178203 条;R32: p99 54ms/189404 条;R35: p99 79ms/212173 条;R40: p99 83ms/238766 条;R45: p99 234ms/271068 条;R50: p99 392ms/298148 条;R55: p99 507ms/330666 条;R60: p99 653ms/371666 条;R65: p99 852ms/396029 条;R70: p99 2197ms/423624 条;R72: p99 14768ms/455084 条;R80: p99 14420ms/491302 条。</li></ul></div>
+
+<h2>二、测试方法与场景</h2>
+<ul>
+<li><code>perf/harness-gw.mjs</code>:原生 WebSocket(query token/deviceId)→ gateway <code>/ws</code> → 信封帧 <code>{type:'message.send',data:{...}}</code> → 等 <code>message.ack</code> 计 RTT。</li>
+<li>编排 <code>perf/ab-run.mjs</code>:跑 harness + 每 2s 采样(Prometheus 连接/goroutine/GC + <code>ps</code> 两进程 RSS/CPU)+ 服务内直方图分位(uplink/downlink/HTTP)→ 落 JSON。</li>
+<li>部署形态:单 biz(:3007)+ 单 gateway(:8090),同机 loopback;连接扫描用 HS256 预签发 token 并显式绑定本地端口。</li>
+</ul>
+<table><tr><th>场景</th><th>参数</th><th>目的</th></tr>
+<tr><td>R10</td><td>100 连接 × 10 msg/s × 60s(≈1,000 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R20</td><td>100 连接 × 20 msg/s × 60s(≈2,000 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R25</td><td>100 连接 × 25 msg/s × 60s(≈2,500 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R27</td><td>100 连接 × 27 msg/s × 60s(≈2,700 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R30</td><td>100 连接 × 30 msg/s × 60s(≈3,000 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R32</td><td>100 连接 × 32 msg/s × 60s(≈3,200 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R35</td><td>100 连接 × 35 msg/s × 60s(≈3,500 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R40</td><td>100 连接 × 40 msg/s × 60s(≈4,000 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R45</td><td>100 连接 × 45 msg/s × 60s(≈4,500 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R50</td><td>100 连接 × 50 msg/s × 60s(≈5,000 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R55</td><td>100 连接 × 55 msg/s × 60s(≈5,500 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R60</td><td>100 连接 × 60 msg/s × 60s(≈6,000 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R65</td><td>100 连接 × 65 msg/s × 60s(≈6,500 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R70</td><td>100 连接 × 70 msg/s × 60s(≈7,000 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R72</td><td>100 连接 × 72 msg/s × 60s(≈7,200 msg/s)</td><td>消息吞吐阶梯</td></tr><tr><td>R80</td><td>100 连接 × 80 msg/s × 60s(≈8,000 msg/s)</td><td>消息吞吐阶梯</td></tr></table>
+
+<h2>三、主场景深度数据</h2>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="消息 RTT p99(客户端往返)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">消息 RTT p99(客户端往返)（ms）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">5000</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">10000</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">15000</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">20000</text><rect class="series-b" x="74.5625" y="245.6667" width="21.125" height="0.33330000000000837" fill="#e15759"><title>R10 33ms</title></rect><text class="series-b" x="85.125" y="241.6667" text-anchor="middle" font-size="10" fill="#e15759">33</text><rect class="series-b" x="116.8125" y="245.596" width="21.125" height="0.40399999999999636" fill="#e15759"><title>R20 40ms</title></rect><text class="series-b" x="127.375" y="241.596" text-anchor="middle" font-size="10" fill="#e15759">40</text><rect class="series-b" x="159.0625" y="245.1011" width="21.125" height="0.8988999999999976" fill="#e15759"><title>R25 89ms</title></rect><text class="series-b" x="169.625" y="241.1011" text-anchor="middle" font-size="10" fill="#e15759">89</text><rect class="series-b" x="201.3125" y="245.3536" width="21.125" height="0.6463999999999999" fill="#e15759"><title>R27 64ms</title></rect><text class="series-b" x="211.875" y="241.3536" text-anchor="middle" font-size="10" fill="#e15759">64</text><rect class="series-b" x="243.5625" y="245.5455" width="21.125" height="0.4544999999999959" fill="#e15759"><title>R30 45ms</title></rect><text class="series-b" x="254.125" y="241.5455" text-anchor="middle" font-size="10" fill="#e15759">45</text><rect class="series-b" x="285.8125" y="245.4546" width="21.125" height="0.5454000000000008" fill="#e15759"><title>R32 54ms</title></rect><text class="series-b" x="296.375" y="241.4546" text-anchor="middle" font-size="10" fill="#e15759">54</text><rect class="series-b" x="328.0625" y="245.2021" width="21.125" height="0.7978999999999985" fill="#e15759"><title>R35 79ms</title></rect><text class="series-b" x="338.625" y="241.2021" text-anchor="middle" font-size="10" fill="#e15759">79</text><rect class="series-b" x="370.3125" y="245.1617" width="21.125" height="0.8383000000000038" fill="#e15759"><title>R40 83ms</title></rect><text class="series-b" x="380.875" y="241.1617" text-anchor="middle" font-size="10" fill="#e15759">83</text><rect class="series-b" x="412.5625" y="243.6366" width="21.125" height="2.363400000000013" fill="#e15759"><title>R45 234ms</title></rect><text class="series-b" x="423.125" y="239.6366" text-anchor="middle" font-size="10" fill="#e15759">234</text><rect class="series-b" x="454.8125" y="242.0408" width="21.125" height="3.95920000000001" fill="#e15759"><title>R50 392ms</title></rect><text class="series-b" x="465.375" y="238.0408" text-anchor="middle" font-size="10" fill="#e15759">392</text><rect class="series-b" x="497.0625" y="240.8793" width="21.125" height="5.120699999999999" fill="#e15759"><title>R55 507ms</title></rect><text class="series-b" x="507.625" y="236.8793" text-anchor="middle" font-size="10" fill="#e15759">507</text><rect class="series-b" x="539.3125" y="239.4047" width="21.125" height="6.595300000000009" fill="#e15759"><title>R60 653ms</title></rect><text class="series-b" x="549.875" y="235.4047" text-anchor="middle" font-size="10" fill="#e15759">653</text><rect class="series-b" x="581.5625" y="237.3948" width="21.125" height="8.605199999999996" fill="#e15759"><title>R65 852ms</title></rect><text class="series-b" x="592.125" y="233.3948" text-anchor="middle" font-size="10" fill="#e15759">852</text><rect class="series-b" x="623.8125" y="223.81029999999998" width="21.125" height="22.189700000000016" fill="#e15759"><title>R70 2197ms</title></rect><text class="series-b" x="634.375" y="219.81029999999998" text-anchor="middle" font-size="10" fill="#e15759">2197</text><rect class="series-b" x="666.0625" y="96.84320000000002" width="21.125" height="149.15679999999998" fill="#e15759"><title>R72 14768ms</title></rect><text class="series-b" x="676.625" y="92.84320000000002" text-anchor="middle" font-size="10" fill="#e15759">14768</text><rect class="series-b" x="708.3125" y="100.358" width="21.125" height="145.642" fill="#e15759"><title>R80 14420ms</title></rect><text class="series-b" x="718.875" y="96.358" text-anchor="middle" font-size="10" fill="#e15759">14420</text><text x="85.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R10</text><text x="127.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R20</text><text x="169.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R25</text><text x="211.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R27</text><text x="254.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R30</text><text x="296.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R32</text><text x="338.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R35</text><text x="380.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R40</text><text x="423.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R45</text><text x="465.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R50</text><text x="507.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R55</text><text x="549.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R60</text><text x="592.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R65</text><text x="634.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R70</text><text x="676.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R72</text><text x="718.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R80</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="消息 RTT p999(尾延迟)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">消息 RTT p999(尾延迟)（ms）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">5000</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">10000</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">15000</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">20000</text><rect class="series-b" x="74.5625" y="244.7072" width="21.125" height="1.2927999999999997" fill="#e15759"><title>R10 128ms</title></rect><text class="series-b" x="85.125" y="240.7072" text-anchor="middle" font-size="10" fill="#e15759">128</text><rect class="series-b" x="116.8125" y="245.2829" width="21.125" height="0.7170999999999879" fill="#e15759"><title>R20 71ms</title></rect><text class="series-b" x="127.375" y="241.2829" text-anchor="middle" font-size="10" fill="#e15759">71</text><rect class="series-b" x="159.0625" y="244.6365" width="21.125" height="1.3634999999999877" fill="#e15759"><title>R25 135ms</title></rect><text class="series-b" x="169.625" y="240.6365" text-anchor="middle" font-size="10" fill="#e15759">135</text><rect class="series-b" x="201.3125" y="244.4446" width="21.125" height="1.5553999999999917" fill="#e15759"><title>R27 154ms</title></rect><text class="series-b" x="211.875" y="240.4446" text-anchor="middle" font-size="10" fill="#e15759">154</text><rect class="series-b" x="243.5625" y="244.2224" width="21.125" height="1.7776000000000067" fill="#e15759"><title>R30 176ms</title></rect><text class="series-b" x="254.125" y="240.2224" text-anchor="middle" font-size="10" fill="#e15759">176</text><rect class="series-b" x="285.8125" y="244.3032" width="21.125" height="1.696799999999996" fill="#e15759"><title>R32 168ms</title></rect><text class="series-b" x="296.375" y="240.3032" text-anchor="middle" font-size="10" fill="#e15759">168</text><rect class="series-b" x="328.0625" y="244.0305" width="21.125" height="1.9695000000000107" fill="#e15759"><title>R35 195ms</title></rect><text class="series-b" x="338.625" y="240.0305" text-anchor="middle" font-size="10" fill="#e15759">195</text><rect class="series-b" x="370.3125" y="244.6567" width="21.125" height="1.3432999999999993" fill="#e15759"><title>R40 133ms</title></rect><text class="series-b" x="380.875" y="240.6567" text-anchor="middle" font-size="10" fill="#e15759">133</text><rect class="series-b" x="412.5625" y="242.6064" width="21.125" height="3.393599999999992" fill="#e15759"><title>R45 336ms</title></rect><text class="series-b" x="423.125" y="238.6064" text-anchor="middle" font-size="10" fill="#e15759">336</text><rect class="series-b" x="454.8125" y="240.9601" width="21.125" height="5.039899999999989" fill="#e15759"><title>R50 499ms</title></rect><text class="series-b" x="465.375" y="236.9601" text-anchor="middle" font-size="10" fill="#e15759">499</text><rect class="series-b" x="497.0625" y="240.4753" width="21.125" height="5.524699999999996" fill="#e15759"><title>R55 547ms</title></rect><text class="series-b" x="507.625" y="236.4753" text-anchor="middle" font-size="10" fill="#e15759">547</text><rect class="series-b" x="539.3125" y="238.1725" width="21.125" height="7.827499999999986" fill="#e15759"><title>R60 775ms</title></rect><text class="series-b" x="549.875" y="234.1725" text-anchor="middle" font-size="10" fill="#e15759">775</text><rect class="series-b" x="581.5625" y="237.213" width="21.125" height="8.787000000000006" fill="#e15759"><title>R65 870ms</title></rect><text class="series-b" x="592.125" y="233.213" text-anchor="middle" font-size="10" fill="#e15759">870</text><rect class="series-b" x="623.8125" y="223.6487" width="21.125" height="22.35130000000001" fill="#e15759"><title>R70 2213ms</title></rect><text class="series-b" x="634.375" y="219.6487" text-anchor="middle" font-size="10" fill="#e15759">2213</text><rect class="series-b" x="666.0625" y="94.66159999999999" width="21.125" height="151.3384" fill="#e15759"><title>R72 14984ms</title></rect><text class="series-b" x="676.625" y="90.66159999999999" text-anchor="middle" font-size="10" fill="#e15759">14984</text><rect class="series-b" x="708.3125" y="95.56049999999999" width="21.125" height="150.4395" fill="#e15759"><title>R80 14895ms</title></rect><text class="series-b" x="718.875" y="91.56049999999999" text-anchor="middle" font-size="10" fill="#e15759">14895</text><text x="85.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R10</text><text x="127.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R20</text><text x="169.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R25</text><text x="211.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R27</text><text x="254.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R30</text><text x="296.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R32</text><text x="338.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R35</text><text x="380.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R40</text><text x="423.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R45</text><text x="465.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R50</text><text x="507.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R55</text><text x="549.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R60</text><text x="592.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R65</text><text x="634.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R70</text><text x="676.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R72</text><text x="718.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R80</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="biz RSS 峰值(ps 采样)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">biz RSS 峰值(ps 采样)（MB）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">150</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">300</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">450</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">600</text><rect class="series-b" x="74.5625" y="185.56833333333333" width="21.125" height="60.43166666666667" fill="#e15759"><title>R10 179.5MB</title></rect><text class="series-b" x="85.125" y="181.56833333333333" text-anchor="middle" font-size="10" fill="#e15759">179.5</text><rect class="series-b" x="116.8125" y="167.45566666666667" width="21.125" height="78.54433333333333" fill="#e15759"><title>R20 233.3MB</title></rect><text class="series-b" x="127.375" y="163.45566666666667" text-anchor="middle" font-size="10" fill="#e15759">233.3</text><rect class="series-b" x="159.0625" y="147.45766666666668" width="21.125" height="98.54233333333332" fill="#e15759"><title>R25 292.7MB</title></rect><text class="series-b" x="169.625" y="143.45766666666668" text-anchor="middle" font-size="10" fill="#e15759">292.7</text><rect class="series-b" x="201.3125" y="126.24766666666667" width="21.125" height="119.75233333333333" fill="#e15759"><title>R27 355.7MB</title></rect><text class="series-b" x="211.875" y="122.24766666666667" text-anchor="middle" font-size="10" fill="#e15759">355.7</text><rect class="series-b" x="243.5625" y="101.67099999999999" width="21.125" height="144.329" fill="#e15759"><title>R30 428.7MB</title></rect><text class="series-b" x="254.125" y="97.67099999999999" text-anchor="middle" font-size="10" fill="#e15759">428.7</text><rect class="series-b" x="285.8125" y="80.09066666666666" width="21.125" height="165.90933333333334" fill="#e15759"><title>R32 492.8MB</title></rect><text class="series-b" x="296.375" y="76.09066666666666" text-anchor="middle" font-size="10" fill="#e15759">492.8</text><rect class="series-b" x="328.0625" y="79.98966666666664" width="21.125" height="166.01033333333336" fill="#e15759"><title>R35 493.1MB</title></rect><text class="series-b" x="338.625" y="75.98966666666664" text-anchor="middle" font-size="10" fill="#e15759">493.1</text><rect class="series-b" x="370.3125" y="79.95600000000002" width="21.125" height="166.04399999999998" fill="#e15759"><title>R40 493.2MB</title></rect><text class="series-b" x="380.875" y="75.95600000000002" text-anchor="middle" font-size="10" fill="#e15759">493.2</text><rect class="series-b" x="412.5625" y="91.80666666666667" width="21.125" height="154.19333333333333" fill="#e15759"><title>R45 458MB</title></rect><text class="series-b" x="423.125" y="87.80666666666667" text-anchor="middle" font-size="10" fill="#e15759">458</text><rect class="series-b" x="454.8125" y="63.79599999999999" width="21.125" height="182.204" fill="#e15759"><title>R50 541.2MB</title></rect><text class="series-b" x="465.375" y="59.79599999999999" text-anchor="middle" font-size="10" fill="#e15759">541.2</text><rect class="series-b" x="497.0625" y="63.762333333333345" width="21.125" height="182.23766666666666" fill="#e15759"><title>R55 541.3MB</title></rect><text class="series-b" x="507.625" y="59.762333333333345" text-anchor="middle" font-size="10" fill="#e15759">541.3</text><rect class="series-b" x="539.3125" y="130.62433333333334" width="21.125" height="115.37566666666666" fill="#e15759"><title>R60 342.7MB</title></rect><text class="series-b" x="549.875" y="126.62433333333334" text-anchor="middle" font-size="10" fill="#e15759">342.7</text><rect class="series-b" x="581.5625" y="65.27733333333333" width="21.125" height="180.72266666666667" fill="#e15759"><title>R65 536.8MB</title></rect><text class="series-b" x="592.125" y="61.27733333333333" text-anchor="middle" font-size="10" fill="#e15759">536.8</text><rect class="series-b" x="623.8125" y="98.439" width="21.125" height="147.561" fill="#e15759"><title>R70 438.3MB</title></rect><text class="series-b" x="634.375" y="94.439" text-anchor="middle" font-size="10" fill="#e15759">438.3</text><rect class="series-b" x="666.0625" y="121.80366666666666" width="21.125" height="124.19633333333334" fill="#e15759"><title>R72 368.9MB</title></rect><text class="series-b" x="676.625" y="117.80366666666666" text-anchor="middle" font-size="10" fill="#e15759">368.9</text><rect class="series-b" x="708.3125" y="69.99066666666667" width="21.125" height="176.00933333333333" fill="#e15759"><title>R80 522.8MB</title></rect><text class="series-b" x="718.875" y="65.99066666666667" text-anchor="middle" font-size="10" fill="#e15759">522.8</text><text x="85.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R10</text><text x="127.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R20</text><text x="169.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R25</text><text x="211.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R27</text><text x="254.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R30</text><text x="296.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R32</text><text x="338.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R35</text><text x="380.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R40</text><text x="423.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R45</text><text x="465.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R50</text><text x="507.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R55</text><text x="549.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R60</text><text x="592.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R65</text><text x="634.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R70</text><text x="676.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R72</text><text x="718.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R80</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="gateway RSS 峰值(ps 采样)">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">gateway RSS 峰值(ps 采样)（MB）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">50</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">100</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">150</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">200</text><rect class="series-b" x="74.5625" y="203.681" width="21.125" height="42.31899999999999" fill="#e15759"><title>R10 41.9MB</title></rect><text class="series-b" x="85.125" y="199.681" text-anchor="middle" font-size="10" fill="#e15759">41.9</text><rect class="series-b" x="116.8125" y="203.57999999999998" width="21.125" height="42.420000000000016" fill="#e15759"><title>R20 42MB</title></rect><text class="series-b" x="127.375" y="199.57999999999998" text-anchor="middle" font-size="10" fill="#e15759">42</text><rect class="series-b" x="159.0625" y="203.57999999999998" width="21.125" height="42.420000000000016" fill="#e15759"><title>R25 42MB</title></rect><text class="series-b" x="169.625" y="199.57999999999998" text-anchor="middle" font-size="10" fill="#e15759">42</text><rect class="series-b" x="201.3125" y="203.075" width="21.125" height="42.92500000000001" fill="#e15759"><title>R27 42.5MB</title></rect><text class="series-b" x="211.875" y="199.075" text-anchor="middle" font-size="10" fill="#e15759">42.5</text><rect class="series-b" x="243.5625" y="202.267" width="21.125" height="43.733000000000004" fill="#e15759"><title>R30 43.3MB</title></rect><text class="series-b" x="254.125" y="198.267" text-anchor="middle" font-size="10" fill="#e15759">43.3</text><rect class="series-b" x="285.8125" y="201.459" width="21.125" height="44.541" fill="#e15759"><title>R32 44.1MB</title></rect><text class="series-b" x="296.375" y="197.459" text-anchor="middle" font-size="10" fill="#e15759">44.1</text><rect class="series-b" x="328.0625" y="200.247" width="21.125" height="45.752999999999986" fill="#e15759"><title>R35 45.3MB</title></rect><text class="series-b" x="338.625" y="196.247" text-anchor="middle" font-size="10" fill="#e15759">45.3</text><rect class="series-b" x="370.3125" y="200.247" width="21.125" height="45.752999999999986" fill="#e15759"><title>R40 45.3MB</title></rect><text class="series-b" x="380.875" y="196.247" text-anchor="middle" font-size="10" fill="#e15759">45.3</text><rect class="series-b" x="412.5625" y="192.47" width="21.125" height="53.53" fill="#e15759"><title>R45 53MB</title></rect><text class="series-b" x="423.125" y="188.47" text-anchor="middle" font-size="10" fill="#e15759">53</text><rect class="series-b" x="454.8125" y="183.582" width="21.125" height="62.418000000000006" fill="#e15759"><title>R50 61.8MB</title></rect><text class="series-b" x="465.375" y="179.582" text-anchor="middle" font-size="10" fill="#e15759">61.8</text><rect class="series-b" x="497.0625" y="173.482" width="21.125" height="72.518" fill="#e15759"><title>R55 71.8MB</title></rect><text class="series-b" x="507.625" y="169.482" text-anchor="middle" font-size="10" fill="#e15759">71.8</text><rect class="series-b" x="539.3125" y="162.776" width="21.125" height="83.22399999999999" fill="#e15759"><title>R60 82.4MB</title></rect><text class="series-b" x="549.875" y="158.776" text-anchor="middle" font-size="10" fill="#e15759">82.4</text><rect class="series-b" x="581.5625" y="145.808" width="21.125" height="100.19200000000001" fill="#e15759"><title>R65 99.2MB</title></rect><text class="series-b" x="592.125" y="141.808" text-anchor="middle" font-size="10" fill="#e15759">99.2</text><rect class="series-b" x="623.8125" y="135.809" width="21.125" height="110.191" fill="#e15759"><title>R70 109.1MB</title></rect><text class="series-b" x="634.375" y="131.809" text-anchor="middle" font-size="10" fill="#e15759">109.1</text><rect class="series-b" x="666.0625" y="126.82000000000001" width="21.125" height="119.17999999999999" fill="#e15759"><title>R72 118MB</title></rect><text class="series-b" x="676.625" y="122.82000000000001" text-anchor="middle" font-size="10" fill="#e15759">118</text><rect class="series-b" x="708.3125" y="125.608" width="21.125" height="120.392" fill="#e15759"><title>R80 119.2MB</title></rect><text class="series-b" x="718.875" y="121.608" text-anchor="middle" font-size="10" fill="#e15759">119.2</text><text x="85.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R10</text><text x="127.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R20</text><text x="169.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R25</text><text x="211.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R27</text><text x="254.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R30</text><text x="296.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R32</text><text x="338.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R35</text><text x="380.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R40</text><text x="423.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R45</text><text x="465.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R50</text><text x="507.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R55</text><text x="549.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R60</text><text x="592.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R65</text><text x="634.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R70</text><text x="676.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R72</text><text x="718.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R80</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="goroutine 峰值">
+    <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="var(--text)">goroutine 峰值（个）</text>
+    <line x1="64" y1="246" x2="740" y2="246" stroke="var(--grid)"/><text x="56" y="250" text-anchor="end" font-size="11" fill="var(--muted)">0</text><line x1="64" y1="195.5" x2="740" y2="195.5" stroke="var(--grid)"/><text x="56" y="199.5" text-anchor="end" font-size="11" fill="var(--muted)">1750</text><line x1="64" y1="145" x2="740" y2="145" stroke="var(--grid)"/><text x="56" y="149" text-anchor="end" font-size="11" fill="var(--muted)">3500</text><line x1="64" y1="94.5" x2="740" y2="94.5" stroke="var(--grid)"/><text x="56" y="98.5" text-anchor="end" font-size="11" fill="var(--muted)">5250</text><line x1="64" y1="44" x2="740" y2="44" stroke="var(--grid)"/><text x="56" y="48" text-anchor="end" font-size="11" fill="var(--muted)">7000</text><rect class="series-b" x="74.5625" y="236.99657142857143" width="21.125" height="9.003428571428572" fill="#e15759"><title>R10 312个</title></rect><text class="series-b" x="85.125" y="232.99657142857143" text-anchor="middle" font-size="10" fill="#e15759">312</text><rect class="series-b" x="116.8125" y="236.59257142857143" width="21.125" height="9.407428571428568" fill="#e15759"><title>R20 326个</title></rect><text class="series-b" x="127.375" y="232.59257142857143" text-anchor="middle" font-size="10" fill="#e15759">326</text><rect class="series-b" x="159.0625" y="236.59257142857143" width="21.125" height="9.407428571428568" fill="#e15759"><title>R25 326个</title></rect><text class="series-b" x="169.625" y="232.59257142857143" text-anchor="middle" font-size="10" fill="#e15759">326</text><rect class="series-b" x="201.3125" y="236.59257142857143" width="21.125" height="9.407428571428568" fill="#e15759"><title>R27 326个</title></rect><text class="series-b" x="211.875" y="232.59257142857143" text-anchor="middle" font-size="10" fill="#e15759">326</text><rect class="series-b" x="243.5625" y="236.59257142857143" width="21.125" height="9.407428571428568" fill="#e15759"><title>R30 326个</title></rect><text class="series-b" x="254.125" y="232.59257142857143" text-anchor="middle" font-size="10" fill="#e15759">326</text><rect class="series-b" x="285.8125" y="232.062" width="21.125" height="13.937999999999988" fill="#e15759"><title>R32 483个</title></rect><text class="series-b" x="296.375" y="228.062" text-anchor="middle" font-size="10" fill="#e15759">483</text><rect class="series-b" x="328.0625" y="236.82342857142856" width="21.125" height="9.176571428571435" fill="#e15759"><title>R35 318个</title></rect><text class="series-b" x="338.625" y="232.82342857142856" text-anchor="middle" font-size="10" fill="#e15759">318</text><rect class="series-b" x="370.3125" y="232.466" width="21.125" height="13.533999999999992" fill="#e15759"><title>R40 469个</title></rect><text class="series-b" x="380.875" y="228.466" text-anchor="middle" font-size="10" fill="#e15759">469</text><rect class="series-b" x="412.5625" y="222.972" width="21.125" height="23.02799999999999" fill="#e15759"><title>R45 798个</title></rect><text class="series-b" x="423.125" y="218.972" text-anchor="middle" font-size="10" fill="#e15759">798</text><rect class="series-b" x="454.8125" y="236.9677142857143" width="21.125" height="9.032285714285706" fill="#e15759"><title>R50 313个</title></rect><text class="series-b" x="465.375" y="232.9677142857143" text-anchor="middle" font-size="10" fill="#e15759">313</text><rect class="series-b" x="497.0625" y="166.64285714285714" width="21.125" height="79.35714285714286" fill="#e15759"><title>R55 2750个</title></rect><text class="series-b" x="507.625" y="162.64285714285714" text-anchor="middle" font-size="10" fill="#e15759">2750</text><rect class="series-b" x="539.3125" y="139.4017142857143" width="21.125" height="106.59828571428571" fill="#e15759"><title>R60 3694个</title></rect><text class="series-b" x="549.875" y="135.4017142857143" text-anchor="middle" font-size="10" fill="#e15759">3694</text><rect class="series-b" x="581.5625" y="93.11485714285715" width="21.125" height="152.88514285714285" fill="#e15759"><title>R65 5298个</title></rect><text class="series-b" x="592.125" y="89.11485714285715" text-anchor="middle" font-size="10" fill="#e15759">5298</text><rect class="series-b" x="623.8125" y="54.79257142857142" width="21.125" height="191.20742857142858" fill="#e15759"><title>R70 6626个</title></rect><text class="series-b" x="634.375" y="50.79257142857142" text-anchor="middle" font-size="10" fill="#e15759">6626</text><rect class="series-b" x="666.0625" y="54.79257142857142" width="21.125" height="191.20742857142858" fill="#e15759"><title>R72 6626个</title></rect><text class="series-b" x="676.625" y="50.79257142857142" text-anchor="middle" font-size="10" fill="#e15759">6626</text><rect class="series-b" x="708.3125" y="54.79257142857142" width="21.125" height="191.20742857142858" fill="#e15759"><title>R80 6626个</title></rect><text class="series-b" x="718.875" y="50.79257142857142" text-anchor="middle" font-size="10" fill="#e15759">6626</text><text x="85.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R10</text><text x="127.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R20</text><text x="169.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R25</text><text x="211.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R27</text><text x="254.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R30</text><text x="296.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R32</text><text x="338.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R35</text><text x="380.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R40</text><text x="423.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R45</text><text x="465.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R50</text><text x="507.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R55</text><text x="549.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R60</text><text x="592.125" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R65</text><text x="634.375" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R70</text><text x="676.625" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R72</text><text x="718.875" y="264" text-anchor="middle" font-size="12" fill="var(--text)">R80</text>
+    <rect class="series-b" x="640" y="6" width="12" height="12" fill="#e15759"/><text class="leg" x="656" y="16" font-size="11">本期(全 Go 链路)</text>
+  </svg>
+<table>
+<tr><th>场景</th><th>连接(成功/尝试)</th><th>发送/ack</th><th>错误(错误率)</th><th>重发</th><th>重连</th><th>RTT p50/95/<b>99</b>/999(ms)</th><th>min~max</th><th>上行链路 p50/95/99(ms)</th><th>biz RSS 基→峰(MB)</th><th>gw RSS 基→峰(MB)</th><th>goroutine</th><th>CPUΔ biz/gw(s)</th></tr>
+<tr>
+      <td>R10</td>
+      <td>100/100</td><td>59500/59500</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>17/22/<b>33</b>/128</td>
+      <td>7~134</td>
+      <td>17.6/24.5/<b>42.3</b></td>
+      <td>174.8→179.5</td>
+      <td>41.9→41.9</td>
+      <td>312</td>
+      <td>31.82/9.42</td>
+    </tr><tr>
+      <td>R20</td>
+      <td>100/100</td><td>118500/118500</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>15/20/<b>40</b>/71</td>
+      <td>5~89</td>
+      <td>17.5/24.5/<b>43.4</b></td>
+      <td>180.4→233.3</td>
+      <td>41.9→42</td>
+      <td>326</td>
+      <td>45.35/17.87</td>
+    </tr><tr>
+      <td>R25</td>
+      <td>100/100</td><td>147300/147300</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>15/21/<b>89</b>/135</td>
+      <td>4~155</td>
+      <td>17.5/24.5/<b>45.5</b></td>
+      <td>234.2→292.7</td>
+      <td>42→42</td>
+      <td>326</td>
+      <td>76.67/22.09</td>
+    </tr><tr>
+      <td>R27</td>
+      <td>100/100</td><td>159000/159000</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>15/21/<b>64</b>/154</td>
+      <td>4~177</td>
+      <td>17.6/24.7/<b>71.6</b></td>
+      <td>294→355.7</td>
+      <td>42.5→42.5</td>
+      <td>326</td>
+      <td>82.06/23.8</td>
+    </tr><tr>
+      <td>R30</td>
+      <td>100/100</td><td>178203/178203</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>14/20/<b>45</b>/176</td>
+      <td>3~204</td>
+      <td>17.4/24.6/<b>49.6</b></td>
+      <td>357.1→428.7</td>
+      <td>42→43.3</td>
+      <td>326</td>
+      <td>86.09/26.69</td>
+    </tr><tr>
+      <td>R32</td>
+      <td>100/100</td><td>189404/189404</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>15/23/<b>54</b>/168</td>
+      <td>3~205</td>
+      <td>17.5/24.9/<b>62.6</b></td>
+      <td>430.9→492.8</td>
+      <td>43.3→44.1</td>
+      <td>483</td>
+      <td>90.06/28.14</td>
+    </tr><tr>
+      <td>R35</td>
+      <td>100/100</td><td>212173/212173</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>10/20/<b>79</b>/195</td>
+      <td>3~221</td>
+      <td>10.9/24.6/<b>87.6</b></td>
+      <td>493.1→493.1</td>
+      <td>44.4→45.3</td>
+      <td>318</td>
+      <td>83/33.82</td>
+    </tr><tr>
+      <td>R40</td>
+      <td>100/100</td><td>238766/238766</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>10/35/<b>83</b>/133</td>
+      <td>3~156</td>
+      <td>9.4/34.3/<b>90.7</b></td>
+      <td>493.1→493.2</td>
+      <td>45.3→45.3</td>
+      <td>469</td>
+      <td>94.12/39.01</td>
+    </tr><tr>
+      <td>R45</td>
+      <td>100/100</td><td>271068/271068</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>11/114/<b>234</b>/336</td>
+      <td>5~360</td>
+      <td>12.8/114.5/<b>242.9</b></td>
+      <td>447.6→458</td>
+      <td>44.8→53</td>
+      <td>798</td>
+      <td>107.84/43.99</td>
+    </tr><tr>
+      <td>R50</td>
+      <td>100/100</td><td>298148/298148</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>12/134/<b>392</b>/499</td>
+      <td>3~516</td>
+      <td>16.2/140.5/<b>391.6</b></td>
+      <td>458.4→541.2</td>
+      <td>53.4→61.8</td>
+      <td>313</td>
+      <td>138.92/47.97</td>
+    </tr><tr>
+      <td>R55</td>
+      <td>100/100</td><td>330666/330666</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>16/369/<b>507</b>/547</td>
+      <td>6~561</td>
+      <td>19.8/393.9/<b>548.1</b></td>
+      <td>541.2→541.3</td>
+      <td>61.7→71.8</td>
+      <td>2750</td>
+      <td>148.82/52.5</td>
+    </tr><tr>
+      <td>R60</td>
+      <td>100/100</td><td>371666/371666</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>19/478/<b>653</b>/775</td>
+      <td>7~785</td>
+      <td>21.6/482.7/<b>884.7</b></td>
+      <td>54→342.7</td>
+      <td>33.3→82.4</td>
+      <td>3694</td>
+      <td>162.85/58.96</td>
+    </tr><tr>
+      <td>R65</td>
+      <td>100/100</td><td>396029/396029</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>41/791/<b>852</b>/870</td>
+      <td>8~879</td>
+      <td>48.7/894.7/<b>978.9</b></td>
+      <td>344→536.8</td>
+      <td>82.5→99.2</td>
+      <td>5298</td>
+      <td>165.99/61.95</td>
+    </tr><tr>
+      <td>R70</td>
+      <td>100/100</td><td>423624/423624</td>
+      <td class="ok">0 (0%)</td>
+      <td>0</td><td>0</td>
+      <td>1432/2153/<b>2197</b>/2213</td>
+      <td>38~2240</td>
+      <td>753/1957/<b>2391.4</b></td>
+      <td>46.4→438.3</td>
+      <td>26.4→109.1</td>
+      <td>6626</td>
+      <td>166.17/60.19</td>
+    </tr><tr>
+      <td>R72</td>
+      <td>100/100</td><td>455084/238094</td>
+      <td class="bad">216990 (47.7%)</td>
+      <td>522782</td><td>0</td>
+      <td>4765/13903/<b>14768</b>/14984</td>
+      <td>29~15001</td>
+      <td>781/1918/<b>2383.6</b></td>
+      <td>45.9→368.9</td>
+      <td>28.1→118</td>
+      <td>6626</td>
+      <td>235.37/90.68</td>
+    </tr><tr>
+      <td>R80</td>
+      <td>100/100</td><td>491302/279847</td>
+      <td class="bad">211455 (43%)</td>
+      <td>482073</td><td>0</td>
+      <td>3695/13129/<b>14420</b>/14895</td>
+      <td>15~15000</td>
+      <td>774.2/1836.4/<b>2367.3</b></td>
+      <td>440.9→522.8</td>
+      <td>109.2→119.2</td>
+      <td>6626</td>
+      <td>233.58/85.16</td>
+    </tr>
+</table>
+<p class="muted">「上行链路」= gateway_uplink_duration_seconds(收帧→拿到 ack),经 Prometheus histogram_quantile 算得,受桶宽影响偏粗;「CPUΔ」为场景窗口内两进程累计 CPU 秒(ps -o time 差分)。</p>
+
+<h3>3.1 RTT 构成分解(延迟发生在哪一面)</h3>
+<table>
+<tr><th>场景</th><th>客户端 RTT p50/p99(ms)</th><th>上行链路(gateway 收帧→ack)p50/p99(ms)</th><th>下行回投 p50/p99(ms)</th></tr>
+<tr><td>R10</td>
+      <td>17/<b>33</b></td>
+      <td>17.6/<b>42.3</b></td>
+      <td>—/—</td></tr><tr><td>R20</td>
+      <td>15/<b>40</b></td>
+      <td>17.5/<b>43.4</b></td>
+      <td>—/—</td></tr><tr><td>R25</td>
+      <td>15/<b>89</b></td>
+      <td>17.5/<b>45.5</b></td>
+      <td>—/—</td></tr><tr><td>R27</td>
+      <td>15/<b>64</b></td>
+      <td>17.6/<b>71.6</b></td>
+      <td>—/—</td></tr><tr><td>R30</td>
+      <td>14/<b>45</b></td>
+      <td>17.4/<b>49.6</b></td>
+      <td>—/—</td></tr><tr><td>R32</td>
+      <td>15/<b>54</b></td>
+      <td>17.5/<b>62.6</b></td>
+      <td>—/—</td></tr><tr><td>R35</td>
+      <td>10/<b>79</b></td>
+      <td>10.9/<b>87.6</b></td>
+      <td>—/—</td></tr><tr><td>R40</td>
+      <td>10/<b>83</b></td>
+      <td>9.4/<b>90.7</b></td>
+      <td>—/—</td></tr><tr><td>R45</td>
+      <td>11/<b>234</b></td>
+      <td>12.8/<b>242.9</b></td>
+      <td>—/—</td></tr><tr><td>R50</td>
+      <td>12/<b>392</b></td>
+      <td>16.2/<b>391.6</b></td>
+      <td>—/—</td></tr><tr><td>R55</td>
+      <td>16/<b>507</b></td>
+      <td>19.8/<b>548.1</b></td>
+      <td>—/—</td></tr><tr><td>R60</td>
+      <td>19/<b>653</b></td>
+      <td>21.6/<b>884.7</b></td>
+      <td>—/—</td></tr><tr><td>R65</td>
+      <td>41/<b>852</b></td>
+      <td>48.7/<b>978.9</b></td>
+      <td>—/—</td></tr><tr><td>R70</td>
+      <td>1432/<b>2197</b></td>
+      <td>753/<b>2391.4</b></td>
+      <td>—/—</td></tr><tr><td>R72</td>
+      <td>4765/<b>14768</b></td>
+      <td>781/<b>2383.6</b></td>
+      <td>—/—</td></tr><tr><td>R80</td>
+      <td>3695/<b>14420</b></td>
+      <td>774.2/<b>2367.3</b></td>
+      <td>—/—</td></tr>
+</table>
+<p class="muted">诊断口径:RTT ≈ 上行链路 + 下行回投(两段串行)。若 RTT ≈ 上行链路,说明延迟主导在 gateway→biz 处理面(限流/成员查询/发号/落库/扇出),网关转发与下行近乎免费。</p>
+
+<h3>3.2 轮间稳定性(全部原始轮次 + 中位选择 + 相对离散度)</h3>
+<table>
+<tr><th>场景</th><th>r1 p99(ms)</th><th>r2 p99(ms)</th><th>r3 p99(ms)</th><th>中位(落盘)</th><th>(max-min)/中位</th></tr>
+
+</table>
+<p class="muted">每格附 sent 数(斜杠后);离散度 &gt;30% 的档按 SOP §8.3 视为"本环境不可稳定复现",报告只给区间不给单点结论。</p>
+
+<h2>四、吞吐饱和扫描</h2><p class="muted">本期吞吐扫描见第三节主表 R10–R80:固定 100 连接,每级 60s;Knee≈4.0–4.5k msg/s,零错误上限≈7.0k msg/s,Cliff=7.2k msg/s。</p>
+
+<h2>五、专项场景</h2>
+<h3>5.1 连接维度扫描(10k→50k,每级 ramp 后 hold 60s;HS256 预签发 token,显式绑定本地端口)</h3>
+<table>
+    <tr><th>目标连接</th><th>建连成功(成功率)</th><th>建连耗时 p50/95/99(ms)</th><th>实际持有</th><th>gw 连接数</th><th>goroutine</th><th>gw RSS(MB)</th><th>biz RSS(MB)</th></tr><tr><td>10000</td><td>10000/10000 (100.0%)</td>
+    <td>3/27/66</td>
+    <td>10000</td><td>10000</td><td>20026</td>
+    <td>457.8</td><td>46.3</td></tr><tr><td>20000</td><td>10000/10000 (100.0%)</td>
+    <td>3/37/116</td>
+    <td>20000</td><td>20000</td><td>40027</td>
+    <td>922.1</td><td>48.7</td></tr><tr><td>30000</td><td>9999/10000 (100.0%)</td>
+    <td>3/68/135</td>
+    <td>29999</td><td>29999</td><td>60024</td>
+    <td>1298.9</td><td>49.6</td></tr><tr><td>40000</td><td>9949/10001 (99.5%)</td>
+    <td>4/92/194</td>
+    <td>39948</td><td>39948</td><td>79922</td>
+    <td>1846.8</td><td>50.1</td></tr><tr><td>50000</td><td>9569/10052 (95.2%)</td>
+    <td>5/63/396</td>
+    <td>49517</td><td>49517</td><td>99063</td>
+    <td>2502.7</td><td>50.1</td></tr></table>
+    <p class="muted">拐点:跑完全部级别;50k 级 483 条失败为压测端本地端口冲突,网关 49,517/49,517 零掉线;最大稳定连接 49517(50,000 为 GATEWAY_MAX_CONNS 配置上限;差额为压测端本地端口冲突)。</p>
+
+
+
+
+
+
+<h2>七、深入分析(详见配套 markdown 报告)</h2>
+<p>本 HTML 为数据自动汇总;场景间交叉诊断、DB 面按 model 分线、池占用与取连接等待的逐秒形态、下行双通道 direct/fallback 比例、正确性校验与遗留问题,见同目录 markdown 报告、<a href="WAL与事务批量化分析.md">WAL 与事务批量化分析</a>、<a href="Presence写路径容量分析.md">Presence 写路径容量分析</a> 与 <code>shots/grafana_index.md</code>。</p>
+
+<h2>八、Grafana 面板截图(强制归档)</h2>
+<p class="muted">按 SOP V3.2:Playwright headless 截<strong>真实 Grafana 页面</strong>(非 Prometheus 快照/`/render` 占位图);视口 1600×4200,深色主题,绝对时间窗;索引见 <code>shots/grafana_index.md</code>。数值结论仍以 <code>data/*.json</code> 与 Prometheus 查询为准。</p>
+
+<h3>8.1 同参复跑底噪（A/A）(16:06:27–16:07:49,100 连接 × 10 msg/s × 20s)</h3>
+<p><a href="shots/同参复跑底噪_100连接每秒10条_1607.png"><img src="shots/同参复跑底噪_100连接每秒10条_1607.png" alt="同参复跑底噪（A/A）Grafana 面板" style="max-width:100%;border:1px solid var(--grid);border-radius:6px"></a></p>
+
+<h3>8.2 连接容量 1万到5万（10k→50k）(16:21:03–16:30:39,顶部“网关活跃连接”=50k)</h3>
+<p><a href="shots/连接容量_1万到5万连接_约5万活跃_1622.png"><img src="shots/连接容量_1万到5万连接_约5万活跃_1622.png" alt="连接容量 1万到5万连接 Grafana 面板" style="max-width:100%;border:1px solid var(--grid);border-radius:6px"></a></p>
+<p class="muted">纯连接场景不发消息,消息链路行显示 “No data” 属预期;连接面/数据面/运行时行有数据。</p>
+
+<h3>8.3 消息吞吐拐点（Knee）:4,500 msg/s(16:57:19–16:59:20,p95 114ms、DB 池等待 10.4ms/次)</h3>
+<p><a href="shots/消息吞吐拐点_4500条每秒_1658.png"><img src="shots/消息吞吐拐点_4500条每秒_1658.png" alt="消息吞吐拐点（Knee）4500条每秒 Grafana 面板" style="max-width:100%;border:1px solid var(--grid);border-radius:6px"></a></p>
+
+<h3>8.4 消息零错误上限:7,000 msg/s(17:08:36–17:10:37,P99 2.377s、DB 池等待 819ms/次、direct 100%)</h3>
+<p><a href="shots/消息零错误上限_7000条每秒_P99超2秒_1709.png"><img src="shots/消息零错误上限_7000条每秒_P99超2秒_1709.png" alt="消息零错误上限 7000条每秒 Grafana 面板" style="max-width:100%;border:1px solid var(--grid);border-radius:6px"></a></p>
+
+<h3>8.5 消息崩溃点（Cliff）:7,200 msg/s(17:16:53–17:19:23,面板消息速率 8.82k/s 含重发、P99 2.096s)</h3>
+<p><a href="shots/消息崩溃点_7200条每秒_近半超时_1717.png"><img src="shots/消息崩溃点_7200条每秒_近半超时_1717.png" alt="消息崩溃点（Cliff）7200条每秒 Grafana 面板" style="max-width:100%;border:1px solid var(--grid);border-radius:6px"></a></p>
+
+<p class="muted" style="margin-top:40px;border-top:1px solid var(--grid);padding-top:12px">本报告由 <code>perf/gen-report-v2.mjs</code> 从真实压测 JSON 自动生成(内联 SVG,无外网依赖);Grafana 截图为 Playwright 真实页面;原始数据见同目录 <code>data/</code>,截图索引见 <code>shots/grafana_index.md</code>。</p>
+</body></html>

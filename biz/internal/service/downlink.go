@@ -20,7 +20,7 @@ import (
 //   - 兜底:Redis gw:downlink pub/sub(副本未知/离线/发送失败时回退,网关订阅代投);
 //   - 两通道帧形态一致({type,data} 客户端最终 WS 帧),gateway 原样转发。
 
-// DownlinkChannel 下行频道(与 Node push.ts/internal.ts 同一频道)。
+// DownlinkChannel 下行频道(业务层 publish、网关 subscribe)。
 const DownlinkChannel = "gw:downlink"
 
 // DownlinkFrame 客户端最终收到的 WS 帧信封 {type,data}。
@@ -32,7 +32,7 @@ type DownlinkFrame struct {
 	Dseq int64  `json:"dseq,omitempty"`
 }
 
-// downlinkPayload 频道载荷(ws.ts:17-22;未用的过滤字段不出现在 JSON 里)。
+// downlinkPayload 频道载荷(未用的过滤字段不出现在 JSON 里)。
 type downlinkPayload struct {
 	UserID         int64         `json:"userId"`
 	Frame          DownlinkFrame `json:"frame"`
@@ -57,9 +57,9 @@ func SetDirectDownlink(fn func(ctx context.Context, replica string, frame *edgev
 // --- 04: 投递回执(trace + pending + NACK 补投) ---
 
 var (
-	downlinkTraceSeq   atomic.Int64
-	downlinkNackOn     atomic.Bool
-	pendingDownlinks   sync.Map // traceID → []byte(兜底载荷)
+	downlinkTraceSeq atomic.Int64
+	downlinkNackOn   atomic.Bool
+	pendingDownlinks sync.Map // traceID → []byte(兜底载荷)
 )
 
 // SetDownlinkNackEnabled 开关定向下行 NACK 补投(问题 04 坑6:先升全部网关再开;本仓同仓部署,默认开)。
@@ -133,7 +133,7 @@ func publishRaw(ctx context.Context, raw []byte) error {
 	return db.Redis().Publish(ctx, DownlinkChannel, raw).Err()
 }
 
-// PublishDownlink 把一条下行帧投给指定用户(handleUplink.ts:20-26 同语义)。
+// PublishDownlink 把一条下行帧投给指定用户。
 // 按帧类型分流:
 //   - 瞬态帧(呼叫域,IsInboxType):per-device 分配 dseq → 写设备邮箱 → 定向投递
 //     (离线设备帧只入箱,断连归来由网关 resume 重放);
@@ -315,7 +315,7 @@ func FanoutDownlink(ctx context.Context, userIDs []int64, typ string, data any) 
 	}
 }
 
-// EmitToUser best-effort 推送(push.ts:34-38;失败只记日志不影响主流程)。
+// EmitToUser best-effort 推送(失败只记日志,不影响主流程)。
 func EmitToUser(ctx context.Context, userID int64, event string, payload any) {
 	if err := PublishDownlink(ctx, userID, event, payload, nil); err != nil {
 		logDownlinkError(err)

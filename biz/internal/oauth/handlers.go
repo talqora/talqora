@@ -12,14 +12,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/our-chat/biz/internal/config"
-	"github.com/our-chat/biz/internal/service"
 	"github.com/our-chat/biz/internal/db"
+	"github.com/our-chat/biz/internal/service"
 )
 
-// handlers.go:8 个 OAuth 路由 handler(对齐 server/src/oauth/ 各端点)。
+// handlers.go:OAuth 路由 handler(discovery/jwks/authorize/token/revoke/introspect/userinfo/agent-token)。
 
-// OIDC scopes(types.ts:124)。
+// OIDC scopes。
 var oidcScopes = map[string]bool{"openid": true, "profile": true, "email": true}
 
 // HandlerEnv 端点共享环境(store/issuer/codeTtl/loginPath)。
@@ -31,7 +30,7 @@ type HandlerEnv struct {
 	JWTSecret  []byte
 }
 
-// Mount 挂载全部 OAuth 路由(index.ts:22-44)。
+// Mount 挂载全部 OAuth 路由。
 func Mount(r *gin.Engine, env *HandlerEnv, tokenAuth gin.HandlerFunc) {
 	r.GET("/.well-known/openid-configuration", makeDiscoveryHandler(env))
 	r.GET("/.well-known/jwks.json", makeJwksHandler(env))
@@ -44,7 +43,7 @@ func Mount(r *gin.Engine, env *HandlerEnv, tokenAuth gin.HandlerFunc) {
 	g.POST("/agent-token", tokenAuth, makeAgentTokenHandler(env))
 }
 
-// ==================== discovery(discovery.ts) ====================
+// ==================== discovery ====================
 
 func makeDiscoveryHandler(env *HandlerEnv) gin.HandlerFunc {
 	base := env.Issuer.Issuer
@@ -74,7 +73,7 @@ func makeDiscoveryHandler(env *HandlerEnv) gin.HandlerFunc {
 	}
 }
 
-// ==================== jwks(jwks.ts) ====================
+// ==================== jwks ====================
 
 func makeJwksHandler(env *HandlerEnv) gin.HandlerFunc {
 	serialized, _ := json.Marshal(BuildJwksResponse(env.Store))
@@ -85,7 +84,7 @@ func makeJwksHandler(env *HandlerEnv) gin.HandlerFunc {
 	}
 }
 
-// ==================== authorize(authorize.ts) ====================
+// ==================== authorize ====================
 
 func makeAuthorizeHandler(env *HandlerEnv) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -161,7 +160,7 @@ func makeAuthorizeHandler(env *HandlerEnv) gin.HandlerFunc {
 			return
 		}
 
-		// 3. 校验登录态:读 our-chat HttpOnly token cookie(authorize.ts:68-81)
+		// 3. 校验登录态:读 our-chat HttpOnly token cookie
 		sessionToken, err := c.Cookie("token")
 		if err != nil || sessionToken == "" {
 			next := url.QueryEscape(c.Request.URL.RequestURI())
@@ -218,7 +217,7 @@ func makeAuthorizeHandler(env *HandlerEnv) gin.HandlerFunc {
 	}
 }
 
-// ==================== token(token.ts) ====================
+// ==================== token ====================
 
 func makeTokenHandler(env *HandlerEnv) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -233,7 +232,7 @@ func makeTokenHandler(env *HandlerEnv) gin.HandlerFunc {
 		}
 		grantType := bodyStr["grant_type"]
 
-		// confidential client 支持 form body 与 Basic Auth(token.ts:46-52)
+		// confidential client 支持 form body 与 Basic Auth
 		basicClientID, basicSecret, hasBasic := parseBasicAuth(c)
 		clientID := bodyStr["client_id"]
 		clientSecretStr, hasSecret := bodyStr["client_secret"]
@@ -286,7 +285,7 @@ func makeTokenHandler(env *HandlerEnv) gin.HandlerFunc {
 	}
 }
 
-// handleAuthorizationCode authorization_code grant(token.ts:75-174)。
+// handleAuthorizationCode authorization_code grant。
 func handleAuthorizationCode(c *gin.Context, env *HandlerEnv, client *OAuthClient, body map[string]string) {
 	ctx := c.Request.Context()
 	codeStr := body["code"]
@@ -401,7 +400,7 @@ func handleAuthorizationCode(c *gin.Context, env *HandlerEnv, client *OAuthClien
 	noStoreJSON(c, resp)
 }
 
-// handleRefreshToken refresh_token grant(token.ts:176-296)。
+// handleRefreshToken refresh_token grant。
 func handleRefreshToken(c *gin.Context, env *HandlerEnv, client *OAuthClient, body map[string]string) {
 	ctx := c.Request.Context()
 	rt := body["refresh_token"]
@@ -440,7 +439,7 @@ func handleRefreshToken(c *gin.Context, env *HandlerEnv, client *OAuthClient, bo
 		fail(NewOAuthError(ErrInvalidGrant, "refresh_token 不存在"))
 		return
 	}
-	// reuse 检测(token.ts:199-211)
+	// reuse 检测
 	if stored.Revoked || stored.RotatedTo != nil {
 		_, _ = InvalidateFamily(ctx, stored.FamilyID, "reuse_detected")
 		Audit(map[string]any{
@@ -460,7 +459,7 @@ func handleRefreshToken(c *gin.Context, env *HandlerEnv, client *OAuthClient, bo
 		return
 	}
 
-	// scope 收缩(token.ts:216-228)
+	// scope 收缩
 	scope := stored.Scope
 	if requested, ok := body["scope"]; ok && requested != "" {
 		normalized, err := NormalizeAndAssertScope(client, requested)
@@ -478,7 +477,7 @@ func handleRefreshToken(c *gin.Context, env *HandlerEnv, client *OAuthClient, bo
 		scope = normalized
 	}
 
-	// 签发新 AT + 新 RT,再原子 rotation(token.ts:230-259)
+	// 签发新 AT + 新 RT,再原子 rotation
 	newRtJti := NewJti("rt")
 	newAtJti := NewJti("at")
 	newRtExpires := time.Now().Add(time.Duration(client.RefreshLifetimeSec) * time.Second)
@@ -534,7 +533,7 @@ func handleRefreshToken(c *gin.Context, env *HandlerEnv, client *OAuthClient, bo
 	})
 }
 
-// tryRotateInTransaction 事务保证 rotation + insert 原子(token.ts:300-338)。
+// tryRotateInTransaction 事务保证 rotation + insert 原子。
 func tryRotateInTransaction(ctx context.Context, oldJti, newJti, familyID, clientID string, userID int64, scope string, expiresAt time.Time) (bool, error) {
 	tx, err := db.PG().Begin(ctx)
 	if err != nil {
@@ -560,7 +559,7 @@ func tryRotateInTransaction(ctx context.Context, oldJti, newJti, familyID, clien
 	return true, tx.Commit(ctx)
 }
 
-// ==================== revoke(revoke.ts,RFC 7009) ====================
+// ==================== revoke(RFC 7009) ====================
 
 func makeRevokeHandler(env *HandlerEnv) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -609,7 +608,7 @@ func makeRevokeHandler(env *HandlerEnv) gin.HandlerFunc {
 	}
 }
 
-// ==================== introspect(introspect.ts,RFC 7662) ====================
+// ==================== introspect(RFC 7662) ====================
 
 func makeIntrospectHandler(env *HandlerEnv) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -684,7 +683,7 @@ func introspectResponse(claims map[string]any, tokenType string) gin.H {
 	}
 }
 
-// ==================== userinfo(userinfo.ts,OIDC Core 1.0) ====================
+// ==================== userinfo(OIDC Core 1.0) ====================
 
 func makeUserInfoHandler(env *HandlerEnv) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -731,7 +730,7 @@ func makeUserInfoHandler(env *HandlerEnv) gin.HandlerFunc {
 	}
 }
 
-// ==================== agent-token(agentToken.ts) ====================
+// ==================== agent-token ====================
 
 const agentScope = "agent-server"
 
@@ -819,7 +818,7 @@ func clientIP(c *gin.Context) string {
 	return "unknown"
 }
 
-// loadProfile 用户档案(token.ts:341-359)。
+// loadProfile 用户档案。
 func loadProfile(ctx context.Context, userID int64) IDTokenProfile {
 	u, _ := findUserProfile(ctx, userID)
 	if u == nil {
@@ -853,7 +852,7 @@ func findUserProfile(ctx context.Context, userID int64) (*userProfileRow, error)
 	return &u, err
 }
 
-// sessionUserID 从 gin 上下文取登录用户(agent-token 挂在 authenticateToken 后)。
+// sessionUserID 从 gin 上下文取登录用户(agent-token 挂在 AuthenticateToken 之后)。
 func sessionUserID(c *gin.Context) int64 {
 	if v, ok := c.Get("user"); ok {
 		if u, ok := v.(*service.UserProfile); ok {
@@ -876,5 +875,3 @@ func stringOf(v any) string {
 	}
 	return ""
 }
-
-var _ = config.Config{}

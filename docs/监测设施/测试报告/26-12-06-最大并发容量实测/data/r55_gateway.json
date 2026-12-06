@@ -1,0 +1,74 @@
+{
+  "label": "s8_rate_55",
+  "mode": "gateway",
+  "exitCode": 0,
+  "params": {
+    "CONNS": 100,
+    "RATE": 55,
+    "DURATION": 60,
+    "RAMP": 50
+  },
+  "startedAt": 1796547647925,
+  "endedAt": 1796547713804,
+  "windowSec": 66,
+  "harness": {
+    "connectedCount": 100,
+    "attempted": 100,
+    "sent": 330666,
+    "ack": 330666,
+    "retriesSent": 0,
+    "reconnectsTriggered": 0,
+    "connectMs": {
+      "p50": 6,
+      "p95": 8,
+      "p99": 8,
+      "p999": 8,
+      "min": 2,
+      "max": 8,
+      "n": 100
+    },
+    "rttMs": {
+      "p50": 16,
+      "p95": 369,
+      "p99": 507,
+      "p999": 547,
+      "min": 6,
+      "max": 561,
+      "n": 330666
+    },
+    "errors": {}
+  },
+  "resource": {
+    "peakConnections": 100,
+    "peakServerRssMB": 541.3,
+    "baseServerRssMB": 541.2,
+    "peakGatewayRssMB": 71.8,
+    "baseGatewayRssMB": 61.7,
+    "peakEventloopP99Ms": null,
+    "peakGoroutines": 2750,
+    "goGcSecondsDelta": 0.062,
+    "nodeGcPausesDelta": null,
+    "serverCpuSecondsDelta": 148.819,
+    "gatewayCpuSecondsDelta": 52.5
+  },
+  "serverInternalDurationMs": {
+    "p50": 19.8,
+    "p95": 393.9,
+    "p99": 548.1
+  },
+  "gatewayDownlinkDurationMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null
+  },
+  "httpDurationMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null
+  },
+  "nodeGcPauseMs": {
+    "p50": null,
+    "p95": null,
+    "p99": null
+  }
+}

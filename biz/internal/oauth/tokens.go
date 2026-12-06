@@ -10,9 +10,9 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 )
 
-// tokens.go:AT/RT/ID Token 签发与验证,RS256 + go-jose(语义对齐 server/src/oauth/tokens.ts)。
+// tokens.go:AT/RT/ID Token 签发与验证,RS256 + go-jose。
 
-// IssuerConfig issuer 与 TTL(tokens.ts:13-18)。
+// IssuerConfig issuer 与 TTL。
 type IssuerConfig struct {
 	Issuer   string
 	ATTtlSec int
@@ -20,7 +20,7 @@ type IssuerConfig struct {
 	IDTtlSec int
 }
 
-// ReadIssuerConfigFromEnv 构造 issuer 配置(tokens.ts:20-31)。
+// ReadIssuerConfigFromEnv 构造 issuer 配置。
 func ReadIssuerConfigFromEnv(issuerBaseURL string, atTTL, rtTTL, idTTL int) IssuerConfig {
 	return IssuerConfig{
 		Issuer:   issuerBaseURL,
@@ -35,12 +35,12 @@ const (
 	tokenAudienceRefreshEndpoint = "/oauth/token"
 )
 
-// scopeToAudience scope → resource server audience 映射(types.ts:120-122)。
+// scopeToAudience scope → resource server audience 映射。
 var scopeToAudience = map[string]string{
 	"agent-server": tokenAudienceAgentServer,
 }
 
-// DeriveAccessTokenAudience scope 里出现的 resource scope 才进 aud(tokens.ts:34-41)。
+// DeriveAccessTokenAudience scope 里出现的 resource scope 才进 aud。
 func DeriveAccessTokenAudience(scope string) []string {
 	seen := map[string]bool{}
 	var aud []string
@@ -53,7 +53,7 @@ func DeriveAccessTokenAudience(scope string) []string {
 	return aud
 }
 
-// newSigner 用 active 私钥构造 RS256 signer(typ/kid 头对齐 Node jose SignJWT)。
+// newSigner 用 active 私钥构造 RS256 signer(写 typ/kid 头)。
 func newSigner(store *KeyStore, typ string) (jose.Signer, error) {
 	opts := (&jose.SignerOptions{}).WithType(jose.ContentType(typ)).WithHeader("kid", store.Active.Kid)
 	return jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: store.Active.PrivateKey}, opts)
@@ -76,7 +76,7 @@ func signClaims(store *KeyStore, typ string, claims map[string]any) (string, err
 	return obj.CompactSerialize()
 }
 
-// SignAccessToken 签 access_token(tokens.ts:44-64)。
+// SignAccessToken 签 access_token。
 func SignAccessToken(store *KeyStore, cfg IssuerConfig, sub int64, scope, clientID, jti string) (string, int, error) {
 	now := nowSec()
 	claims := map[string]any{
@@ -93,7 +93,7 @@ func SignAccessToken(store *KeyStore, cfg IssuerConfig, sub int64, scope, client
 	return token, cfg.ATTtlSec, err
 }
 
-// SignRefreshToken 签 refresh_token,aud 锁定到 token 端点(tokens.ts:67-93)。
+// SignRefreshToken 签 refresh_token,aud 锁定到 token 端点。
 func SignRefreshToken(store *KeyStore, cfg IssuerConfig, sub int64, scope, clientID, jti, familyID string, expiresAt time.Time) (string, error) {
 	now := nowSec()
 	claims := map[string]any{
@@ -110,7 +110,7 @@ func SignRefreshToken(store *KeyStore, cfg IssuerConfig, sub int64, scope, clien
 	return signClaims(store, "rt+jwt", claims)
 }
 
-// IDTokenProfile id_token 用户档案(tokens.ts:100-110 入参)。
+// IDTokenProfile id_token 用户档案(入参)。
 type IDTokenProfile struct {
 	Name              *string
 	PreferredUsername *string
@@ -119,7 +119,7 @@ type IDTokenProfile struct {
 	Picture           *string
 }
 
-// SignIDToken 签 id_token,aud = client_id(tokens.ts:96-140)。
+// SignIDToken 签 id_token,aud = client_id。
 func SignIDToken(store *KeyStore, cfg IssuerConfig, sub int64, clientID string, authTime int64, nonce *string, scope string, profile IDTokenProfile) (string, error) {
 	now := nowSec()
 	scopes := splitSpacesSet(scope)
@@ -185,7 +185,7 @@ func verifySigned(store *KeyStore, cfg IssuerConfig, token string, audience stri
 	if err := jsonUnmarshal(payload, &claims); err != nil {
 		return nil, err
 	}
-	// iss / exp / aud(clockTolerance 30s,tokens.ts:157-159)
+	// iss / exp / aud(clockTolerance 30s)
 	if claims["iss"] != cfg.Issuer {
 		return nil, fmt.Errorf("issuer 不匹配")
 	}
@@ -215,12 +215,12 @@ func audienceContains(aud any, want string) bool {
 	return false
 }
 
-// VerifyRefreshToken 验证 refresh_token(tokens.ts:144-165):失败统一 invalid_grant 语义由调用方处理。
+// VerifyRefreshToken 验证 refresh_token:失败统一 invalid_grant 语义由调用方处理。
 func VerifyRefreshToken(store *KeyStore, cfg IssuerConfig, token string) (map[string]any, error) {
 	return verifySigned(store, cfg, token, tokenAudienceRefreshEndpoint, true)
 }
 
-// VerifyAccessToken 验证 access_token(tokens.ts:168-188):失败返回 nil。
+// VerifyAccessToken 验证 access_token:失败返回 nil。
 func VerifyAccessToken(store *KeyStore, cfg IssuerConfig, token string) (map[string]any, error) {
 	return verifySigned(store, cfg, token, "", false)
 }

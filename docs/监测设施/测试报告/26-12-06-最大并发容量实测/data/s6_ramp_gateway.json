@@ -1,0 +1,136 @@
+{
+  "label": "s8_conns_gateway",
+  "mode": "gateway",
+  "params": {
+    "GW": "ws://127.0.0.1:8090/ws",
+    "LEVELS": [
+      10000,
+      20000,
+      30000,
+      40000,
+      50000
+    ],
+    "CONNECT_RATE": 300,
+    "HOLD_MS": 60000,
+    "SAMPLE_MS": 2000,
+    "LOCAL_ADDR": "127.0.0.1",
+    "LOCAL_PORT_START": 2000,
+    "LOCAL_PORT_END": 65000,
+    "NCPU": 18,
+    "BIZ_PID": "40152",
+    "GW_PID": "40154",
+    "STOP_CONN_OK": 0.95,
+    "STOP_DROP_RATIO": 0.95,
+    "STOP_CPU_PCT": 85,
+    "STOP_BENCH_CORES": 0.7,
+    "STOP_BENCH_RSS_MB": 8192,
+    "token": "HS256 预签发(id/username,7d),跳过 bcrypt 登录",
+    "sourcePort": "显式绑定本地端口,绕开 macOS 16k 临时端口上限"
+  },
+  "startedAt": 1796545323298,
+  "endedAt": 1796545844354,
+  "stopReason": "跑完全部级别;50k 级 483 条失败为压测端本地端口冲突,网关 49,517/49,517 零掉线",
+  "levels": [
+    {
+      "target": 10000,
+      "batchAttempted": 10000,
+      "batchOk": 10000,
+      "successRate": 1,
+      "connectMs": {
+        "n": 10000,
+        "p50": 3,
+        "p95": 27,
+        "p99": 66,
+        "min": 1,
+        "max": 99
+      },
+      "heldAfter": 10000,
+      "gatewayConnections": 10000,
+      "goroutines": 20026,
+      "gatewayRssMB": 457.8,
+      "serverRssMB": 46.3
+    },
+    {
+      "target": 20000,
+      "batchAttempted": 10000,
+      "batchOk": 10000,
+      "successRate": 1,
+      "connectMs": {
+        "n": 10000,
+        "p50": 3,
+        "p95": 37,
+        "p99": 116,
+        "min": 1,
+        "max": 143
+      },
+      "heldAfter": 20000,
+      "gatewayConnections": 20000,
+      "goroutines": 40027,
+      "gatewayRssMB": 922.1,
+      "serverRssMB": 48.7
+    },
+    {
+      "target": 30000,
+      "batchAttempted": 10000,
+      "batchOk": 9999,
+      "successRate": 0.9999,
+      "connectMs": {
+        "n": 9999,
+        "p50": 3,
+        "p95": 68,
+        "p99": 135,
+        "min": 0,
+        "max": 171
+      },
+      "heldAfter": 29999,
+      "gatewayConnections": 29999,
+      "goroutines": 60024,
+      "gatewayRssMB": 1298.9,
+      "serverRssMB": 49.6
+    },
+    {
+      "target": 40000,
+      "batchAttempted": 10001,
+      "batchOk": 9949,
+      "successRate": 0.9948,
+      "connectMs": {
+        "n": 9949,
+        "p50": 4,
+        "p95": 92,
+        "p99": 194,
+        "min": 0,
+        "max": 824
+      },
+      "heldAfter": 39948,
+      "gatewayConnections": 39948,
+      "goroutines": 79922,
+      "gatewayRssMB": 1846.8,
+      "serverRssMB": 50.1
+    },
+    {
+      "target": 50000,
+      "batchAttempted": 10052,
+      "batchOk": 9569,
+      "successRate": 0.9519,
+      "connectMs": {
+        "n": 9569,
+        "p50": 5,
+        "p95": 63,
+        "p99": 396,
+        "min": 0,
+        "max": 1258
+      },
+      "heldAfter": 49517,
+      "gatewayConnections": 49517,
+      "goroutines": 99063,
+      "gatewayRssMB": 2502.7,
+      "serverRssMB": 50.1
+    }
+  ],
+  "summary": {
+    "maxStableConnections": 49517,
+    "peakLevelGatewayRssMB": 2502.7,
+    "peakLevelGoroutines": 99063,
+    "peakLevelServerRssMB": 50.1
+  }
+}

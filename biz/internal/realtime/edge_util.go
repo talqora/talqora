@@ -20,7 +20,7 @@ func isCancelled(err error) bool {
 	return ok && s.Code() == codes.Canceled
 }
 
-// makeAck 构造 UplinkAck(proto3 标量必填,未用字段补零值,edgeGrpc.ts:25-43)。
+// makeAck 构造 UplinkAck(proto3 标量必填,未用字段补零值)。
 // code 为业务状态码:4xx=业务拒绝(网关原样回帧计 rejected_biz),0=成功,5xx=服务端错误(网关计 upstream_error)。
 func makeAck(ok bool, clientMsgID string, userID int64, seq, serverMsgID int64, errMsg string, rawResponse []byte, code int32) *edgev1.EdgeFrame {
 	ack := &edgev1.UplinkAck{
@@ -36,7 +36,7 @@ func makeAck(ok bool, clientMsgID string, userID int64, seq, serverMsgID int64, 
 	return &edgev1.EdgeFrame{Kind: &edgev1.EdgeFrame_Ack{Ack: ack}}
 }
 
-// extractAckMeta 从 message.ack 信封解出 seq/serverMsgId(edgeGrpc.ts:46-50)。
+// extractAckMeta 从 message.ack 信封解出 seq/serverMsgId。
 func extractAckMeta(body any) (seq, serverMsgID int64) {
 	m, ok := body.(map[string]any)
 	if !ok || m["type"] != "message.ack" {
@@ -64,7 +64,7 @@ func anyToInt64(v any) int64 {
 	}
 }
 
-// processFrame 处理一条上游帧并回 ack(edgeGrpc.ts:53-105)。
+// processFrame 处理一条上游帧并回 ack。
 // 身份来自网关注入的帧头,不信任帧内自报。
 func processFrame(stream edgev1.Realtime_StreamServer, frame *edgev1.EdgeFrame, s *EdgeServer) error {
 	ctx := stream.Context()
@@ -79,14 +79,14 @@ func processFrame(stream edgev1.Realtime_StreamServer, frame *edgev1.EdgeFrame, 
 
 		switch result.Status {
 		case 204:
-			// 无回投语义(read.report / call 204):仅确认收敛(edgeGrpc.ts:68-72)
+			// 无回投语义(read.report / call 204):仅确认收敛
 			return stream.Send(makeAck(true, u.ClientMsgId, u.UserId, 0, 0, "", nil, 0))
 		case 200:
 			meta, serverMsgID := extractAckMeta(result.Body)
 			rawResp, _ := json.Marshal(result.Body)
 			return stream.Send(makeAck(true, u.ClientMsgId, u.UserId, meta, serverMsgID, "", rawResp, 0))
 		default:
-			// 4xx/5xx:错误收敛(edgeGrpc.ts:89-94)。问题:429 语义之前在此丢失——
+			// 4xx/5xx:错误收敛。问题:429 语义之前在此丢失——
 			// 现在把 raw_response 与业务状态码一并透出,网关据此区分业务拒绝与服务端错误。
 			msg := "消息发送失败"
 			if m, ok := result.Body.(map[string]any); ok {

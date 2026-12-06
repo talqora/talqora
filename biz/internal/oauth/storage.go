@@ -10,10 +10,9 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// storage.go:oauth_codes / oauth_refresh_tokens CRUD,核心是 RT rotation + reuse 检测
-// (对齐 server/src/oauth/storage.ts)。
+// storage.go:oauth_codes / oauth_refresh_tokens CRUD,核心是 RT rotation + reuse 检测。
 
-// OAuthCode 授权码模型(types.ts:22-33)。
+// OAuthCode 授权码模型。
 type OAuthCode struct {
 	Code                string
 	ClientID            string
@@ -27,7 +26,7 @@ type OAuthCode struct {
 	Used                bool
 }
 
-// OAuthRefreshToken 刷新令牌模型(types.ts:35-47)。
+// OAuthRefreshToken 刷新令牌模型。
 type OAuthRefreshToken struct {
 	Jti          string
 	FamilyID     string
@@ -42,24 +41,24 @@ type OAuthRefreshToken struct {
 	RevokeReason *string
 }
 
-// generateOpaqueID 48 字节随机 → base64url(约 86 字符,storage.ts:13-15)。
+// generateOpaqueID 48 字节随机 → base64url(约 86 字符)。
 func generateOpaqueID() string {
 	b := make([]byte, 48)
 	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// NewJti 令牌 jti(storage.ts:17-19)。
+// NewJti 令牌 jti。
 func NewJti(prefix string) string {
 	return prefix + "-" + randomUUID()
 }
 
-// NewFamilyID RT 家族 id(storage.ts:21-23)。
+// NewFamilyID RT 家族 id。
 func NewFamilyID() string {
 	return "fam-" + randomUUID()
 }
 
-// CreateCode 生成授权码入库(storage.ts:42-68),返回 code。
+// CreateCode 生成授权码入库,返回 code。
 func CreateCode(ctx context.Context, input struct {
 	ClientID            string
 	UserID              int64
@@ -81,7 +80,7 @@ func CreateCode(ctx context.Context, input struct {
 	return code, err
 }
 
-// ConsumeCode 原子「取出 + 标 used」(storage.ts:71-79):WHERE used=false 防并发重放。
+// ConsumeCode 原子「取出 + 标 used」:WHERE used=false 防并发重放。
 func ConsumeCode(ctx context.Context, code string) (*OAuthCode, error) {
 	tag, err := db.PG().Exec(ctx,
 		"UPDATE oauth_codes SET used = true WHERE code = $1 AND used = false", code)
@@ -104,7 +103,7 @@ func ConsumeCode(ctx context.Context, code string) (*OAuthCode, error) {
 	return &c, err
 }
 
-// FindRefreshToken 按 jti 查 RT(storage.ts:99-102)。
+// FindRefreshToken 按 jti 查 RT。
 func FindRefreshToken(ctx context.Context, jti string) (*OAuthRefreshToken, error) {
 	var rt OAuthRefreshToken
 	err := db.PG().QueryRow(ctx, `
@@ -119,7 +118,7 @@ func FindRefreshToken(ctx context.Context, jti string) (*OAuthRefreshToken, erro
 	return &rt, err
 }
 
-// InsertRefreshToken 登记 RT(storage.ts:104-122)。
+// InsertRefreshToken 登记 RT。
 func InsertRefreshToken(ctx context.Context, jti, familyID, clientID string, userID int64, scope string, expiresAt time.Time) error {
 	_, err := db.PG().Exec(ctx, `
 		INSERT INTO oauth_refresh_tokens (jti, family_id, client_id, user_id, scope, expires_at)
@@ -128,20 +127,7 @@ func InsertRefreshToken(ctx context.Context, jti, familyID, clientID string, use
 	return err
 }
 
-// RotateRefreshToken 原子 rotation(storage.ts:126-135):
-// WHERE rotatedTo IS NULL AND revoked=false,影响 0 行 = 并发被抢 = 重用攻击。
-func RotateRefreshToken(ctx context.Context, oldJti, newJti string) (bool, error) {
-	tag, err := db.PG().Exec(ctx, `
-		UPDATE oauth_refresh_tokens SET rotated_to = $2, rotated_at = now(), revoke_reason = 'rotation'
-		WHERE jti = $1 AND rotated_to IS NULL AND revoked = false`,
-		oldJti, newJti)
-	if err != nil {
-		return false, err
-	}
-	return tag.RowsAffected() == 1, nil
-}
-
-// InvalidateFamily 家族撤销(storage.ts:137-143)。
+// InvalidateFamily 家族撤销。
 func InvalidateFamily(ctx context.Context, familyID, reason string) (int, error) {
 	tag, err := db.PG().Exec(ctx, `
 		UPDATE oauth_refresh_tokens SET revoked = true, revoke_reason = $2
@@ -149,7 +135,7 @@ func InvalidateFamily(ctx context.Context, familyID, reason string) (int, error)
 	return int(tag.RowsAffected()), err
 }
 
-// RevokeRefreshTokenByJti 按 jti 撤销(storage.ts:145-154)。
+// RevokeRefreshTokenByJti 按 jti 撤销。
 func RevokeRefreshTokenByJti(ctx context.Context, jti, reason string) (bool, error) {
 	tag, err := db.PG().Exec(ctx, `
 		UPDATE oauth_refresh_tokens SET revoked = true, revoke_reason = $2
@@ -157,7 +143,7 @@ func RevokeRefreshTokenByJti(ctx context.Context, jti, reason string) (bool, err
 	return tag.RowsAffected() == 1, err
 }
 
-// CleanupExpiredCodes 清理过期/已用 code(storage.ts:168-180,后台 5min 一次)。
+// CleanupExpiredCodes 清理过期/已用 code(后台 5min 一次)。
 func CleanupExpiredCodes(ctx context.Context) (int, error) {
 	now := time.Now()
 	oneDayAgo := now.Add(-24 * time.Hour)
@@ -168,7 +154,7 @@ func CleanupExpiredCodes(ctx context.Context) (int, error) {
 	return int(tag.RowsAffected()), err
 }
 
-// CleanupExpiredRefreshTokens revoked 保留 7 天作审计(storage.ts:183-195)。
+// CleanupExpiredRefreshTokens revoked 保留 7 天作审计。
 func CleanupExpiredRefreshTokens(ctx context.Context) (int, error) {
 	now := time.Now()
 	sevenDaysAgo := now.Add(-7 * 24 * time.Hour)

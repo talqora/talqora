@@ -12,11 +12,6 @@ var ErrNoFields = errors.New("no updatable fields")
 
 var userRepo = repo.NewUserRepo()
 
-// CreateUser 落库新用户(密码已由调用方哈希)。
-func CreateUser(ctx context.Context, in repo.NewUser) (repo.CreatedUser, error) {
-	return userRepo.Create(ctx, in)
-}
-
 // UserExists 判断用户名/邮箱/手机号是否已被占用(col 必须在白名单内)。
 func UserExists(ctx context.Context, col, val string) (bool, error) {
 	return userRepo.ExistsBy(ctx, col, val)

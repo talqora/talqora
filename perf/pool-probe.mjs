@@ -36,7 +36,8 @@ const TAIL = parseFloat(process.env.TAIL || '3'); // 结束前 N 秒停注入(�
 const READ_RPS = parseFloat(process.env.READ_RPS || '0');
 const READ_CONC = parseInt(process.env.READ_CONC || '0', 10);
 const CONV = process.env.CONV || 'single_8_10';
-const READ_PATH = process.env.READ_PATH || `/user/messages?conversationId=${CONV}&all=1`;
+// 慢读注入默认取单页上限 200 条(all=1 逃生门已下线,见 biz/internal/api/chat_routes.go)。
+const READ_PATH = process.env.READ_PATH || `/user/messages?conversationId=${CONV}&limit=200`;
 const PASSWORD = process.env.BENCH_PASSWORD || 'bench_pw_123456';
 const PG_CONTAINER = process.env.PG_CONTAINER || 'our-chat-postgres';
 const PG_DB = process.env.PG_DB || 'our_chat';

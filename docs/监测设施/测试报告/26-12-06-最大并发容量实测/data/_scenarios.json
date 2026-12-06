@@ -1,0 +1,104 @@
+{
+ "meta": {
+  "branch": "master @ 4f690e3",
+  "topology": "单 biz(:3007)+ 单 gateway(:8090),同机 loopback;连接扫描用 HS256 预签发 token 并显式绑定本地端口"
+ },
+ "scenarios": [
+  {
+   "key": "r10",
+   "title": "R10",
+   "desc": "100 连接 × 10 msg/s × 60s(≈1,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r20",
+   "title": "R20",
+   "desc": "100 连接 × 20 msg/s × 60s(≈2,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r25",
+   "title": "R25",
+   "desc": "100 连接 × 25 msg/s × 60s(≈2,500 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r27",
+   "title": "R27",
+   "desc": "100 连接 × 27 msg/s × 60s(≈2,700 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r30",
+   "title": "R30",
+   "desc": "100 连接 × 30 msg/s × 60s(≈3,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r32",
+   "title": "R32",
+   "desc": "100 连接 × 32 msg/s × 60s(≈3,200 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r35",
+   "title": "R35",
+   "desc": "100 连接 × 35 msg/s × 60s(≈3,500 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r40",
+   "title": "R40",
+   "desc": "100 连接 × 40 msg/s × 60s(≈4,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r45",
+   "title": "R45",
+   "desc": "100 连接 × 45 msg/s × 60s(≈4,500 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r50",
+   "title": "R50",
+   "desc": "100 连接 × 50 msg/s × 60s(≈5,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r55",
+   "title": "R55",
+   "desc": "100 连接 × 55 msg/s × 60s(≈5,500 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r60",
+   "title": "R60",
+   "desc": "100 连接 × 60 msg/s × 60s(≈6,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r65",
+   "title": "R65",
+   "desc": "100 连接 × 65 msg/s × 60s(≈6,500 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r70",
+   "title": "R70",
+   "desc": "100 连接 × 70 msg/s × 60s(≈7,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r72",
+   "title": "R72",
+   "desc": "100 连接 × 72 msg/s × 60s(≈7,200 msg/s)",
+   "why": "消息吞吐阶梯"
+  },
+  {
+   "key": "r80",
+   "title": "R80",
+   "desc": "100 连接 × 80 msg/s × 60s(≈8,000 msg/s)",
+   "why": "消息吞吐阶梯"
+  }
+ ]
+}

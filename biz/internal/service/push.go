@@ -7,9 +7,9 @@ import (
 	"github.com/our-chat/biz/internal/metrics"
 )
 
-// push.go:统一推送器(语义对齐 server/src/realtime/push.ts 的 persistAndBroadcastMessage/emitToUser)。
+// push.go:统一推送器(落库后读扩散扇出 / 单用户推送)。
 
-// ParseMentionIDs 从客户端上报的 mentions 里只保留「确实是本会话成员」的 id(push.ts:42-51)。
+// ParseMentionIDs 从客户端上报的 mentions 里只保留「确实是本会话成员」的 id。
 func ParseMentionIDs(raw json.RawMessage, participants []int64) []int64 {
 	var arr []any
 	if len(raw) == 0 || json.Unmarshal(raw, &arr) != nil {
@@ -31,7 +31,7 @@ func ParseMentionIDs(raw json.RawMessage, participants []int64) []int64 {
 	return out
 }
 
-// PersistAndBroadcastMessage 落库 + 读扩散扇出 receiveMessage(push.ts:69-105)。
+// PersistAndBroadcastMessage 落库 + 读扩散扇出 receiveMessage。
 // 落库成功且非去重命中时:在线成员广播 receiveMessage(带 seq);被 @ 成员额外定向推 mention。
 func PersistAndBroadcastMessage(ctx context.Context, input PersistMessageInput) (*PersistMessageResult, error) {
 	participants, err := GetConversationMembers(ctx, input.ConversationID, input.SenderID)
@@ -45,10 +45,10 @@ func PersistAndBroadcastMessage(ctx context.Context, input PersistMessageInput) 
 		return nil, err
 	}
 	if res.Deduped {
-		return res, nil // 去重命中不重复广播(push.ts:75)
+		return res, nil // 去重命中不重复广播
 	}
 
-	// 单聊直推双方(成员仅 2 人);群聊先 FilterOnline 收敛在线子集(push.ts:79-82)
+	// 单聊直推双方(成员仅 2 人);群聊先 FilterOnline 收敛在线子集
 	targets := map[int64]bool{}
 	isGroup := len(input.ConversationID) > 0 && input.ConversationID[0] == 'g'
 	if isGroup {
@@ -70,7 +70,7 @@ func PersistAndBroadcastMessage(ctx context.Context, input PersistMessageInput) 
 	}
 	FanoutDownlink(ctx, targetIDs, "receiveMessage", res.Message)
 
-	// @提醒旁路(push.ts:90-102)
+	// @提醒旁路
 	mentioned := ParseMentionIDs(input.Mentions, participants)
 	if len(mentioned) > 0 {
 		if err := MarkMentions(ctx, input.ConversationID, res.Message.Seq, mentioned); err != nil {

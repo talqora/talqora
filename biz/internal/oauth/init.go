@@ -7,10 +7,9 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// init.go:启动初始化(对齐 server/src/oauth/init.ts:seed 默认 client;
-// 迁移已由 golang-migrate 承接,无需 applyPendingMigrations)。
+// init.go:启动初始化——seed 默认 client;迁移已由 golang-migrate 承接。
 
-// SeedClient 默认 client 定义(init.ts:25-46)。
+// SeedClient 默认 client 定义。
 type SeedClient struct {
 	ClientID          string
 	ClientName        string
@@ -20,7 +19,7 @@ type SeedClient struct {
 	AllowedGrantTypes []string
 }
 
-// SeedDefaultClient upsert 默认 client(init.ts:49-62,dev 重启跟随 env 更新)。
+// SeedDefaultClient upsert 默认 client(dev 重启跟随 env 更新)。
 func SeedDefaultClient(ctx context.Context, c SeedClient) error {
 	redirects, _ := json.Marshal(c.RedirectURIs)
 	scopes, _ := json.Marshal(c.AllowedScopes)

@@ -10,9 +10,9 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// read.go:已读/同步位点(语义对齐 server/src/services/read.ts)。
+// read.go:已读/同步位点。
 
-// IsConversationMember 成员校验(防越权,read.ts:4-13)。
+// IsConversationMember 成员校验(防越权)。
 func IsConversationMember(ctx context.Context, userID int64, convID string) (bool, error) {
 	var one int64
 	err := db.RO().QueryRow(ctx, `
@@ -79,7 +79,7 @@ func AuthorizeConversationMember(ctx context.Context, userID int64, convID strin
 	return IsConversationMember(ctx, userID, convID)
 }
 
-// AdvanceLastRead 已读单调推进:仅当上报位点更大时前移(WHERE lastReadSeq < upto,read.ts:17-27)。
+// AdvanceLastRead 已读单调推进:仅当上报位点更大时前移(WHERE lastReadSeq < upto)。
 func AdvanceLastRead(ctx context.Context, userID int64, convID string, uptoSeq int64) (bool, error) {
 	tag, err := db.PG().Exec(ctx, `
 		UPDATE user_conversations SET last_read_seq = $3
@@ -91,14 +91,14 @@ func AdvanceLastRead(ctx context.Context, userID int64, convID string, uptoSeq i
 	return tag.RowsAffected() > 0, nil
 }
 
-// MentionRow @提醒查询行(read.ts:31-40)。
+// MentionRow @提醒查询行。
 type MentionRow struct {
 	ConversationID string `json:"conversationId"`
 	MentionSeq     int64  `json:"mentionSeq"`
 	LastReadSeq    int64  `json:"lastReadSeq"`
 }
 
-// ListMentions 列出「有未读 @」的会话(mentionSeq > lastReadSeq,read.ts:31-40)。
+// ListMentions 列出「有未读 @」的会话(mentionSeq > lastReadSeq)。
 func ListMentions(ctx context.Context, userID int64) ([]MentionRow, error) {
 	rows, err := db.RO().Query(ctx, `
 		SELECT conversation_id, mention_seq, last_read_seq
@@ -120,7 +120,7 @@ func ListMentions(ctx context.Context, userID int64) ([]MentionRow, error) {
 	return out, rows.Err()
 }
 
-// CountReadMembers 群已读聚合(read.ts:44-53):已读到 seq 的成员数与总成员数。
+// CountReadMembers 群已读聚合:已读到 seq 的成员数与总成员数。
 func CountReadMembers(ctx context.Context, convID string, seq int64) (readCount, total int, err error) {
 	err = db.RO().QueryRow(ctx, `
 		SELECT
@@ -130,7 +130,7 @@ func CountReadMembers(ctx context.Context, convID string, seq int64) (readCount,
 	return readCount, total, err
 }
 
-// RecordDeviceSync per-device 同步位点(read.ts:57-71):ON CONFLICT GREATEST 单调推进。
+// RecordDeviceSync per-device 同步位点:ON CONFLICT GREATEST 单调推进。
 func RecordDeviceSync(ctx context.Context, userID int64, deviceID, convID string, syncedSeq int64) error {
 	_, err := db.PG().Exec(ctx, `
 		INSERT INTO device_sync_state (user_id, device_id, conversation_id, last_synced_seq, last_heartbeat)

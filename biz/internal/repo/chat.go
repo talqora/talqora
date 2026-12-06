@@ -12,7 +12,6 @@ type ChatRepo interface {
 	UserConversations(ctx context.Context, userID string) ([]UserConversation, error)
 	ConversationsByIDs(ctx context.Context, ids []string) ([]Conversation, error)
 	Messages(ctx context.Context, convID string, beforeSeq int64, limit int) ([]Message, error)
-	AllMessages(ctx context.Context, convID string) ([]Message, error)
 	MessagesSince(ctx context.Context, convID string, sinceSeq int64, limit int) ([]Message, error)
 	LastMessages(ctx context.Context, convIDs []string) ([]Message, error)
 	TouchConversation(ctx context.Context, convID string) error
@@ -75,11 +74,6 @@ func (chatRepo) Messages(ctx context.Context, convID string, beforeSeq int64, li
 	where += " ORDER BY seq DESC LIMIT $" + strconv.Itoa(len(args)+1)
 	args = append(args, limit+1)
 	return queryMessages(ctx, msgColumns, where, args...)
-}
-
-// AllMessages 全量按时间升序(兼容旧版无 limit 的拉取语义)。
-func (chatRepo) AllMessages(ctx context.Context, convID string) ([]Message, error) {
-	return queryMessages(ctx, msgColumns, "WHERE conversation_id = $1 ORDER BY timestamp ASC", convID)
 }
 
 // MessagesSince 增量同步:seq 大于游标、未删除、升序、限流。

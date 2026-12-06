@@ -11,14 +11,14 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// call.go:通话会话权威状态(Redis),语义对齐 server/src/services/callSession.ts。
-// 关键差异(修复 Node 缺陷,报告注明):tryCreateSession 的忙线裁决在 Node 是 GET-then-SET
-// 非原子(两副本并发 call:start 可双接),Go 版用 Lua「GET 忙线 → SET 会话+双索引」原子完成。
+// call.go:通话会话权威状态(Redis)。
+// 忙线裁决用 Lua「GET 忙线 → SET 会话+双索引」原子完成:
+// 旧的 GET-then-SET 非原子,两副本并发 call:start 会双接。
 
-// SessionTTL 会话兜底 TTL(1h,callSession.ts:10)。
+// SessionTTL 会话兜底 TTL(1h)。
 const SessionTTL = 60 * 60
 
-// GraceMS grace 宽限窗(12s,callSession.ts:12)。
+// GraceMS grace 宽限窗(12s)。
 const GraceMS = 12_000
 
 // CallStatus 通话状态。
@@ -27,7 +27,7 @@ type CallStatus = string
 // CallSide 通话侧。
 type CallSide = string
 
-// CallSession 通话会话(callSession.ts:17-28)。
+// CallSession 通话会话。
 type CallSession struct {
 	CallID       string  `json:"callId"`
 	CallerID     int64   `json:"callerId"`
@@ -44,7 +44,7 @@ type CallSession struct {
 func callSessionKey(callID string) string { return "call:session:" + callID }
 func callUserKey(userID int64) string     { return "call:user:" + strconv.FormatInt(userID, 10) }
 
-// GetCallSession 读取会话,无则 nil(callSession.ts:33-36)。
+// GetCallSession 读取会话,无则 nil。
 func GetCallSession(ctx context.Context, callID string) (*CallSession, error) {
 	raw, err := db.Redis().Get(ctx, callSessionKey(callID)).Result()
 	if err == redis.Nil {
@@ -68,7 +68,7 @@ func putCallSession(ctx context.Context, s *CallSession) error {
 	return db.Redis().Set(ctx, callSessionKey(s.CallID), raw, SessionTTL*time.Second).Err()
 }
 
-// GetUserCall 用户当前通话索引,无则空(callSession.ts:43-45)。
+// GetUserCall 用户当前通话索引,无则空。
 func GetUserCall(ctx context.Context, userID int64) (string, error) {
 	v, err := db.Redis().Get(ctx, callUserKey(userID)).Result()
 	if err == redis.Nil {
@@ -78,7 +78,7 @@ func GetUserCall(ctx context.Context, userID int64) (string, error) {
 }
 
 // tryCreateLua 原子忙线裁决:被叫已在另一通通话 → 0;否则 SET 会话 + 双索引 → 1。
-// (修复 callSession.ts:49-73 的 read-modify-write 竞态:两副本并发 call:start 不再双接。)
+// (修复 GET-then-SET 的 read-modify-write 竞态:两副本并发 call:start 不再双接。)
 var tryCreateLua = redis.NewScript(`
 local busy = redis.call('GET', KEYS[1])
 if busy and busy ~= ARGV[1] then
@@ -106,7 +106,7 @@ func TryCreateSession(ctx context.Context, s *CallSession) (bool, error) {
 	return res == 1, nil
 }
 
-// MarkAccepted 被叫接听(callSession.ts:76-86):ringing 时绑定接听设备与起始时间。
+// MarkAccepted 被叫接听:ringing 时绑定接听设备与起始时间。
 func MarkAccepted(ctx context.Context, callID, calleeDevice string) (*CallSession, error) {
 	s, err := GetCallSession(ctx, callID)
 	if err != nil || s == nil {
@@ -122,7 +122,7 @@ func MarkAccepted(ctx context.Context, callID, calleeDevice string) (*CallSessio
 	return s, putCallSession(ctx, s)
 }
 
-// MarkRejoined 重连方回来(callSession.ts:89-107):更新属主设备,恢复重连前状态,epoch+1。
+// MarkRejoined 重连方回来:更新属主设备,恢复重连前状态,epoch+1。
 func MarkRejoined(ctx context.Context, callID string, side CallSide, device string) (*CallSession, error) {
 	s, err := GetCallSession(ctx, callID)
 	if err != nil || s == nil {
@@ -153,7 +153,7 @@ func MarkRejoined(ctx context.Context, callID string, side CallSide, device stri
 	return s, nil
 }
 
-// MarkReconnecting 属主设备掉线 → reconnecting(callSession.ts:111-124)。
+// MarkReconnecting 属主设备掉线 → reconnecting。
 func MarkReconnecting(ctx context.Context, callID, device string) (*CallSession, error) {
 	s, err := GetCallSession(ctx, callID)
 	if err != nil || s == nil {
@@ -172,7 +172,7 @@ func MarkReconnecting(ctx context.Context, callID, device string) (*CallSession,
 	return s, putCallSession(ctx, s)
 }
 
-// ClearSession 清理会话与双方索引,返回被清理的会话(callSession.ts:127-135)。
+// ClearSession 清理会话与双方索引,返回被清理的会话。
 func ClearSession(ctx context.Context, callID string) (*CallSession, error) {
 	s, err := GetCallSession(ctx, callID)
 	if err != nil {

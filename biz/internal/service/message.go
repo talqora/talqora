@@ -18,12 +18,12 @@ import (
 	"github.com/our-chat/biz/internal/repo"
 )
 
-// message.go:落库 + 发号 + 幂等去重(语义对齐 server/src/services/message.ts)。
+// message.go:落库 + 发号 + 幂等去重。
 
-// Message 消息主体(Prisma Message 对齐;BigInt→int64 JSON 输出 number,JSONB 原样透传)。
+// Message 消息主体(BigInt→int64 JSON 输出 number,JSONB 原样透传)。
 type Message = repo.Message
 
-// PersistMessageInput 落库入参(message.ts:5-16)。
+// PersistMessageInput 落库入参。
 type PersistMessageInput struct {
 	ConversationID string
 	SenderID       int64
@@ -36,7 +36,7 @@ type PersistMessageInput struct {
 	ParticipantIDs []int64
 }
 
-// PersistMessageResult 落库结果(message.ts:18-22;Deduped=true 表示幂等命中未新写入)。
+// PersistMessageResult 落库结果(Deduped=true 表示幂等命中未新写入)。
 type PersistMessageResult struct {
 	Message *Message
 	Deduped bool
@@ -56,7 +56,7 @@ var (
 	ucExistsCache   sync.Map // "userId:convID" -> struct{}
 )
 
-// ensureConversation 会话兜底创建(首条消息触发;缓存命中跳过写入,message.ts:35-39 语义不变)。
+// ensureConversation 会话兜底创建(首条消息触发;缓存命中跳过写入)。
 func ensureConversation(ctx context.Context, convID string) error {
 	if _, ok := convExistsCache.Load(convID); ok {
 		return nil
@@ -75,7 +75,7 @@ func ensureConversation(ctx context.Context, convID string) error {
 }
 
 // PersistMessage 落库 + 发号 + 幂等去重。
-// 语义对齐 message.ts:28-92:
+// 流程:
 //  1. 会话不存在则建(ON CONFLICT DO NOTHING,原子去重);
 //  2. seq = Redis INCR(见 seq.go;Redis 故障降级 DB 行锁);
 //  3. INSERT message 撞 uniq_msg_idem → 取首次结果返回(deduped=true,不重复扇出);
@@ -92,7 +92,7 @@ func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMes
 		}
 	}
 
-	// 1. 会话兜底创建(消息先到也能建会话;convType 按前缀推断,message.ts:35-39)
+	// 1. 会话兜底创建(消息先到也能建会话;convType 按前缀推断)
 	if err := ensureConversation(ctx, input.ConversationID); err != nil {
 		return nil, err
 	}
@@ -271,7 +271,7 @@ func persistWithTx(ctx context.Context, input PersistMessageInput, seq int64, mi
 	return &PersistMessageResult{Message: m, Deduped: false}, nil
 }
 
-// dedupedResult 幂等命中:标记缓存并取首次落库结果(message.ts:80-89)。
+// dedupedResult 幂等命中:标记缓存并取首次落库结果。
 func dedupedResult(ctx context.Context, input PersistMessageInput) (*PersistMessageResult, error) {
 	MarkIdempotent(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
 	existed := findByIdemKey(ctx, input.ConversationID, input.SenderID, input.ClientMsgID)
@@ -300,7 +300,7 @@ func findByIdemKey(ctx context.Context, convID string, senderID int64, clientMsg
 	return &m
 }
 
-// normalizeJSON 把空 RawMessage 归一为默认值(与 zod default 语义一致)。
+// normalizeJSON 把空 RawMessage 归一为默认值。
 func normalizeJSON(raw json.RawMessage, def string) []byte {
 	if len(raw) == 0 {
 		return []byte(def)
@@ -308,7 +308,7 @@ func normalizeJSON(raw json.RawMessage, def string) []byte {
 	return raw
 }
 
-// GetConversationMembers 会话成员读取(message.ts:107-125):
+// GetConversationMembers 会话成员读取:
 // group_<id> → GroupMember 权威花名册;single_<u1>_<u2> → 解析双方;异常 → 仅发送者。
 func GetConversationMembers(ctx context.Context, convID string, senderID int64) ([]int64, error) {
 	parts := strings.Split(convID, "_")
@@ -339,7 +339,7 @@ func GetConversationMembers(ctx context.Context, convID string, senderID int64) 
 	return DeriveParticipants(convID, senderID), nil
 }
 
-// DeriveParticipants 从 single_<u1>_<u2> 解析双方(message.ts:96-105);异常仅发送者。
+// DeriveParticipants 从 single_<u1>_<u2> 解析双方;异常仅发送者。
 func DeriveParticipants(convID string, senderID int64) []int64 {
 	parts := strings.Split(convID, "_")
 	if parts[0] == "single" && len(parts) >= 3 {
@@ -357,7 +357,7 @@ func DeriveParticipants(convID string, senderID int64) []int64 {
 	return []int64{senderID}
 }
 
-// MarkMentions @提醒旁路(message.ts:127-140):被 @ 成员 mentionSeq 单调推到该消息 seq。
+// MarkMentions @提醒旁路:被 @ 成员 mentionSeq 单调推到该消息 seq。
 func MarkMentions(ctx context.Context, convID string, seq int64, mentionedIDs []int64) error {
 	if len(mentionedIDs) == 0 {
 		return nil

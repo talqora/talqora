@@ -70,6 +70,7 @@ npm run bench        # 等同上一条的默认参数
 | 工具 | 用途 | 用法 |
 |---|---|---|
 | `ab-run.mjs` | 编排器：跑 harness + 每 2s 采样（Prometheus + `ps`）+ 服务内直方图分位 → 落 JSON 到 `测试报告/<OUT_SUBDIR>/data/` | `node ab-run.mjs gateway <label> [CONNS RATE DURATION RAMP]` |
+| `s8-conn-scan.mjs` | **连接维度极限扫描**：只维持连接不发消息，跨级累积（10k→20k→…），显式绑定本地端口绕开 macOS 16k 临时端口上限，每级 hold 60s 采资源；输出 `s8_conns_gateway.json` + `s8_conns_table.csv` | `OUT_SUBDIR=<日期> LEVELS=10000,20000,30000 CONNECT_RATE=300 HOLD_MS=60000 node s8-conn-scan.mjs` |
 | `gw-ramp-probe.mjs` | 连接爬坡探顶，输出拐点与各级数据 → `s6_ramp_gateway.json` | `env START=2000 STEP=2000 MAX=10000 HOLD_MS=5000 node gw-ramp-probe.mjs` |
 | `gw-storm-reconnect.mjs` | 惊群重连：N 连接同瞬间全断→全连 → `s7_storm_gateway.json` | `node gw-storm-reconnect.mjs [CONNS=300] [RAMP=50]` |
 | `gw-fanout-bench.mjs` | 群扇出：直写 DB 建群 + N 成员在线，测扩散 span 与端到端 e2e → `fanout_bench_gateway.json` | `node gw-fanout-bench.mjs [MEMBERS=100] [ROUNDS=20] [GROUP_ID]` |

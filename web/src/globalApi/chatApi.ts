@@ -19,20 +19,18 @@ export const getConversationList = async (userConversations: UserConversation[])
 };
 
 // 获取会话消息
-// 服务端(报告问题03 修复后)三种形态:
+// 服务端(报告问题03 修复后)两种形态:
 //  - 不传参:最近 50 条,升序,附 hasMore / beforeSeq(首屏与「向上翻历史」都用它);
-//  - beforeSeq:再往前一页,返回 seq DESC(调用方反转成升序后 prepend);
-//  - all:兼容旧「一次要全部」的调用,服务端仍硬上限 2000 条。
+//  - beforeSeq:再往前一页,返回 seq DESC(调用方反转成升序后 prepend)。
 export type MessagesPage = ApiResponse<Message[]> & { hasMore?: boolean; beforeSeq?: number };
 
 export const getConversationMessages = async (
   conversationId: string,
-  opts?: { beforeSeq?: number; limit?: number; all?: boolean },
+  opts?: { beforeSeq?: number; limit?: number },
 ): Promise<MessagesPage> => {
   const qs = new URLSearchParams({ conversationId });
   if (opts?.beforeSeq) qs.set('beforeSeq', String(opts.beforeSeq));
   if (opts?.limit) qs.set('limit', String(opts.limit));
-  if (opts?.all) qs.set('all', '1');
   const res = await get<Message[]>(`/user/messages?${qs.toString()}`);
   return res;
 };

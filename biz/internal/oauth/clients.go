@@ -9,9 +9,9 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// clients.go:oauth_clients 查询 + client_secret 校验(对齐 server/src/oauth/clients.ts)。
+// clients.go:oauth_clients 查询 + client_secret 校验。
 
-// OAuthClient 客户端模型(types.ts:8-20)。
+// OAuthClient 客户端模型。
 type OAuthClient struct {
 	ClientID           string   `json:"client_id"`
 	ClientName         string   `json:"client_name"`
@@ -26,7 +26,7 @@ type OAuthClient struct {
 	Disabled           bool     `json:"disabled"`
 }
 
-// FindClient 按 clientId 查客户端(clients.ts:26-29)。
+// FindClient 按 clientId 查客户端。
 func FindClient(ctx context.Context, clientID string) (*OAuthClient, error) {
 	var c OAuthClient
 	var secretHash *string
@@ -52,7 +52,7 @@ func FindClient(ctx context.Context, clientID string) (*OAuthClient, error) {
 	return &c, nil
 }
 
-// RequireActiveClient 取活跃客户端(clients.ts:31-37)。
+// RequireActiveClient 取活跃客户端。
 func RequireActiveClient(ctx context.Context, clientID string) (*OAuthClient, error) {
 	if clientID == "" {
 		return nil, NewOAuthError(ErrInvalidRequest, "client_id 缺失")
@@ -70,7 +70,7 @@ func RequireActiveClient(ctx context.Context, clientID string) (*OAuthClient, er
 	return c, nil
 }
 
-// AuthenticateClient confidential 校验 secret,public 不允许带(clients.ts:40-58)。
+// AuthenticateClient confidential 校验 secret,public 不允许带。
 func AuthenticateClient(c *OAuthClient, clientSecret *string) error {
 	if c.ClientType == "public" {
 		if clientSecret != nil {
@@ -90,7 +90,7 @@ func AuthenticateClient(c *OAuthClient, clientSecret *string) error {
 	return nil
 }
 
-// AssertRedirectURIIsAllowed redirect_uri 必须 exact match(clients.ts:61-71)。
+// AssertRedirectURIIsAllowed redirect_uri 必须 exact match。
 func AssertRedirectURIIsAllowed(c *OAuthClient, redirectURI string) error {
 	if redirectURI == "" {
 		return NewOAuthError(ErrInvalidRequest, "redirect_uri 缺失")
@@ -103,7 +103,7 @@ func AssertRedirectURIIsAllowed(c *OAuthClient, redirectURI string) error {
 	return NewOAuthError(ErrInvalidRequest, "redirect_uri 未注册")
 }
 
-// AssertGrantAllowed grant_type 白名单(clients.ts:73-77)。
+// AssertGrantAllowed grant_type 白名单。
 func AssertGrantAllowed(c *OAuthClient, grantType string) error {
 	for _, g := range c.AllowedGrantTypes {
 		if g == grantType {
@@ -113,7 +113,7 @@ func AssertGrantAllowed(c *OAuthClient, grantType string) error {
 	return NewOAuthError(ErrUnauthorizedClient, "不允许的 grant_type: "+grantType)
 }
 
-// NormalizeAndAssertScope 校验 scope 全部允许,返回去重后的有效 scope 字符串(clients.ts:80-92)。
+// NormalizeAndAssertScope 校验 scope 全部允许,返回去重后的有效 scope 字符串。
 func NormalizeAndAssertScope(c *OAuthClient, requested string) (string, error) {
 	if requested == "" {
 		return "", NewOAuthError(ErrInvalidScope, "scope 缺失")

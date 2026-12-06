@@ -14,14 +14,14 @@ import (
 
 	"errors"
 
+	"github.com/our-chat/biz/internal/blob"
 	"github.com/our-chat/biz/internal/config"
 	"github.com/our-chat/biz/internal/repo"
 	"github.com/our-chat/biz/internal/service"
-	"github.com/our-chat/biz/internal/blob"
 )
 
 // mountUploadRoutes 挂载图片上传(/user/uploads/uploadImg)与高级上传(/api/upload/*)。
-// 语义对齐 routes/upload.ts + routes/uploadAdvanced.ts(服务端中转上传,非 presigned 直传)。
+// 服务端中转上传(非 presigned 直传),前端契约依赖这些端点。
 func mountUploadRoutes(r *gin.Engine, cfg *config.Config) {
 	blob.Init(cfg.S3)
 	blob.InitMultipart(cfg.S3)
@@ -39,13 +39,13 @@ func mountUploadRoutes(r *gin.Engine, cfg *config.Config) {
 	adv.GET("/resume/:fileId", AuthenticateToken(), handleUploadResume)
 }
 
-// readFormFile 读 multipart 文件(内存 buffer;multer memoryStorage 同语义)。
+// readFormFile 读 multipart 文件到内存(上传体积上限见各端点)。
 func readFormFile(c *gin.Context, field string) (data []byte, originalName, mimeType string, err error) {
 	fh, err := c.FormFile(field)
 	if err != nil {
 		return nil, "", "", err
 	}
-	// multer 限制:单文件 100MB(超限报错 → Express error handler → 500)
+	// 单文件上限 100MB(超限按业务错误处理)
 	if fh.Size > 100*1024*1024 {
 		return nil, "", "", fmt.Errorf("文件超过大小限制")
 	}
@@ -60,7 +60,7 @@ func readFormFile(c *gin.Context, field string) (data []byte, originalName, mime
 	return data, originalName, mimeType, err
 }
 
-// checkAllowedTypes multer fileFilter 等价:body.allowedTypes 逗号分隔过滤 mimetype。
+// checkAllowedTypes 按 body.allowedTypes(逗号分隔)过滤 mimetype。
 func checkAllowedTypes(c *gin.Context, mimeType string) error {
 	allowed := c.PostForm("allowedTypes")
 	if allowed == "" {
@@ -92,21 +92,21 @@ func persistBuffer(c *gin.Context, buffer []byte, originalName, mimeType string)
 	if err := blob.PutObject(ctx, key, buffer, mimeType); err != nil {
 		return "", "", 0, err
 	}
-	// upsert 语义(并发重复上传幂等,uploadAdvanced.ts:34-38)
+	// upsert 语义(并发重复上传幂等)
 	if err := service.SaveUploadedFile(ctx, md5Str, key, len(buffer), mimeType); err != nil {
 		return "", "", 0, err
 	}
 	return blob.PublicURL(key), md5Str, len(buffer), nil
 }
 
-// handleUploadImg 头像等图片上传(upload.ts:11-31)。
+// handleUploadImg 头像等图片上传。
 func handleUploadImg(c *gin.Context) {
 	buffer, name, mime, err := readFormFile(c, "file")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "没有上传文件"})
 		return
 	}
-	if len(buffer) > 10*1024*1024 { // multerInstance 10MB 限制
+	if len(buffer) > 10*1024*1024 { // 头像上传 10MB 上限
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "文件超过大小限制"})
 		return
 	}
@@ -118,7 +118,7 @@ func handleUploadImg(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"url": blob.PublicURL(key)}})
 }
 
-// handleUploadSingle 单文件上传(uploadAdvanced.ts:44-61)。
+// handleUploadSingle 单文件上传。
 func handleUploadSingle(c *gin.Context) {
 	buffer, name, mime, err := readFormFile(c, "file")
 	if err != nil {
@@ -140,7 +140,7 @@ func handleUploadSingle(c *gin.Context) {
 	})
 }
 
-// handleUploadMultiple 多文件上传(最多 10 个,uploadAdvanced.ts:65-81)。
+// handleUploadMultiple 多文件上传(最多 10 个)。
 func handleUploadMultiple(c *gin.Context) {
 	form, err := c.MultipartForm()
 	if err != nil || len(form.File["files"]) == 0 {
@@ -174,7 +174,7 @@ func handleUploadMultiple(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": results})
 }
 
-// handleUploadCheck 秒传检查(uploadAdvanced.ts:85-102)。
+// handleUploadCheck 秒传检查。
 func handleUploadCheck(c *gin.Context) {
 	var body struct {
 		FileMD5 string `json:"fileMD5"`
@@ -221,7 +221,7 @@ func findUploadSession(c *gin.Context, fileID string) (*uploadSessionRow, error)
 	return &uploadSessionRow{ObjectKey: sess.ObjectKey, UploadID: sess.UploadID, FileName: sess.FileName}, nil
 }
 
-// handleUploadChunk 分片上传(uploadAdvanced.ts:109-144):首片初始化 multipart 会话。
+// handleUploadChunk 分片上传:首片初始化 multipart 会话。
 func handleUploadChunk(c *gin.Context) {
 	fileID := c.Query("fileId")
 	chunkIndex, err := strconv.Atoi(c.Query("chunkIndex"))
@@ -268,7 +268,7 @@ func handleUploadChunk(c *gin.Context) {
 	})
 }
 
-// handleUploadMerge 合并分片(uploadAdvanced.ts:149-179)。
+// handleUploadMerge 合并分片。
 func handleUploadMerge(c *gin.Context) {
 	var body struct {
 		FileID      string `json:"fileId"`
@@ -317,7 +317,7 @@ func handleUploadMerge(c *gin.Context) {
 	})
 }
 
-// handleUploadStream 流式上传(uploadAdvanced.ts:183-199)。
+// handleUploadStream 流式上传。
 func handleUploadStream(c *gin.Context) {
 	fileName := c.Query("fileName")
 	if fileName == "" {
@@ -340,7 +340,7 @@ func handleUploadStream(c *gin.Context) {
 	})
 }
 
-// handleUploadCompress 压缩上传(uploadAdvanced.ts:203-228):buffer → JPEG → persistBuffer。
+// handleUploadCompress 压缩上传:buffer → JPEG → persistBuffer。
 func handleUploadCompress(c *gin.Context) {
 	buffer, name, _, err := readFormFile(c, "file")
 	if err != nil {
@@ -356,8 +356,6 @@ func handleUploadCompress(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
 		return
 	}
-	var out strings.Builder
-	_ = out
 	buf := newBytesBuffer()
 	if err := imaging.Encode(buf, img, imaging.JPEG, imaging.JPEGQuality(quality)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
@@ -388,7 +386,7 @@ func handleUploadCompress(c *gin.Context) {
 	})
 }
 
-// handleUploadResume 断点续传查询(uploadAdvanced.ts:232-245):返回 0-based 已传分片号。
+// handleUploadResume 断点续传查询:返回 0-based 已传分片号。
 func handleUploadResume(c *gin.Context) {
 	fileID := c.Param("fileId")
 	session, err := findUploadSession(c, fileID)

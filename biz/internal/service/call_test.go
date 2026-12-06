@@ -48,7 +48,7 @@ func TestTryCreateSessionBusy(t *testing.T) {
 }
 
 // TestTryCreateSessionConcurrent 并发 call:start 同一被叫:原子裁决,至多一人成功。
-// (Node 版 GET-then-SET 非原子,两副本并发可双接;此测试验证 Go 版修复。)
+// (旧的 GET-then-SET 非原子,两副本并发可双接;此测试验证 Lua 原子裁决。)
 func TestTryCreateSessionConcurrent(t *testing.T) {
 	setupTestRedis(t)
 	ctx := context.Background()

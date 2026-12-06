@@ -13,24 +13,6 @@ import (
 	"github.com/our-chat/biz/internal/service"
 )
 
-// parseAnyID 把 number / 字符串形态的用户 id 统一解析成正整数。
-// (仓库有过 Go string 字段收 JSON number 导致静默失败的教训,会议信令统一宽松解析。)
-func parseAnyID(raw json.RawMessage) int64 {
-	if len(raw) == 0 {
-		return 0
-	}
-	var n float64
-	if err := json.Unmarshal(raw, &n); err == nil {
-		return int64(n)
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		v, _ := strconv.ParseInt(s, 10, 64)
-		return v
-	}
-	return 0
-}
-
 // conferenceRelay.go: 群聊多人会议的控制面信令。
 //
 // 职责边界(媒体面 = SFU / LiveKit):
@@ -168,7 +150,7 @@ func broadcastConfEndedState(ctx context.Context, conversationID string) {
 	})
 }
 
-// conferenceRecordText 会议消息的兜底正文(客户端会按 extra 本地化,正文用于旧客户端/API 预览)。
+// conferenceRecordText 会议消息的兜底正文(客户端按 extra 本地化,正文用于 API/会话列表预览)。
 func conferenceRecordText(mediaType, event, reason string) string {
 	label := "视频会议"
 	if mediaType == service.ConfMediaVoice {

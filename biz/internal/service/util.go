@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// nowMillis 当前 unix 毫秒(presence 的 score 单位与 Node Date.now() 对齐)。
+// nowMillis 当前 unix 毫秒(与 presence score 单位一致)。
 func nowMillis() int64 { return time.Now().UnixMilli() }
 
 func itoa64(v int64) string { return strconv.FormatInt(v, 10) }
@@ -27,10 +27,10 @@ func formatAny(v any) string {
 
 func parseInt64(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }
 
-// nowRFC3339 事件里统一用的时间字符串(与 api 侧 nowISOString 同格式)。
+// nowRFC3339 事件里统一用的 UTC 时间字符串。
 func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }
 
-// LogWarn 统一告警日志(service 层不依赖 api 的 slogWarn)。
+// LogWarn 统一告警日志。
 func LogWarn(msg string, err error) {
 	slog.Warn(msg, "err", err)
 }

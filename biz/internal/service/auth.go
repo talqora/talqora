@@ -1,5 +1,5 @@
 // Package service 是业务逻辑层(接口化,预留拆分边界)。
-// auth.go:会话 JWT(HS256)签发/验签与用户查询,语义对齐 server/src/middleware/auth.ts 与 routes/login.ts。
+// auth.go:会话 JWT(HS256)签发/验签与用户查询。
 package service
 
 import (
@@ -17,14 +17,14 @@ import (
 	"github.com/our-chat/biz/internal/db"
 )
 
-// AuthClaims 会话令牌 payload:{ id, username }(与 Node jsonwebtoken 签发一致)。
+// AuthClaims 会话令牌 payload:{ id, username }。
 type AuthClaims struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
 	jwt.RegisteredClaims
 }
 
-// SignSessionToken 签发会话 token。expiresIn 为 "7d"/"1h"(Node jwt.sign 同参)。
+// SignSessionToken 签发会话 token。expiresIn 支持 "7d"/"1h" 这类时长写法。
 // 26-9-21 修复:time.ParseDuration 不支持 "d" 天单位(仅 ns/us/ms/s/m/h),"7d" 必报错——
 // 导致「记住我」登录 500(实测 remember=true → 500,false → 200)。补 "d" 解析:1d=24h。
 func SignSessionToken(secret []byte, id int64, username, expiresIn string) (string, error) {
@@ -44,7 +44,7 @@ func SignSessionToken(secret []byte, id int64, username, expiresIn string) (stri
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
 }
 
-// parseExpires 解析有效期:兼容 "d" 天单位(Node jwt.sign 的 "7d" 语义),其余走 time.ParseDuration。
+// parseExpires 解析有效期:兼容 "d" 天单位(如 "7d"),其余走 time.ParseDuration。
 func parseExpires(expiresIn string) (time.Duration, error) {
 	if strings.HasSuffix(expiresIn, "d") {
 		n, err := strconv.Atoi(strings.TrimSuffix(expiresIn, "d"))
@@ -57,7 +57,7 @@ func parseExpires(expiresIn string) (time.Duration, error) {
 }
 
 // VerifySessionToken 验签并解析会话 token。
-// 返回 error 区分过期(TokenExpiredError 等价 Node)与其它无效(JsonWebTokenError 等价)。
+// 返回 error 区分已过期(jwt.ErrTokenExpired)与其它无效。
 func VerifySessionToken(secret []byte, token string) (*AuthClaims, error) {
 	claims := &AuthClaims{}
 	_, err := jwt.ParseWithClaims(token, claims, func(t *jwt.Token) (any, error) {
@@ -75,7 +75,7 @@ func VerifySessionToken(secret []byte, token string) (*AuthClaims, error) {
 	return claims, nil
 }
 
-// DecodeSessionTokenWithoutVerify 仅解码不验签(refresh 对过期 token 解 payload 用,对齐 login.ts:81)。
+// DecodeSessionTokenWithoutVerify 仅解码不验签(refresh 对过期 token 解 payload 用)。
 func DecodeSessionTokenWithoutVerify(token string) (*AuthClaims, error) {
 	claims := &AuthClaims{}
 	parser := jwt.NewParser(jwt.WithoutClaimsValidation())
@@ -86,7 +86,7 @@ func DecodeSessionTokenWithoutVerify(token string) (*AuthClaims, error) {
 	return claims, nil
 }
 
-// HashPassword bcrypt cost 12(与 Node 一致)。
+// HashPassword bcrypt cost 12。
 func HashPassword(pw string) (string, error) {
 	b, err := bcrypt.GenerateFromPassword([]byte(pw), 12)
 	return string(b), err
@@ -117,8 +117,8 @@ func GreetNewUser(ctx context.Context, newUserID int64) error {
 	return err
 }
 
-// UserProfile 鉴权中间件挂到请求上的用户资料(auth.ts:60 的 select 字段集)。
-// nullable 字段用 *string 直接输出 null(与 Prisma→JSON 行为一致)。
+// UserProfile 鉴权中间件挂到请求上的用户资料(select 字段集)。
+// nullable 字段用 *string 直接输出 null。
 type UserProfile struct {
 	ID       int64   `json:"id"`
 	Username string  `json:"username"`
@@ -129,7 +129,7 @@ type UserProfile struct {
 	IsAdmin  bool    `json:"isAdmin"`
 }
 
-// FindActiveUser 按 id 查未删除用户(auth.ts:58-61)。不存在返回 nil。
+// FindActiveUser 按 id 查未删除用户。不存在返回 nil。
 func FindActiveUser(ctx context.Context, id int64) (*UserProfile, error) {
 	var u UserProfile
 	err := db.RO().QueryRow(ctx, `

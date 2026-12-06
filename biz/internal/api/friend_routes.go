@@ -1,7 +1,6 @@
 package api
 
 import (
-	"crypto/rand"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,7 +14,7 @@ import (
 // friendSvc 好友域用例(见 internal/service/friend.go);handler 只做传输层的事。
 var friendSvc = service.NewFriendService(repo.NewFriendRepo())
 
-// mountFriendRoutes 挂载 /user 面的好友路由(friend.ts 全部端点)。
+// mountFriendRoutes 挂载 /user 面的好友路由。
 func mountFriendRoutes(r *gin.Engine) {
 	g := r.Group("/user")
 	g.GET("/getFriendList/:id", AuthenticateToken(), handleGetFriendList)
@@ -94,7 +93,6 @@ func handleGetFriendList(c *gin.Context) {
 // handleSearchUser 查询用户(id/手机号/用户名取第一条)并给出与我的关系。
 func handleSearchUser(c *gin.Context) {
 	keyword := c.Query("keyword")
-	_ = c.Query("userId") // 兼容旧参数,身份以 token 为准
 	u, isFriend, err := friendSvc.Search(c.Request.Context(), CurrentUser(c).ID, keyword)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "查询用户信息失败"})
@@ -133,7 +131,7 @@ func handleAddFriend(c *gin.Context) {
 	fid, _ := strconv.ParseInt(friendID, 10, 64)
 	uid, _ := strconv.ParseInt(userID, 10, 64)
 	if err := friendSvc.AddFriend(c.Request.Context(), uid, fid); err != nil {
-		// 撞唯一约束等:与 Node createMany 异常一致,默认 200 信封
+		// 撞唯一约束等:沿用既有约定,200 信封 + success=false
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "发起好友请求失败"})
 		return
 	}
@@ -222,27 +220,4 @@ func handleReplyFriendReq(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "回复好友请求成功"})
-}
-
-// singleConvID / randomUUID 保留在本包:已有单测直接引用它们。
-func singleConvID(a, b int64) string { return service.SingleConvID(a, b) }
-
-func randomUUID() string {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return ""
-	}
-	b[6] = (b[6] & 0x0f) | 0x40
-	b[8] = (b[8] & 0x3f) | 0x80
-	return strings.ToLower(
-		hex4(b[0:4]) + "-" + hex4(b[4:6]) + "-" + hex4(b[6:8]) + "-" + hex4(b[8:10]) + "-" + hex4(b[10:16]))
-}
-
-func hex4(b []byte) string {
-	const hexdigits = "0123456789abcdef"
-	out := make([]byte, 0, len(b)*2)
-	for _, v := range b {
-		out = append(out, hexdigits[v>>4], hexdigits[v&0x0f])
-	}
-	return string(out)
 }

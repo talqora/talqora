@@ -1,5 +1,5 @@
-// Package api 是 HTTP 面(gin):路由挂载与中间件链,语义对齐 server/src/app.ts。
-// 挂载面(app.ts:65-104):/health → /metrics → 计时中间件 → 认证限流 + 各业务路由 → 错误处理。
+// Package api 是 HTTP 面(gin):路由挂载与中间件链。
+// 挂载顺序:/health → /metrics → 计时中间件 → 认证限流 + 各业务路由 → 错误处理。
 package api
 
 import (
@@ -12,26 +12,24 @@ import (
 	"github.com/our-chat/biz/internal/metrics"
 )
 
-// NewRouter 装配完整 HTTP 路由面。业务路由按阶段逐个挂载(全部对齐 Node 语义)。
+// NewRouter 装配完整 HTTP 路由面。业务路由按面逐个挂载。
 func NewRouter(cfg *config.Config, logger *slog.Logger) *gin.Engine {
 	if cfg.IsProduction {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
 
-	// trust proxy:取 X-Forwarded-For 第一段为客户端 IP(与 app.ts trust proxy=1 对齐)
+	// trust proxy:取 X-Forwarded-For 第一段为客户端 IP
 	_ = r.SetTrustedProxies(nil)
 
-	// 安全响应头(helmet 对齐:nosniff/隐藏 X-Powered-By/Referrer-Policy/HSTS 等)
+	// 安全响应头(nosniff/隐藏 X-Powered-By/Referrer-Policy/HSTS 等)
 	r.Use(securityHeaders(cfg))
 
 	// CORS:白名单校验 + 允许携带 cookie(无 origin 请求放行)
 	r.Use(corsMiddleware(cfg))
 
-	// 请求体解析:json/urlencoded 上限 10mb
+	// multipart 表单内存上限 100MB(超出部分由标准库落临时文件)。
 	r.MaxMultipartMemory = 100 << 20
-	bodyParser := &limitedBodyParser{}
-	_ = bodyParser
 
 	// Health:容器编排探针,不查 DB(问题 06:附带 replica 便于多副本定位)
 	r.GET("/health", func(c *gin.Context) {
@@ -49,7 +47,7 @@ func NewRouter(cfg *config.Config, logger *slog.Logger) *gin.Engine {
 	globalLimiter = newAuthRateLimiter(cfg.AuthRateLimit.Max, cfg.AuthRateLimit.WindowMS)
 	r.Use(limiterForPaths("/api/login", "/api/register"))
 
-	// 业务路由挂载(与 app.ts:91-104 同面)
+	// 业务路由挂载
 	mountAuthRoutes(r, cfg)          // /api: register/login/refresh/logout/check-*/turn-credentials
 	mountUserRoutes(r)               // /user: profile/update
 	mountFriendRoutes(r)             // /user: friend 全部
@@ -63,7 +61,7 @@ func NewRouter(cfg *config.Config, logger *slog.Logger) *gin.Engine {
 	mountAdminRoutes(r, cfg)         // /api/admin/* + /api/internal/billing/*
 	mountOAuthRoutes(r, cfg, logger) // /.well-known/* + /oauth/*
 
-	// 错误处理(注册在所有路由之后;对齐 app.ts:107-114)
+	// 错误处理(注册在所有路由之后)
 	r.Use(errorHandler())
 
 	return r

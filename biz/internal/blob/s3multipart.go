@@ -2,19 +2,17 @@ package blob
 
 // 分片会话(S3 multipart)低层 API 封装。
 //
-// 选型偏离说明(报告记录):选型报告定稿 minio-go/v7,但其 v7.3.0 已把公开的
+// 选型说明:minio-go/v7 已把公开的
 // NewMultipartUpload/UploadPart/ListObjectParts/CompleteMultipartUpload/AbortMultipartUpload
-// 全部私有化(仅保留高层自动 multipart 的 PutObject),无法实现 Node 版的分片会话
-// (断点续传/合并,uploadAdvanced.ts 契约)。故分片会话路径改用 aws-sdk-go-v2 的 S3
-// 低层 API——与 Node 侧 @aws-sdk/client-s3 完全同源,协议/语义一致;其余对象操作
-// (单文件/秒传/流式/图片)仍走 minio-go v7(见 s3.go)。
+// 全部私有化(仅保留高层自动 multipart 的 PutObject),无法实现断点续传/合并这类
+// 分片会话契约。故分片会话路径改用 aws-sdk-go-v2 的 S3 低层 API(协议与 S3 multipart
+// 原生一致);其余对象操作(单文件/秒传/流式/图片)仍走 minio-go v7(见 s3.go)。
 
 import (
 	"bytes"
 	"context"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -33,10 +31,9 @@ func InitMultipart(cfg config.S3Config) {
 		BaseEndpoint: aws.String(cfg.Endpoint),
 		UsePathStyle: cfg.ForcePathStyle,
 	})
-	_ = awsconfig.LoadDefaultConfig // 仅保留导入,客户端为手工构造
 }
 
-// CreateMultipartUpload 初始化分片上传,返回 uploadId(storage.ts:126-132 语义)。
+// CreateMultipartUpload 初始化分片上传,返回 uploadId。
 func CreateMultipartUpload(ctx context.Context, key, contentType string) (string, error) {
 	out, err := awsS3.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
 		Bucket:      aws.String(s3cfg.Bucket),
@@ -52,7 +49,7 @@ func CreateMultipartUpload(ctx context.Context, key, contentType string) (string
 	return *out.UploadId, nil
 }
 
-// UploadPart 上传一个分片,返回 ETag(partNumber 从 1 开始,storage.ts:135-152 语义)。
+// UploadPart 上传一个分片,返回 ETag(partNumber 从 1 开始)。
 func UploadPart(ctx context.Context, key, uploadID string, partNumber int, body []byte) (string, error) {
 	out, err := awsS3.UploadPart(ctx, &s3.UploadPartInput{
 		Bucket:     aws.String(s3cfg.Bucket),
@@ -70,7 +67,7 @@ func UploadPart(ctx context.Context, key, uploadID string, partNumber int, body 
 	return *out.ETag, nil
 }
 
-// ListUploadedParts 查询已上传分片,按 partNumber 升序(storage.ts:155-180 语义,含分页)。
+// ListUploadedParts 查询已上传分片,按 partNumber 升序(语义,含分页)。
 func ListUploadedParts(ctx context.Context, key, uploadID string) ([]Part, error) {
 	parts := []Part{}
 	var marker *string
@@ -102,7 +99,7 @@ func ListUploadedParts(ctx context.Context, key, uploadID string) ([]Part, error
 	return parts, nil
 }
 
-// CompleteMultipartUpload 合并分片(storage.ts:182-197 语义)。
+// CompleteMultipartUpload 合并分片。
 func CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []Part) error {
 	complete := make([]types.CompletedPart, 0, len(parts))
 	for _, p := range parts {
@@ -116,16 +113,6 @@ func CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []
 		Key:             aws.String(key),
 		UploadId:        aws.String(uploadID),
 		MultipartUpload: &types.CompletedMultipartUpload{Parts: complete},
-	})
-	return err
-}
-
-// AbortMultipartUpload 终止分片上传(storage.ts:199-203 语义)。
-func AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
-	_, err := awsS3.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{
-		Bucket:   aws.String(s3cfg.Bucket),
-		Key:      aws.String(key),
-		UploadId: aws.String(uploadID),
 	})
 	return err
 }

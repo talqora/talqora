@@ -1,7 +1,7 @@
-// Package backplane 订阅 Redis 下行频道 gw:downlink,把 Node 业务侧 publish 的下行帧路由到本副本连接。
-// 这是跨副本投递的接收端:任意副本的 Node 落库后 publish,持有该用户连接的网关副本据此代投(docs 16 §5.1)。
+// Package backplane 订阅 Redis 下行频道 gw:downlink,把 biz 侧 publish 的下行帧路由到本副本连接。
+// 这是跨副本投递的接收端:任意副本的 biz 落库后 publish,持有该用户连接的网关副本据此代投。
 //
-// 频道载荷(与 Node 内部端点约定):
+// 频道载荷(与 biz 侧约定):
 //
 //	{ "userId": <number>, "frame": <客户端帧原样>, "targetDeviceId"?: <string>, "exceptDeviceId"?: <string> }
 //	  - userId 用于路由(投给该用户在本副本的连接);

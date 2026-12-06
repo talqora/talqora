@@ -13,10 +13,10 @@ import (
 	"github.com/our-chat/biz/internal/service"
 )
 
-// callRelay.go:通话信令 + 断连 grace,语义对齐 server/src/realtime/callRelay.ts。
-// 下行经 gw:downlink(targetDeviceId/exceptDeviceId 与 buildDownlink 一致)。
+// callRelay.go:通话信令 + 断连 grace。
+// 下行经 gw:downlink,按 targetDeviceId/exceptDeviceId 做设备级过滤。
 
-// HandleCallEvent 处理一条通话信令上行帧(callRelay.ts:36-148)。
+// HandleCallEvent 处理一条通话信令上行帧。
 func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, data json.RawMessage) UplinkResult {
 	callID := jsonField(data, "callId")
 
@@ -56,7 +56,7 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 			}
 			if !created {
 				metrics.CallEventsTotal.WithLabelValues("busy").Inc()
-				// 仅回主叫本设备,不打扰被叫(callRelay.ts:58-62)
+				// 仅回主叫本设备,不打扰被叫
 				return UplinkResult{Status: 200, Body: map[string]any{"type": "call:busy", "data": map[string]any{"callId": callID}}}
 			}
 			metrics.ActiveCalls.Inc()
@@ -169,7 +169,7 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 				return UplinkResult{Status: 500, Body: map[string]any{"type": "call:error", "message": "信令处理失败"}}
 			}
 			if s == nil {
-				// 会话已不存在:让重连方干净收场(callRelay.ts:113-116)
+				// 会话已不存在:让重连方干净收场
 				return UplinkResult{Status: 200, Body: map[string]any{"type": "call:end", "data": map[string]any{"callId": callID}}}
 			}
 			side := "callee"
@@ -193,7 +193,7 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 				}
 			}
 			if peerDevice != "" {
-				// 精确投给对端属主设备(属主路由,callRelay.ts:121-123)
+				// 精确投给对端属主设备(属主路由)
 				_ = service.PublishDownlink(ctx, peerID, "call:rejoin", rawJSON(data),
 					&service.DownlinkOpts{TargetDeviceID: peerDevice})
 			} else {
@@ -227,7 +227,7 @@ func HandleCallEvent(ctx context.Context, eventType string, uctx UplinkContext, 
 }
 
 // HandleDisconnect 断连通知:属主设备掉线 → reconnecting → 通知对端 → grace 窗内无人 rejoin 则结束。
-// (callRelay.ts:152-172;epoch 校验使在途 grace 定时器跨副本失效。)
+// (epoch 校验使在途 grace 定时器跨副本失效。)
 func HandleDisconnect(ctx context.Context, userID int64, deviceID string, logger *slog.Logger) {
 	// 会议:设备掉线即摘除参与者(多人在场,不设 grace),再走 1v1 的 grace 逻辑。
 	HandleConferenceDisconnect(ctx, userID, deviceID)
@@ -238,7 +238,7 @@ func HandleDisconnect(ctx context.Context, userID int64, deviceID string, logger
 	}
 	s, err := service.MarkReconnecting(ctx, callID, deviceID)
 	if err != nil || s == nil {
-		return // 非属主设备掉线,忽略(callRelay.ts:156)
+		return // 非属主设备掉线,忽略
 	}
 	peerID := s.CalleeID
 	if userID == s.CalleeID {
@@ -341,7 +341,7 @@ func parseID(field string) (int64, bool) {
 
 func strPtr(v string) *string { return &v }
 
-// rawJSON 把原始 JSON 对象直接作为 payload 传出(信令帧原样转发,callRelay.ts 同语义)。
+// rawJSON 把原始 JSON 对象直接作为 payload 传出(信令帧原样转发)。
 func rawJSON(data json.RawMessage) map[string]json.RawMessage {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(data, &m); err != nil {

@@ -59,8 +59,6 @@ type AdminRepo interface {
 	ListInviteCodes(ctx context.Context, status string, limit, offset int) ([]InviteCodeRow, int64, error)
 	// RegisterWithInviteCode 事务内:原子占用邀请码 + 创建用户(防并发复用同一邀请码)。
 	RegisterWithInviteCode(ctx context.Context, code string, in NewUser) (CreatedUser, error)
-	// GetInviteCode 查单个邀请码(区分「不存在」与「已使用」)。
-	GetInviteCode(ctx context.Context, code string) (*InviteCodeRow, error)
 	// ListUsersWithUsage 全量用户 + 今日/累计用量。
 	ListUsersWithUsage(ctx context.Context) ([]UserUsageRow, error)
 	// SetDailyCostLimit 设置用户每日费用限额(0 = 不限额)。
@@ -174,21 +172,6 @@ func (adminRepo) RegisterWithInviteCode(ctx context.Context, code string, in New
 		return CreatedUser{}, err
 	}
 	return u, nil
-}
-
-func (adminRepo) GetInviteCode(ctx context.Context, code string) (*InviteCodeRow, error) {
-	var r InviteCodeRow
-	err := db.RO().QueryRow(ctx, `
-		SELECT id, code, status, created_by, used_by, created_at, used_at
-		FROM invite_codes WHERE code = $1`, code,
-	).Scan(&r.ID, &r.Code, &r.Status, &r.CreatedBy, &r.UsedBy, &r.CreatedAt, &r.UsedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &r, nil
 }
 
 func (adminRepo) ListUsersWithUsage(ctx context.Context) ([]UserUsageRow, error) {

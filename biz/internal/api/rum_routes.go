@@ -2,14 +2,13 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/our-chat/biz/internal/metrics"
 )
 
-// mountRumRoutes 挂载 RUM web-vitals 信标接收端(routes/rum.ts 同语义)。
+// mountRumRoutes 挂载 RUM web-vitals 信标接收端。
 func mountRumRoutes(r *gin.Engine) {
 	r.POST("/api/rum", handleRum)
 }
@@ -17,7 +16,7 @@ func mountRumRoutes(r *gin.Engine) {
 var rumNames = map[string]bool{"LCP": true, "INP": true, "CLS": true, "FCP": true, "TTFB": true}
 var rumRatings = map[string]bool{"good": true, "needs-improvement": true, "poor": true}
 
-// rumBeaconInput zod schema 等价(rum.ts:8-17)。
+// rumBeacon 与前端 RUM 上报字段一一对应。
 type rumBeacon struct {
 	Name           string   `json:"name"`
 	Value          float64  `json:"value"`
@@ -29,7 +28,7 @@ type rumBeacon struct {
 	Ts             *float64 `json:"ts"`
 }
 
-// handleRum web-vitals 上报(rum.ts:21-31):延迟类 ms→s,CLS 原样;204。
+// handleRum web-vitals 上报:延迟类 ms→s,CLS 原样;204。
 func handleRum(c *gin.Context) {
 	var b rumBeacon
 	if err := c.ShouldBindJSON(&b); err != nil {
@@ -60,5 +59,3 @@ func handleRum(c *gin.Context) {
 	metrics.RumWebVitals.WithLabelValues(b.Name, b.Rating).Observe(observed)
 	c.Status(http.StatusNoContent)
 }
-
-var _ = strconv.Itoa

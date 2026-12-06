@@ -1,5 +1,5 @@
 // Package ws 是客户端 WS 接入点:握手时从 cookie 验签 JWT 得到身份,升级连接,登记 presence,启动读写循环。
-// 身份只认服务端验签结果,绝不信任客户端自报的 userId(docs 16 §5.3)。
+// 身份只认服务端验签结果,绝不信任客户端自报的 userId。
 package ws
 
 import (
@@ -17,7 +17,7 @@ import (
 	"github.com/our-chat/gateway/internal/metrics"
 )
 
-const tokenCookie = "token" // 与 Node authCookies.ts 的 TOKEN_COOKIE 一致
+const tokenCookie = "token" // 与 biz 下发的登录 cookie 同名
 
 type Handler struct {
 	hub            *hub.Hub
@@ -50,7 +50,7 @@ func NewHandler(h *hub.Hub, p presenceRegistrar, secret []byte, log *slog.Logger
 }
 
 // checkOrigin 校验握手 Origin:白名单为空放行一切(dev);非空时仅放行列表内 Origin;
-// 无 Origin 头(非浏览器客户端,如 curl/压测脚本)放行。与 server 的 CLIENT_ORIGINS 语义一致。
+// 无 Origin 头(非浏览器客户端,如 curl/压测脚本)放行。与 biz 的 CLIENT_ORIGINS 语义一致。
 func (h *Handler) checkOrigin(r *http.Request) bool {
 	if len(h.allowedOrigins) == 0 {
 		return true
@@ -70,7 +70,7 @@ func (h *Handler) checkOrigin(r *http.Request) bool {
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 先验签再升级:鉴权不过直接 401,不浪费一次协议升级。
-	// token 通道与 server 的 extractHandshakeToken 对齐:cookie(Web)优先,
+	// token 通道:cookie(Web)优先,
 	// 其次 query token(无 cookie 环境:原生端/CLI/测试脚本)。
 	token := ""
 	if ck, err := r.Cookie(tokenCookie); err == nil && ck.Value != "" {

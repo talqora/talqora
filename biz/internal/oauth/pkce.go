@@ -6,7 +6,7 @@ import (
 	"regexp"
 )
 
-// pkce.go:PKCE 校验工具,RFC 7636(对齐 server/src/oauth/pkce.ts)。
+// pkce.go:PKCE 校验工具,RFC 7636。
 
 var verifierRe = regexp.MustCompile(`^[A-Za-z0-9\-._~]{43,128}$`)
 
@@ -38,14 +38,4 @@ func timingSafeEqualStr(a, b string) bool {
 		result |= a[i] ^ b[i]
 	}
 	return result == 0
-}
-
-// decodeBase64URL base64url 解码(无填充容忍)。
-func decodeBase64URL(s string) []byte {
-	pad := (4 - len(s)%4) % 4
-	for i := 0; i < pad; i++ {
-		s += "="
-	}
-	out, _ := base64.URLEncoding.DecodeString(s)
-	return out
 }

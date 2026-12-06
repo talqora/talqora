@@ -48,8 +48,8 @@ go build -o bin/biz ./cmd/biz
 - 历史衔接：若库仍带 `_prisma_migrations`（早期 Node 版跑过）而 golang-migrate 尚未接管，自动 `force 6` 到存量末尾再增量 up；全新库从头重放。这段逻辑只为兼容存量库，新环境不会命中。
 - 代码侧迁移只走 `migrations/NNNN_<name>.{up,down}.sql`，不要再引入第二套迁移工具。
 
-> 代码注释里出现的 `server/src/...`（如「对齐 message.ts:28-92」）是移植期的对照记录，
-> 该目录已随 Node 业务层下线删除，**不要再去找这些文件**；行为以本目录代码与 `migrations/` 为准。
+> Node 版业务层已于 2026-09 下线删除，代码注释中不再保留对 `server/src/...` 的引用；
+> 行为一律以本目录代码与 `migrations/` 为准。
 
 ## 技术底座(偏离点见报告)
 

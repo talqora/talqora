@@ -31,10 +31,6 @@ func (s *ChatService) Messages(ctx context.Context, convID string, beforeSeq int
 	return s.repo.Messages(ctx, convID, beforeSeq, limit)
 }
 
-func (s *ChatService) AllMessages(ctx context.Context, convID string) ([]Message, error) {
-	return s.repo.AllMessages(ctx, convID)
-}
-
 // MessagesSince 增量同步拉取(seq 游标)。
 func (s *ChatService) MessagesSince(ctx context.Context, convID string, sinceSeq int64, limit int) ([]Message, error) {
 	return s.repo.MessagesSince(ctx, convID, sinceSeq, limit)

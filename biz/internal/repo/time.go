@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// JSONTime 与 Node 的 Date.toJSON 对齐:UTC 毫秒格式 "2026-09-16T12:34:56.000Z"。
+// JSONTime 序列化为 UTC 毫秒格式 "2026-09-16T12:34:56.000Z"。
 // 定义放在 repo(数据层),service 用类型别名复用,避免 repo→service 的循环依赖。
 type JSONTime struct{ time.Time }
 

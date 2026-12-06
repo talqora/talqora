@@ -23,7 +23,7 @@ import (
 //
 //   - 键 conv:seq:{conversationId},初始值从 PG conversations.next_seq 装载;
 //   - 键不存在时经 Lua「GET or SET(装载值) + INCR」原子完成装载与自增(并发安全);
-//   - Redis 不可用降级回 DB 行锁路径(UPDATE ... RETURNING,与 Node message.ts:42-47 同 SQL);
+//   - Redis 不可用降级回 DB 行锁路径(UPDATE ... RETURNING);
 //   - 定期 checkpoint:把 Redis 当前值 GREATEST 写回 PG 兜底(崩溃恢复仍以 Redis 为权威,
 //     PG 仅作初始装载源与灾备兜底)。
 //
@@ -160,7 +160,7 @@ func nextSeqWith(ctx context.Context, rdb *redis.Client, convID string,
 	}
 	seq, err := seqLua.Run(ctx, rdb, []string{key}, init).Int64()
 	if err != nil {
-		// Redis 故障:降级回 DB 行锁路径(Node 同款 SQL)。
+		// Redis 故障:降级回 DB 行锁路径。
 		return bump(ctx)
 	}
 	return seq, nil
@@ -209,7 +209,7 @@ func addSeqMargin(base, margin int64) int64 {
 	return base + margin
 }
 
-// bumpSeqDB DB 行锁发号(降级路径,与 Node message.ts:42-47 同语义)。
+// bumpSeqDB DB 行锁发号(Redis 故障时的降级路径)。
 func bumpSeqDB(ctx context.Context, convID string) (int64, error) {
 	var next int64
 	err := db.PG().QueryRow(ctx,

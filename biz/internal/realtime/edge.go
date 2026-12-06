@@ -1,5 +1,5 @@
 // Package realtime 是 gRPC edge 流服务(ourchat.edge.v1.Realtime/Stream)。
-// 承接 gateway 上行帧(UplinkFrame→业务→ack)与断连通知(ConnClosed),语义对齐 server/src/realtime/edgeGrpc.ts。
+// 承接 gateway 上行帧(UplinkFrame→业务→ack)与断连通知(ConnClosed)。
 package realtime
 
 import (
@@ -100,7 +100,7 @@ func (s *EdgeServer) GracefulStop() {
 
 // Stream 双向流:gateway 为每条流按 userId 哈希分片。
 func (s *EdgeServer) Stream(stream edgev1.Realtime_StreamServer) error {
-	// 鉴权:gateway 经 PerRPCCredentials 注入 x-gateway-token(edgeGrpc.ts:113-117)。
+	// 鉴权:gateway 经 PerRPCCredentials 注入 x-gateway-token。
 	md, _ := metadata.FromIncomingContext(stream.Context())
 	tokens := md.Get("x-gateway-token")
 	if len(tokens) == 0 || tokens[0] != s.cfg.InternalToken {
@@ -123,7 +123,7 @@ func (s *EdgeServer) Stream(stream edgev1.Realtime_StreamServer) error {
 		defer unregisterReplicaStream(replica, stream)
 	}
 
-	// 帧并发处理:同用户消息顺序由服务端 seq 发号保证,处理乱序无害(edgeGrpc.ts:119-124)。
+	// 帧并发处理:同用户消息顺序由服务端 seq 发号保证,处理乱序无害。
 	for {
 		frame, err := stream.Recv()
 		if err != nil {

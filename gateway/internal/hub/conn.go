@@ -12,10 +12,10 @@ import (
 )
 
 // Conn 是一条客户端 WS 连接。读写各跑一个 goroutine:
-//   - readLoop:收上行帧 → 透传 Node / 处理心跳;
+//   - readLoop:收上行帧 → 透传 biz / 处理心跳;
 //   - writeLoop:从有界 send channel 取下行帧写出,并定时发协议 ping 保活。
 //
-// send 是有界 channel——这是背压的支点:打满即判定慢消费者并逐出,绝不让单个慢客户端拖垮网关(docs 16 §4.4)。
+// send 是有界 channel——这是背压的支点:打满即判定慢消费者并逐出,绝不让单个慢客户端拖垮网关。
 //
 // 上行模式随通道实现分化:
 //   - http 模式(concurrentUpstream=false):读循环串行等回包(既有行为,天然背压);
@@ -43,21 +43,13 @@ type Conn struct {
 // 每连接并发上行的 in-flight 上限:满时读循环阻塞(自然背压),防单连接无限堆积。
 const inflightLimit = 64
 
-// 上行帧只解出 type 与 clientMsgId(用于错误帧关联与同键去重),其余字段原样透传给 Node。
+// 上行帧只解出 type 与 data.clientMsgId(用于错误帧关联与同键去重),其余字段原样透传给 biz。
 type inboundFrame struct {
-	Type        string `json:"type"`
-	ClientMsgID string `json:"clientMsgId"`
-	Data        struct {
+	Type string `json:"type"`
+	Data struct {
 		ClientMsgID string `json:"clientMsgId"`
 		LastDseq    int64  `json:"lastDseq"` // heartbeat/resume 携带的客户端已确认位点
 	} `json:"data"`
-}
-
-func (f *inboundFrame) clientMsgID() string {
-	if f.Data.ClientMsgID != "" {
-		return f.Data.ClientMsgID
-	}
-	return f.ClientMsgID
 }
 
 func (f *inboundFrame) lastDseq() int64 { return f.Data.LastDseq }
@@ -78,7 +70,7 @@ func (c *Conn) enqueue(payload []byte) bool {
 	}
 }
 
-// close 幂等关闭:摘 presence、出 hub 注册表、通知 Node 断连、关底层 ws。
+// close 幂等关闭:摘 presence、出 hub 注册表、通知 biz 断连、关底层 ws。
 // 不 close send channel(并发上行 goroutine 可能仍在 enqueue,close 会导致 panic);
 // writeLoop 以 closed 信号与 ws 写失败退出。
 func (c *Conn) close() {
@@ -126,7 +118,7 @@ func (c *Conn) readLoop() {
 	}
 }
 
-// dispatchLocal 处理网关本地帧(心跳/resume),返回 true 表示已本地消化、无需透传 Node。
+// dispatchLocal 处理网关本地帧(心跳/resume),返回 true 表示已本地消化、无需透传 biz。
 func (c *Conn) dispatchLocal(raw []byte) bool {
 	var f inboundFrame
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -135,7 +127,7 @@ func (c *Conn) dispatchLocal(raw []byte) bool {
 	}
 
 	// 应用层心跳:续约 presence TTL + 推后读截止,并回 heartbeat.ack 供客户端做活性探测
-	// (后台归来时发 heartbeat 等 ack,1.5s 未回即重连)。与 Node socket.ts 的 heartbeat 事件等价(docs 16 §5.2)。
+	// (后台归来时发 heartbeat 等 ack,1.5s 未回即重连)。
 	if f.Type == "heartbeat" {
 		_ = c.ws.SetReadDeadline(time.Now().Add(c.hub.heartbeatTimeout))
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -198,7 +190,7 @@ func resumeDoneFrame(upto int64) []byte {
 	return b
 }
 
-// dispatch 串行上行(http 模式):透传 Node 拿同步响应,回投发送方。网关不解析业务语义。
+// dispatch 串行上行(http 模式):透传 biz 拿同步响应,回投发送方。网关不解析业务语义。
 func (c *Conn) dispatch(raw []byte) {
 	if c.dispatchLocal(raw) {
 		return
@@ -212,7 +204,7 @@ func (c *Conn) dispatch(raw []byte) {
 	defer cancel()
 	resp, code, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
 	metrics.UplinkDuration.Observe(time.Since(start).Seconds())
-	c.deliverForwardResult(resp, code, err, f.clientMsgID())
+	c.deliverForwardResult(resp, code, err, f.Data.ClientMsgID)
 }
 
 // dispatchConcurrent 并发上行(grpc 流模式):读循环非阻塞派发,由上游异步确认。
@@ -226,7 +218,7 @@ func (c *Conn) dispatchConcurrent(raw []byte) {
 
 	var f inboundFrame
 	_ = json.Unmarshal(raw, &f)
-	cid := f.clientMsgID()
+	cid := f.Data.ClientMsgID
 
 	if cid != "" {
 		c.inflightMu.Lock()
@@ -316,13 +308,10 @@ func (c *Conn) writeLoop() {
 
 // errorFrame 构造错误回投帧。clientMsgID 非空时带上,让客户端可收敛 pending(26-9-16 根因 E3)。
 func errorFrame(msg, clientMsgID string) []byte {
-	if clientMsgID == "" {
-		b, _ := json.Marshal(map[string]string{"type": "message.error", "message": msg})
-		return b
+	data := map[string]string{"message": msg}
+	if clientMsgID != "" {
+		data["clientMsgId"] = clientMsgID
 	}
-	b, _ := json.Marshal(map[string]any{
-		"type": "message.error",
-		"data": map[string]string{"message": msg, "clientMsgId": clientMsgID},
-	})
+	b, _ := json.Marshal(map[string]any{"type": "message.error", "data": data})
 	return b
 }

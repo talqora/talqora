@@ -1,0 +1,2 @@
+level,conns,rate,connected,attempted,sent,ack,errRate,p50,p95,p99,srvCpuCores,srvCpuPct,gwCpuCores,goroutines,rssMB,benchCpuPct,trigger
+70,100,70,100,100,423624,423624,0.0000,1432,2153,2197,2.48,13.8,0.90,6626,438.3,1.9,-

@@ -12,18 +12,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
-
 	biz "github.com/our-chat/biz"
 	"github.com/our-chat/biz/internal/api"
 	"github.com/our-chat/biz/internal/config"
+	"github.com/our-chat/biz/internal/db"
 	"github.com/our-chat/biz/internal/logx"
 	"github.com/our-chat/biz/internal/metrics"
 	"github.com/our-chat/biz/internal/migrate"
 	"github.com/our-chat/biz/internal/oauth"
 	"github.com/our-chat/biz/internal/realtime"
 	"github.com/our-chat/biz/internal/service"
-	"github.com/our-chat/biz/internal/db"
 )
 
 func main() {
@@ -158,7 +156,3 @@ func run(logger *slog.Logger) error {
 	logger.Info("已优雅关闭,退出")
 	return nil
 }
-
-// 保留引用避免未使用告警(metrics 在 api 包内使用)。
-var _ = metrics.Handler
-var _ = gin.New

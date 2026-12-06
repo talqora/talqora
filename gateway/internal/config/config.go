@@ -1,4 +1,4 @@
-// Package config 从环境变量装载网关配置。键名与 Node 后端对齐(JWT_SECRET / REDIS_URL),
+// Package config 从环境变量装载网关配置。键名与 biz 对齐(JWT_SECRET / REDIS_URL),
 // 让网关与业务进程共享同一套登录密钥与 Redis,无需额外配置面。
 package config
 
@@ -13,15 +13,15 @@ import (
 type Config struct {
 	// 网关 WS/metrics 监听地址。
 	Addr string
-	// HS256 校验 our-chat 登录 token 的密钥,必须与 Node 的 JWT_SECRET 一致。
+	// HS256 校验 our-chat 登录 token 的密钥,必须与 biz 的 JWT_SECRET 一致。
 	JWTSecret []byte
 	// Redis 连接(presence 注册表 + gw:downlink pub/sub)。
 	RedisURL string
-	// Node 业务进程的内部上行端点基址(上行透传落库)。
+	// biz 的内部上行端点基址(上行透传落库)。
 	UpstreamBaseURL string
-	// 上行通道模式:http(默认,每消息一次 POST,回滚兼容)/ grpc(双向流,26-9-16 演进方案)。
+	// 上行通道模式:grpc(默认,双向流)/ http(每消息一次 POST,历史回滚通道)。
 	UpstreamMode string
-	// grpc 模式下 Node 的 gRPC 流服务地址(单地址,向后兼容)。
+	// grpc 模式下 biz 的 gRPC 流服务地址(单地址,向后兼容)。
 	EdgeGrpcAddr string
 	// grpc 模式的多后端地址列表(EDGE_GRPC_ADDR 逗号分隔;多副本业务层时每副本一组流)。
 	EdgeGrpcAddrs []string
@@ -29,15 +29,15 @@ type Config struct {
 	EdgeGrpcStreams int
 	// 网关与业务层内部端点的共享密钥,防止内部端点被外部直接调用。
 	InternalToken string
-	// 单网关进程的连接数硬上限(配额),超过即拒绝握手,防 fd/内存爆(docs 16 坑6)。
+	// 单网关进程的连接数硬上限(配额),超过即拒绝握手,防 fd/内存爆。
 	MaxConns int
-	// 每连接下行发送缓冲的有界容量。满即判定慢消费者并逐出(背压,docs 16 §4.4)。
+	// 每连接下行发送缓冲的有界容量。满即判定慢消费者并逐出(背压)。
 	SendBuffer int
-	// 应用层心跳:超过该时长没收到客户端 ping/pong 即判连接死并摘除(docs 16 §5.2)。
+	// 应用层心跳:超过该时长没收到客户端 ping/pong 即判连接死并摘除。
 	HeartbeatTimeout time.Duration
 	// 副本标识,写入 presence:meta,供跨副本定位连接所在网关。
 	ReplicaID string
-	// WS 握手的 Origin 白名单(与 server 的 CLIENT_ORIGINS 同款 env)。
+	// WS 握手的 Origin 白名单(与 biz 的 CLIENT_ORIGINS 同款 env)。
 	// 空列表 = 全部放行(dev 兼容);非空时仅放行列表内 Origin,无 Origin 头放行(非浏览器客户端)。
 	AllowedOrigins []string
 }
@@ -45,7 +45,7 @@ type Config struct {
 func Load() (*Config, error) {
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
-		return nil, fmt.Errorf("缺少环境变量 JWT_SECRET:网关必须与 Node 后端共享同一登录密钥")
+		return nil, fmt.Errorf("缺少环境变量 JWT_SECRET:网关必须与 biz 共享同一登录密钥")
 	}
 	host, _ := os.Hostname()
 	cfg := &Config{

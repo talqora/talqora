@@ -11,7 +11,7 @@ import (
 	"github.com/our-chat/biz/internal/service"
 )
 
-// mountSyncRoutes 挂载 /user 面的同步与已读路由(sync.ts 全部端点)。
+// mountSyncRoutes 挂载 /user 面的同步与已读路由。
 func mountSyncRoutes(r *gin.Engine) {
 	g := r.Group("/user")
 	g.GET("/sync", AuthenticateToken(), handleSync)
@@ -27,7 +27,7 @@ const (
 
 var uintRe = regexp.MustCompile(`^\d+$`)
 
-// zodIssue 近似 zod error.issues 条目(对比测试报告注明口径差异)。
+// zodIssue 参数校验错误条目(与前端既有 issues 结构保持一致)。
 type zodIssue struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -38,14 +38,14 @@ func invalidParams(c *gin.Context, issues []zodIssue) {
 	c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "参数非法", "issues": issues})
 }
 
-// handleSync 增量补拉(sync.ts:19-48):seq > since 升序分页 + per-device 位点记录。
+// handleSync 增量补拉:seq > since 升序分页 + per-device 位点记录。
 func handleSync(c *gin.Context) {
 	conv := c.Query("conv")
 	since := c.Query("since")
 	limit := c.Query("limit")
 	device := c.Query("device")
 
-	// zod 契约校验(syncQuery):conv 1-100;since 非负整数;limit 数字;device ≤64
+	// 查询参数契约校验:conv 1-100;since 非负整数;limit 数字;device ≤64
 	if conv == "" || len(conv) > 100 {
 		invalidParams(c, []zodIssue{{Code: "too_small", Message: "conv 非法", Path: []any{"conv"}}})
 		return
@@ -96,7 +96,7 @@ func handleSync(c *gin.Context) {
 		return
 	}
 
-	// per-device synced 位点(辅助状态,失败不影响响应,sync.ts:40-45)
+	// per-device synced 位点(辅助状态,失败不影响响应)
 	if device != "" {
 		maxSeq := sinceSeq
 		if len(messages) > 0 {
@@ -113,7 +113,7 @@ func handleSync(c *gin.Context) {
 	})
 }
 
-// handleRead 已读上报(sync.ts:51-65):单调推进 lastReadSeq。
+// handleRead 已读上报:单调推进 lastReadSeq。
 func handleRead(c *gin.Context) {
 	var body struct {
 		ConversationID string `json:"conversationId"`
@@ -151,7 +151,7 @@ func handleRead(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"advanced": advanced}})
 }
 
-// handleMentions @我列表(sync.ts:69-73)。
+// handleMentions @我列表。
 func handleMentions(c *gin.Context) {
 	user := CurrentUser(c)
 	list, err := service.ListMentions(c.Request.Context(), user.ID)
@@ -162,7 +162,7 @@ func handleMentions(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
 }
 
-// handleReadCount 群已读人数(sync.ts:77-89)。
+// handleReadCount 群已读人数。
 func handleReadCount(c *gin.Context) {
 	conv := c.Query("conv")
 	seqRaw := c.Query("seq")
@@ -190,7 +190,7 @@ func handleReadCount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"readCount": readCount, "total": total}})
 }
 
-// parseNonneg 解析非负整数(zod union string regex / number int nonnegative 的等价)。
+// parseNonneg 解析非负整数(字符串或 JSON number 两种形态)。
 func parseNonneg(v any) (int64, bool) {
 	switch t := v.(type) {
 	case float64:
