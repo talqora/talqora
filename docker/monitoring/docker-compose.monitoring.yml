@@ -10,15 +10,84 @@ services:
     image: prom/prometheus:v2.54.1
     container_name: our-chat-prometheus
     restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      # exemplar 存储默认可能关闭；Grafana 的“指标尖峰跳 trace”依赖它。
+      - '--enable-feature=exemplar-storage'
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     ports:
-      - '9090:9090'
+      - '127.0.0.1:9090:9090'
     extra_hosts:
       # Linux 下 host.docker.internal 默认不解析,显式加一条映射到宿主机网关;
       # macOS/Windows Docker Desktop 原生支持,这条是无害的重复保险。
       - 'host.docker.internal:host-gateway'
+    networks:
+      - monitoring
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: our-chat-tempo
+    restart: unless-stopped
+    command: ['-config.file=/etc/tempo.yaml']
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - '127.0.0.1:3200:3200'   # Tempo query API(Grafana datasource)
+      # OTLP 接收只给 Collector 容器内使用（tempo:4317），不再把 4317/4318 暴露到宿主机，
+      # 避免与 Collector 的宿主机端口冲突。
+    networks:
+      - monitoring
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: our-chat-alertmanager
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    ports:
+      - '127.0.0.1:9093:9093'
+    networks:
+      - monitoring
+
+  loki:
+    image: grafana/loki:3.7.8
+    container_name: our-chat-loki
+    restart: unless-stopped
+    command: ['-config.file=/etc/loki/config.yaml']
+    volumes:
+      - ./loki.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - '127.0.0.1:3100:3100'   # Loki HTTP API（Grafana datasource / OTLP 日志入口）
+    networks:
+      - monitoring
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    container_name: our-chat-otel-collector
+    restart: unless-stopped
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+      # 读取仓库 logs/ 下的应用日志（make start 写入）；生产应改为容器 stdout/节点日志采集。
+      # 放在仓库目录下是因为 colima 只共享 /Users，/tmp 不在共享路径里。
+      - ../../logs:/var/log/ourchat:ro
+    ports:
+      - '127.0.0.1:4317:4317'   # 应用 OTLP gRPC
+      - '127.0.0.1:4318:4318'   # 应用 OTLP HTTP
+      - '127.0.0.1:13133:13133' # health_check
+    depends_on:
+      - tempo
+      - loki
     networks:
       - monitoring
 
@@ -28,19 +97,26 @@ services:
     restart: unless-stopped
     depends_on:
       - prometheus
+      - tempo
+      - loki
     ports:
-      - '3001:3000'
+      - '127.0.0.1:3001:3000'
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-      # 本地看板方便起见允许匿名访问(Viewer 权限),生产环境不要照搬这份配置。
-      GF_AUTH_ANONYMOUS_ENABLED: 'true'
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # 账号密码从 docker/.env.debug 读取；启动时需 --env-file docker/.env.debug（或 make monitoring）。
+      # 未提供时回退 admin/admin，仅用于本地临时启动，生产必须显式注入。
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # 本地看板方便起见默认允许匿名访问(Viewer 权限);生产改为 false 并接 SSO/鉴权。
+      GF_AUTH_ANONYMOUS_ENABLED: ${GRAFANA_ANONYMOUS_ENABLED:-true}
+      GF_AUTH_ANONYMOUS_ORG_ROLE: ${GRAFANA_ANONYMOUS_ORG_ROLE:-Viewer}
       # 打开 http://localhost:3001 直接落到唯一权威面板
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/talqora-overview.json
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      # dev 使用完整 provisioning：Prometheus exemplar + Tempo + Loki + 四个看板。
+      # 生产 compose 仍挂载 ../provisioning（Prometheus 单数据源 + overview），互不影响。
+      - ./grafana/provisioning-dev:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/dashboards-observability:/var/lib/grafana/dashboards-observability:ro
       - grafana-data:/var/lib/grafana
     networks:
       - monitoring
@@ -52,5 +128,11 @@ networks:
 volumes:
   prometheus-data:
     name: our-chat-monitoring-prometheus-data
+  tempo-data:
+    name: our-chat-monitoring-tempo-data
+  loki-data:
+    name: our-chat-monitoring-loki-data
+  alertmanager-data:
+    name: our-chat-monitoring-alertmanager-data
   grafana-data:
     name: our-chat-monitoring-grafana-data

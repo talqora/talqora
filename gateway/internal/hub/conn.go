@@ -7,8 +7,12 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/gateway/internal/metrics"
+	"github.com/our-chat/gateway/internal/observability"
 )
 
 // Conn 是一条客户端 WS 连接。读写各跑一个 goroutine:
@@ -28,7 +32,7 @@ type Conn struct {
 	socketID string
 
 	ws   *websocket.Conn
-	send chan []byte
+	send chan outboundFrame
 	hub  *Hub
 
 	// grpc 并发上行状态
@@ -38,6 +42,33 @@ type Conn struct {
 
 	closed    chan struct{} // 关闭信号(enqueue/writeLoop 据此退出,send 永不关闭防 panic)
 	closeOnce sync.Once
+
+	// 连接生命周期 trace:由 ws 层在 NewConn 后挂载,close 时结束。
+	// 消息 span 用 link 指向它,而不是 parent——否则一条连接上的所有消息会落在同一个 trace 里。
+	connCtx  context.Context
+	connSpan trace.Span
+}
+
+// AttachConnectionSpan 挂载连接生命周期 span(必须在 Start 前调用)。
+func (c *Conn) AttachConnectionSpan(ctx context.Context, span trace.Span) {
+	c.connCtx = ctx
+	c.connSpan = span
+}
+
+// messageSpanOptions 返回消息 span 的启动选项:关联连接 span。
+func (c *Conn) messageSpanOptions() []trace.SpanStartOption {
+	if c.connCtx == nil {
+		return nil
+	}
+	return []trace.SpanStartOption{trace.WithLinks(trace.LinkFromContext(c.connCtx))}
+}
+
+// localCtx 返回本地帧使用的上下文（连接 span）；测试装配未挂载时回退 background。
+func (c *Conn) localCtx() context.Context {
+	if c.connCtx != nil {
+		return c.connCtx
+	}
+	return context.Background()
 }
 
 // 每连接并发上行的 in-flight 上限:满时读循环阻塞(自然背压),防单连接无限堆积。
@@ -50,20 +81,42 @@ type inboundFrame struct {
 		ClientMsgID string `json:"clientMsgId"`
 		LastDseq    int64  `json:"lastDseq"` // heartbeat/resume 携带的客户端已确认位点
 	} `json:"data"`
+	// Traceparent 是客户端可选的 W3C traceparent（顶层字段，不影响 data 的 JSON 语义）。
+	// 有值时 gateway.message.send 继承客户端 trace；无值时由网关新建 trace。
+	Traceparent string `json:"traceparent"`
 }
 
 func (f *inboundFrame) lastDseq() int64 { return f.Data.LastDseq }
 
+// parentContext 从客户端帧恢复父上下文；非法/空值回退为 root。
+func (f *inboundFrame) parentContext() context.Context {
+	ctx := context.Background()
+	if f.Traceparent != "" {
+		ctx = observability.ExtractTraceparent(ctx, f.Traceparent)
+	}
+	return ctx
+}
+
+// outboundFrame 把 payload 与产生它的 trace context 一起入队。
+// writeLoop 据此建 gateway.downlink.write span，才能把“入队”和“真正写 socket”分开。
+type outboundFrame struct {
+	payload []byte
+	ctx     context.Context
+}
+
 // enqueue 非阻塞投递一条下行帧。返回 false 表示 send 缓冲已满(慢消费者),调用方据此逐出连接。
 // 用 select-default 而非阻塞写:下行扇出绝不能因为某条连接读得慢而卡住整个 backplane 循环。
-func (c *Conn) enqueue(payload []byte) bool {
+func (c *Conn) enqueue(ctx context.Context, payload []byte) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	select {
 	case <-c.closed:
 		return false
 	default:
 	}
 	select {
-	case c.send <- payload:
+	case c.send <- outboundFrame{payload: payload, ctx: ctx}:
 		return true
 	default:
 		return false
@@ -77,20 +130,27 @@ func (c *Conn) close() {
 	c.closeOnce.Do(func() {
 		close(c.closed)
 		c.hub.unregister(c)
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		base := c.connCtx
+		if base == nil {
+			base = context.Background()
+		}
+		ctx, cancel := context.WithTimeout(base, 3*time.Second)
 		defer cancel()
 		if err := c.hub.presence.Remove(ctx, c.userID, c.deviceID); err != nil {
-			c.hub.log.Warn("presence 摘除失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
+			c.hub.log.WarnContext(ctx, "presence 摘除失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
 		}
 		// 通知业务层(biz)连接已断开(通话 grace 重连等)。
 		// upstream 为 nil 仅出现在测试装配,跳过。
 		if c.hub.upstream != nil {
 			if err := c.hub.upstream.NotifyDisconnect(ctx, c.userID, c.deviceID); err != nil {
-				c.hub.log.Warn("断连通知失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
+				c.hub.log.WarnContext(ctx, "断连通知失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
 			}
 		}
 		_ = c.ws.Close()
 		metrics.Connections.Dec()
+		if c.connSpan != nil {
+			c.connSpan.End()
+		}
 	})
 }
 
@@ -122,7 +182,7 @@ func (c *Conn) readLoop() {
 func (c *Conn) dispatchLocal(raw []byte) bool {
 	var f inboundFrame
 	if err := json.Unmarshal(raw, &f); err != nil {
-		c.enqueue(errorFrame("帧不是合法 JSON", ""))
+		c.enqueue(c.localCtx(), errorFrame("帧不是合法 JSON", ""))
 		return true
 	}
 
@@ -130,14 +190,18 @@ func (c *Conn) dispatchLocal(raw []byte) bool {
 	// (后台归来时发 heartbeat 等 ack,1.5s 未回即重连)。
 	if f.Type == "heartbeat" {
 		_ = c.ws.SetReadDeadline(time.Now().Add(c.hub.heartbeatTimeout))
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		base := c.connCtx
+		if base == nil {
+			base = context.Background()
+		}
+		ctx, cancel := context.WithTimeout(base, 3*time.Second)
 		defer cancel()
 		if err := c.hub.presence.Refresh(ctx, c.userID, c.deviceID); err != nil {
-			c.hub.log.Warn("presence 续约失败", "userId", c.userID, "err", err)
+			c.hub.log.WarnContext(ctx, "presence 续约失败", "userId", c.userID, "err", err)
 		}
 		ack := map[string]any{"type": "heartbeat.ack", "data": map[string]any{"t": time.Now().UnixMilli()}}
 		if b, err := json.Marshal(ack); err == nil {
-			c.enqueue(b)
+			c.enqueue(ctx, b)
 		}
 		// 顺带按 lastDseq 修剪邮箱(已确认帧不需要再重放);异步执行不阻塞读循环。
 		if last := f.lastDseq(); last > 0 && c.hub.mailbox != nil {
@@ -165,23 +229,23 @@ func (c *Conn) dispatchLocal(raw []byte) bool {
 // 写缓冲打满(慢消费者)即中止剩余重放——客户端下次 resume 会重新索要未确认部分。
 func (c *Conn) handleResume(lastDseq int64) {
 	if c.hub.mailbox == nil {
-		c.enqueue(resumeDoneFrame(lastDseq))
+		c.enqueue(c.localCtx(), resumeDoneFrame(lastDseq))
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(c.localCtx(), 5*time.Second)
 	defer cancel()
 	frames, upto, err := c.hub.mailbox.Replay(ctx, c.userID, c.deviceID, lastDseq)
 	if err != nil {
-		c.hub.log.Warn("resume 重放失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
-		c.enqueue(resumeDoneFrame(lastDseq))
+		c.hub.log.WarnContext(ctx, "resume 重放失败", "userId", c.userID, "deviceId", c.deviceID, "err", err)
+		c.enqueue(ctx, resumeDoneFrame(lastDseq))
 		return
 	}
 	for _, fr := range frames {
-		if !c.enqueue(fr) {
+		if !c.enqueue(ctx, fr) {
 			break // 慢消费者:中止重放(剩余帧下次 resume 再要)
 		}
 	}
-	c.enqueue(resumeDoneFrame(upto))
+	c.enqueue(ctx, resumeDoneFrame(upto))
 }
 
 // resumeDoneFrame 构造 resume.done 帧:upto 为重放后的最大 dseq(客户端据此继续去重)。
@@ -199,12 +263,27 @@ func (c *Conn) dispatch(raw []byte) {
 	var f inboundFrame
 	_ = json.Unmarshal(raw, &f) // dispatchLocal 已校验合法 JSON(非法会回错误帧并返回)
 
-	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	opts := []trace.SpanStartOption{
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			attribute.String("client_msg_id", f.Data.ClientMsgID),
+			attribute.Int64("user_id", c.userID),
+			attribute.String("device_id", c.deviceID),
+		),
+	}
+	opts = append(opts, c.messageSpanOptions()...)
+	ctx, span := observability.Tracer().Start(f.parentContext(), "gateway.message.send", opts...)
+	defer span.End()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	resp, code, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
-	metrics.UplinkDuration.Observe(time.Since(start).Seconds())
-	c.deliverForwardResult(resp, code, err, f.Data.ClientMsgID)
+	resp, code, err := c.forward(ctx, raw, f.Data.ClientMsgID)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	} else {
+		span.SetAttributes(attribute.Int("gateway.code", int(code)))
+	}
+	c.deliverForwardResult(ctx, resp, code, err, f.Data.ClientMsgID)
 }
 
 // dispatchConcurrent 并发上行(grpc 流模式):读循环非阻塞派发,由上游异步确认。
@@ -245,13 +324,51 @@ func (c *Conn) dispatchConcurrent(raw []byte) {
 			}
 		}()
 
-		start := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		opts := []trace.SpanStartOption{
+			trace.WithSpanKind(trace.SpanKindProducer),
+			trace.WithAttributes(
+				attribute.String("client_msg_id", cid),
+				attribute.Int64("user_id", c.userID),
+				attribute.String("device_id", c.deviceID),
+			),
+		}
+		opts = append(opts, c.messageSpanOptions()...)
+		ctx, span := observability.Tracer().Start(f.parentContext(), "gateway.message.send", opts...)
+		defer span.End()
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		resp, code, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
-		metrics.UplinkDuration.Observe(time.Since(start).Seconds())
-		c.deliverForwardResult(resp, code, err, cid)
+		resp, code, err := c.forward(ctx, raw, cid)
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		} else {
+			span.SetAttributes(attribute.Int("gateway.code", int(code)))
+		}
+		c.deliverForwardResult(ctx, resp, code, err, cid)
 	}()
+}
+
+// forward 是「网关 → biz」这一段:单独成 span,便于区分传输耗时与 biz 处理耗时。
+// metrics.UplinkDuration 仍量这一段(保持历史口径:从收帧到拿到 biz ack 前的上游耗时)。
+func (c *Conn) forward(ctx context.Context, raw []byte, cid string) ([]byte, int32, error) {
+	start := time.Now()
+	ctx, span := observability.Tracer().Start(ctx, "gateway.message.forward",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(
+			attribute.String("client_msg_id", cid),
+			attribute.Int64("user_id", c.userID),
+			attribute.String("device_id", c.deviceID),
+		),
+	)
+	defer span.End()
+	resp, code, err := c.hub.upstream.Forward(ctx, c.userID, c.deviceID, raw)
+	metrics.ObserveUplinkWithExemplar(ctx, time.Since(start).Seconds())
+	span.SetAttributes(attribute.Int("gateway.code", int(code)))
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return resp, code, err
 }
 
 // deliverForwardResult 按 Forward 结果分类计数并回投(问题:429 在网关被折叠的修复落点)。
@@ -259,28 +376,39 @@ func (c *Conn) dispatchConcurrent(raw []byte) {
 //   - 4xx:业务拒绝(429 限流/403 无权/400 参数) → rejected_biz + 原样回帧(含 clientMsgId);
 //   - 5xx:服务端错误 → upstream_error + 通用错误帧;
 //   - 其余:成功 → ok + 原样回帧。
-func (c *Conn) deliverForwardResult(resp []byte, code int32, err error, cid string) {
+func (c *Conn) deliverForwardResult(ctx context.Context, resp []byte, code int32, err error, cid string) {
+	ctx, span := observability.Tracer().Start(ctx, "gateway.message.ack",
+		trace.WithAttributes(attribute.String("client_msg_id", cid)),
+	)
+	defer span.End()
+	span.SetAttributes(attribute.Int("gateway.code", int(code)))
 	if err != nil {
 		metrics.Uplink.WithLabelValues("upstream_error").Inc()
-		c.hub.log.Warn("上行透传失败", "userId", c.userID, "err", err)
+		span.SetAttributes(attribute.String("gateway.result", "upstream_error"))
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		c.hub.log.WarnContext(ctx, "上行透传失败", "userId", c.userID, "err", err)
 		// 错误帧必须带 clientMsgId:客户端据此收敛 pending,不再依赖超时重发(26-9-16 根因 E3)。
-		c.enqueue(errorFrame("消息发送失败", cid))
+		c.enqueue(ctx, errorFrame("消息发送失败", cid))
 		return
 	}
 	switch {
 	case code >= 400 && code < 500:
 		metrics.Uplink.WithLabelValues("rejected_biz").Inc()
+		span.SetAttributes(attribute.String("gateway.result", "rejected_biz"))
 		if len(resp) > 0 {
-			c.enqueue(resp)
+			c.enqueue(ctx, resp)
 		}
 	case code >= 500:
 		metrics.Uplink.WithLabelValues("upstream_error").Inc()
-		c.hub.log.Warn("上行透传失败(服务端错误)", "userId", c.userID, "code", code)
-		c.enqueue(errorFrame("消息发送失败", cid))
+		span.SetAttributes(attribute.String("gateway.result", "upstream_error"))
+		c.hub.log.WarnContext(ctx, "上行透传失败(服务端错误)", "userId", c.userID, "code", code)
+		c.enqueue(ctx, errorFrame("消息发送失败", cid))
 	default:
 		metrics.Uplink.WithLabelValues("ok").Inc()
+		span.SetAttributes(attribute.String("gateway.result", "ok"))
 		if len(resp) > 0 {
-			c.enqueue(resp)
+			c.enqueue(ctx, resp)
 		}
 	}
 }
@@ -295,9 +423,24 @@ func (c *Conn) writeLoop() {
 		select {
 		case <-c.closed:
 			return
-		case payload := <-c.send:
+		case out := <-c.send:
+			// 真正的 socket 写：与“入队”分开，慢客户端会在这里体现。
+			_, span := observability.Tracer().Start(out.ctx, "gateway.downlink.write",
+				trace.WithSpanKind(trace.SpanKindProducer),
+				trace.WithAttributes(
+					attribute.Int64("user_id", c.userID),
+					attribute.String("device_id", c.deviceID),
+					attribute.Int("gateway.write.bytes", len(out.payload)),
+				),
+			)
 			_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := c.ws.WriteMessage(websocket.TextMessage, payload); err != nil {
+			err := c.ws.WriteMessage(websocket.TextMessage, out.payload)
+			if err != nil {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, err.Error())
+			}
+			span.End()
+			if err != nil {
 				return
 			}
 		case <-ticker.C:

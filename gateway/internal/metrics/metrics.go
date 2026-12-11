@@ -3,11 +3,14 @@
 package metrics
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
@@ -55,12 +58,74 @@ var (
 		Help:    "下行从 backplane 收到到写入客户端连接发送缓冲的耗时",
 		Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5},
 	})
+
+	// presence 操作计数/耗时:register/refresh/remove。40k 连接起续约失败是本轮容量测试
+	// 的第一失效环节(见 Presence写路径容量分析.md),必须能在仪表盘直接看到。
+	PresenceOperations = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_presence_operations_total",
+		Help: "presence 操作结果计数",
+	}, []string{"op", "result"})
+
+	PresenceDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "gateway_presence_duration_seconds",
+		Help:    "presence 操作耗时(含 Redis pool 排队)",
+		Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 3},
+	}, []string{"op"})
+
+	// go-redis 连接池状态:presence 容量分析里 pool=181 是最直接的证据。
+	RedisPoolConns = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "gateway_redis_pool_conns",
+		Help: "go-redis 连接池连接数(state=total/idle/stale)",
+	}, []string{"state"})
+
+	RedisPoolMisses = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "gateway_redis_pool_misses",
+		Help: "go-redis 连接池累计未命中次数(需新建连接/排队)",
+	})
+
+	RedisPoolTimeouts = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "gateway_redis_pool_timeouts",
+		Help: "go-redis 连接池累计等待超时次数",
+	})
 )
+
+// ObservePresence 记录一次 presence 操作的耗时与结果。
+func ObservePresence(op string, err error, d time.Duration) {
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	PresenceOperations.WithLabelValues(op, result).Inc()
+	PresenceDuration.WithLabelValues(op).Observe(d.Seconds())
+}
 
 // runtime 指标(goroutine 数、GC 耗时、内存等 go_*/process_*)由 promauto 使用的默认
 // registry 自动暴露,无需在此额外注册。
 
+// ObserveUplinkWithExemplar 记录一次上行耗时，并把 trace_id 作为 exemplar 标签。
+func ObserveUplinkWithExemplar(ctx context.Context, sec float64) {
+	if eo, ok := UplinkDuration.(prometheus.ExemplarObserver); ok {
+		if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+			eo.ObserveWithExemplar(sec, prometheus.Labels{"trace_id": sc.TraceID().String()})
+			return
+		}
+	}
+	UplinkDuration.Observe(sec)
+}
+
+// ObserveDownlinkWithExemplar 记录一次下行耗时，并把 trace_id 作为 exemplar 标签。
+func ObserveDownlinkWithExemplar(ctx context.Context, sec float64) {
+	if eo, ok := DownlinkDuration.(prometheus.ExemplarObserver); ok {
+		if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+			eo.ObserveWithExemplar(sec, prometheus.Labels{"trace_id": sc.TraceID().String()})
+			return
+		}
+	}
+	DownlinkDuration.Observe(sec)
+}
+
 // Handler 返回 /metrics 的 HTTP 处理器,挂到网关的 metrics 监听上供 Prometheus 抓取。
+// EnableOpenMetrics=true 才会在 Accept 协商时输出 exemplar。
 func Handler() http.Handler {
-	return promhttp.Handler()
+	return promhttp.HandlerFor(prometheus.DefaultGatherer, promhttp.HandlerOpts{EnableOpenMetrics: true})
 }

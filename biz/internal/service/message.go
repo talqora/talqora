@@ -12,9 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/biz/internal/db"
 	"github.com/our-chat/biz/internal/metrics"
+	"github.com/our-chat/biz/internal/observability"
 	"github.com/our-chat/biz/internal/repo"
 )
 
@@ -123,6 +126,13 @@ func ensureConversation(ctx context.Context, convID string) error {
 // 如果 INSERT 已提交但响应丢失,重试会多占一个 seq 后撞幂等索引 → 返回首次结果,
 // 不会产生第二条消息;跳号无害(seq 只要求单调,不要求连续)。
 func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMessageResult, error) {
+	ctx, span := observability.Tracer().Start(ctx, "biz.persist_message",
+		trace.WithAttributes(
+			attribute.String("conversation_id", input.ConversationID),
+			attribute.String("client_msg_id", input.ClientMsgID),
+		),
+	)
+	defer span.End()
 	// 0. 群消息:发送者必须是群成员(单聊沿用既有行为,避免影响历史数据)
 	if gid, ok := ParseGroupConvID(input.ConversationID); ok {
 		member, err := groupRepo.IsMember(ctx, gid, input.SenderID)
@@ -279,7 +289,12 @@ func persistWithSeq(ctx context.Context, input PersistMessageInput, seq int64) (
 // ErrNoRows 不是错误:ON CONFLICT DO NOTHING 在幂等冲突时不返回行,这是"命中幂等"的
 // 唯一信号。不要改成"先 SELECT 再 INSERT":那是两次往返,且引入 check-then-act 竞态。
 func persistSingleStatement(ctx context.Context, input PersistMessageInput, seq int64) (*PersistMessageResult, error) {
-	m, err := scanMessage(db.PG().QueryRow(ctx, insertMessageSQL, insertArgs(input, seq)...))
+	conn, err := db.AcquireWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Release()
+	m, err := scanMessage(conn.QueryRow(ctx, insertMessageSQL, insertArgs(input, seq)...))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return dedupedResult(ctx, input)
 	}
@@ -302,7 +317,12 @@ func persistSingleStatement(ctx context.Context, input PersistMessageInput, seq 
 // 顺序:先 INSERT 消息、再 INSERT 关系行。若反过来,失败模式是"消息在、关系行缺"(永久 403);
 // 当前顺序的失败模式是"整个事务回滚",两者都由同一事务保证原子,不必调整。
 func persistWithTx(ctx context.Context, input PersistMessageInput, seq int64, missing []int64) (*PersistMessageResult, error) {
-	tx, err := db.PG().Begin(ctx)
+	conn, err := db.AcquireWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}

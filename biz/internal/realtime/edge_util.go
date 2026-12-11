@@ -3,11 +3,16 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
+	"go.opentelemetry.io/otel/attribute"
+	otelcodes "go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	edgev1 "github.com/our-chat/biz/internal/contracts/gen/ourchat/edge/v1"
+	"github.com/our-chat/biz/internal/observability"
 	"github.com/our-chat/biz/internal/service"
 )
 
@@ -69,6 +74,17 @@ func anyToInt64(v any) int64 {
 func processFrame(stream edgev1.Realtime_StreamServer, frame *edgev1.EdgeFrame, s *EdgeServer) error {
 	ctx := stream.Context()
 	if u := frame.GetUplink(); u != nil {
+		// 从网关注入的 traceparent 恢复父 span;旧网关/空值回退为当前 ctx(root)。
+		ctx = observability.ExtractTraceparent(ctx, u.Traceparent)
+		ctx, span := observability.Tracer().Start(ctx, "biz.uplink",
+			trace.WithSpanKind(trace.SpanKindServer),
+			trace.WithAttributes(
+				attribute.String("client_msg_id", u.ClientMsgId),
+				attribute.Int64("user_id", u.UserId),
+				attribute.String("device_id", u.DeviceId),
+			),
+		)
+		defer span.End()
 		// json.Valid 仅校验合法性,不构建 any 树(原 json.Unmarshal 每帧多一次全量解析分配,
 		// 高连接密度下是纯浪费——真实解析在 HandleUplink 内进行)。
 		if !json.Valid(u.RawFrame) {
@@ -76,6 +92,16 @@ func processFrame(stream edgev1.Realtime_StreamServer, frame *edgev1.EdgeFrame, 
 			return stream.Send(makeAck(false, u.ClientMsgId, u.UserId, 0, 0, "上行帧不是合法 JSON", rawResp, 400))
 		}
 		result := HandleUplink(ctx, u.RawFrame, UplinkContext{UserID: u.UserId, DeviceID: u.DeviceId})
+		span.SetAttributes(attribute.Int("biz.status", result.Status))
+		if result.Status >= 500 {
+			span.SetStatus(otelcodes.Error, "biz handle failed")
+			// 只有失败才落日志,避免高吞吐下每条消息都写一行;trace_id 由 logx handler 注入。
+			slog.ErrorContext(ctx, "上行处理失败",
+				"status", result.Status,
+				"client_msg_id", u.ClientMsgId,
+				"user_id", u.UserId,
+			)
+		}
 
 		switch result.Status {
 		case 204:

@@ -6,10 +6,12 @@
 package metrics
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
@@ -94,6 +96,13 @@ var (
 		Help:    "DB 单次操作耗时",
 		Buckets: []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
 	}, []string{"model", "operation"})
+	// DB 取连接等待耗时(显式 AcquireWrite 的排队时间,不含 SQL)。
+	// 与 db_pool_acquire_wait_seconds_total(累计均值)互补:这里能算 P50/P95/P99。
+	DBPoolAcquireDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "db_pool_acquire_duration_seconds",
+		Help:    "从连接池取连接的等待耗时",
+		Buckets: []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
+	}, []string{"pool"})
 	// Redis 单命令耗时(问题05:发号/幂等/限流/presence 全在 Redis,此前零可观测)。
 	RedisCmdDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "redis_cmd_duration_seconds",
@@ -150,7 +159,7 @@ func init() {
 		DownlinkDirectTotal, DownlinkFallbackTotal,
 		WSConnections, WSDisconnectsTotal, OnlineUsers,
 		BroadcastRecipients, CallEventsTotal, ActiveCalls,
-		RumWebVitals, HTTPRequestDuration, DBQueryDuration,
+		RumWebVitals, HTTPRequestDuration, DBQueryDuration, DBPoolAcquireDuration,
 		RedisCmdDuration, RedisErrorsTotal,
 		SeqRebuildTotal, SeqConflictTotal,
 		MessageRejectedTotal, ReplicaInfo,
@@ -159,8 +168,26 @@ func init() {
 }
 
 // Handler 返回 /metrics 的 promhttp 处理器(默认 Registry 含 go_*/process_* 指标)。
+// EnableOpenMetrics=true 才会在 Accept 协商时输出 exemplar（Prometheus 2.54 默认抓取 OpenMetrics）。
 func Handler() http.Handler {
-	return promhttp.Handler()
+	return promhttp.HandlerFor(prometheus.DefaultGatherer, promhttp.HandlerOpts{EnableOpenMetrics: true})
+}
+
+// ObserveWithExemplar 记录一次耗时；若调用链有 trace_id，则把 trace_id 作为 exemplar 标签。
+// Grafana 的 Prometheus 数据源可用 exemplarTraceIdDestinations 直接跳到 Tempo。
+func ObserveWithExemplar(ctx context.Context, o prometheus.Observer, sec float64) {
+	if eo, ok := o.(prometheus.ExemplarObserver); ok {
+		if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+			eo.ObserveWithExemplar(sec, prometheus.Labels{"trace_id": sc.TraceID().String()})
+			return
+		}
+	}
+	o.Observe(sec)
+}
+
+// ObserveDBPoolAcquire 记录一次从连接池取连接的等待耗时(秒)。
+func ObserveDBPoolAcquire(pool string, sec float64) {
+	DBPoolAcquireDuration.WithLabelValues(pool).Observe(sec)
 }
 
 // ObserveDbQuery 记录一次 DB 操作耗时(秒)。

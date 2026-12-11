@@ -11,10 +11,14 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/gateway/internal/auth"
 	"github.com/our-chat/gateway/internal/hub"
 	"github.com/our-chat/gateway/internal/metrics"
+	"github.com/our-chat/gateway/internal/observability"
 )
 
 const tokenCookie = "token" // 与 biz 下发的登录 cookie 同名
@@ -102,23 +106,41 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		deviceID = socketID
 	}
 
+	// 连接生命周期 span:与 HTTP 握手 span 用 link 关联,而不是父子关系——
+	// HTTP span 在 ServeHTTP 返回时就结束,连接还要存活几十分钟;消息 span 也通过 link
+	// 指向这条连接 span,避免把一条连接上的所有消息塞进同一个 trace。
+	connCtx, connSpan := observability.Tracer().Start(context.Background(), "ws.connection",
+		trace.WithSpanKind(trace.SpanKindInternal),
+		trace.WithLinks(trace.LinkFromContext(r.Context())),
+		trace.WithAttributes(
+			attribute.Int64("user_id", ident.UserID),
+			attribute.String("device_id", deviceID),
+			attribute.String("socket_id", socketID),
+		),
+	)
+
 	c, err := h.hub.NewConn(ident.UserID, deviceID, socketID, conn)
 	if err != nil {
+		connSpan.SetAttributes(attribute.String("ws.result", "over_quota"))
+		connSpan.End()
 		metrics.Handshakes.WithLabelValues("over_quota").Inc()
 		_ = conn.WriteMessage(websocket.CloseMessage,
 			websocket.FormatCloseMessage(websocket.CloseTryAgainLater, "网关繁忙,请重试"))
 		_ = conn.Close()
 		return
 	}
+	c.AttachConnectionSpan(connCtx, connSpan)
 
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(connCtx, 3*time.Second)
 	defer cancel()
 	if err := h.presence.Register(ctx, ident.UserID, deviceID, socketID); err != nil {
-		h.log.Warn("presence 登记失败", "userId", ident.UserID, "err", err)
+		connSpan.RecordError(err)
+		connSpan.SetStatus(codes.Error, err.Error())
+		h.log.WarnContext(ctx, "presence 登记失败", "userId", ident.UserID, "err", err)
 	}
 
 	metrics.Handshakes.WithLabelValues("ok").Inc()
-	h.log.Info("连接建立", "userId", ident.UserID, "deviceId", deviceID)
+	h.log.InfoContext(connCtx, "连接建立", "userId", ident.UserID, "deviceId", deviceID)
 	h.hub.Start(c)
 }
 

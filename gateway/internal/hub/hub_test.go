@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"testing"
@@ -13,8 +14,8 @@ func newTestHub() *Hub {
 	return &Hub{
 		conns: map[int64]map[string]*Conn{
 			testUID: {
-				"devA": {userID: testUID, deviceID: "devA", send: make(chan []byte, 8)},
-				"devB": {userID: testUID, deviceID: "devB", send: make(chan []byte, 8)},
+				"devA": {userID: testUID, deviceID: "devA", send: make(chan outboundFrame, 8)},
+				"devB": {userID: testUID, deviceID: "devB", send: make(chan outboundFrame, 8)},
 			},
 		},
 		log: slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -25,7 +26,7 @@ func recv(t *testing.T, c *Conn) ([]byte, bool) {
 	t.Helper()
 	select {
 	case p := <-c.send:
-		return p, true
+		return p.payload, true
 	default:
 		return nil, false
 	}
@@ -34,7 +35,7 @@ func recv(t *testing.T, c *Conn) ([]byte, bool) {
 func TestRouteToUserNoFilterDeliversToAll(t *testing.T) {
 	h := newTestHub()
 	payload := []byte(`{"type":"receiveMessage"}`)
-	h.RouteToUser(testUID, "", "", payload)
+	h.RouteToUser(context.Background(), testUID, "", "", payload)
 	for _, d := range []string{"devA", "devB"} {
 		c := h.conns[testUID][d]
 		if p, ok := recv(t, c); !ok || string(p) != string(payload) {
@@ -45,7 +46,7 @@ func TestRouteToUserNoFilterDeliversToAll(t *testing.T) {
 
 func TestRouteToUserTargetOnly(t *testing.T) {
 	h := newTestHub()
-	h.RouteToUser(testUID, "devA", "", []byte("x"))
+	h.RouteToUser(context.Background(), testUID, "devA", "", []byte("x"))
 	if p, ok := recv(t, h.conns[testUID]["devA"]); !ok || string(p) != "x" {
 		t.Fatalf("devA 应收到,实际 %v", p)
 	}
@@ -56,7 +57,7 @@ func TestRouteToUserTargetOnly(t *testing.T) {
 
 func TestRouteToUserExcept(t *testing.T) {
 	h := newTestHub()
-	h.RouteToUser(testUID, "", "devA", []byte("x"))
+	h.RouteToUser(context.Background(), testUID, "", "devA", []byte("x"))
 	if p, ok := recv(t, h.conns[testUID]["devB"]); !ok || string(p) != "x" {
 		t.Fatalf("devB 应收到,实际 %v", p)
 	}
@@ -67,7 +68,7 @@ func TestRouteToUserExcept(t *testing.T) {
 
 func TestRouteToUserTargetMissingDeliversNothing(t *testing.T) {
 	h := newTestHub()
-	h.RouteToUser(testUID, "ghost", "", []byte("x"))
+	h.RouteToUser(context.Background(), testUID, "ghost", "", []byte("x"))
 	for _, d := range []string{"devA", "devB"} {
 		if _, ok := recv(t, h.conns[testUID][d]); ok {
 			t.Fatalf("%s 不应收到", d)
@@ -77,5 +78,5 @@ func TestRouteToUserTargetMissingDeliversNothing(t *testing.T) {
 
 func TestRouteToUserUnknownUserNoPanic(t *testing.T) {
 	h := newTestHub()
-	h.RouteToUser(999, "", "", []byte("x")) // 无本地连接,仅计数 dropped,不 panic
+	h.RouteToUser(context.Background(), 999, "", "", []byte("x")) // 无本地连接,仅计数 dropped,不 panic
 }

@@ -11,10 +11,21 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # keys: OAuth 私钥; certbot-www: HTTPS 证书续期的 webroot 挑战目录
-mkdir -p keys certbot-www
+# logs: biz/gateway 与 monitoring Collector 共享的应用日志目录(Collector 只读)
+mkdir -p keys certbot-www logs
 # 容器内 server 以非 root 用户(app,uid 10001)运行,需能"穿过"keys 目录读私钥;
 # 目录若是 700(受限 umask 下 mkdir 默认),other 无 x → 即便私钥文件 644 也会 EACCES。显式给目录 o+rx。
 chmod 755 keys
+# app 容器非 root，需要在该目录创建/追加日志文件；目录 777 只用于本机共享卷。
+chmod 777 logs
+# 先创建文件，Collector 启动时 filelog 不会因为路径不存在而报错。
+touch logs/ourchat-biz.log logs/ourchat-gateway.log
+chmod 666 logs/ourchat-biz.log logs/ourchat-gateway.log
+# Loki 在磁盘使用率 >90% 时会 throttle 甚至让 ingester 停止接收；提前给出可操作告警。
+avail_kb=$(df -Pk /var/lib/docker 2>/dev/null | awk 'NR==2{print $4}')
+if [ -n "${avail_kb:-}" ] && [ "$avail_kb" -lt 5242880 ]; then
+  echo "::warning::Docker 磁盘可用 $((avail_kb / 1024)) MiB (<5 GiB)，Loki/Tempo 可能写保护，请先清理磁盘"
+fi
 
 # 跨项目共享网络（与 agent-server 互通）：compose 以 external 引用，必须先存在（幂等）
 docker network inspect oc-shared >/dev/null 2>&1 || docker network create oc-shared
@@ -59,6 +70,14 @@ chmod 644 keys/oauth-private-prod.pem
   echo "LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-}"
   echo "LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-}"
   echo "LIVEKIT_EXTERNAL_IP=${LIVEKIT_EXTERNAL_IP:-${TURN_EXTERNAL_IP:-}}"
+  # 观测：monitoring compose 会先于应用启动 Collector/Tempo/Loki。
+  # 应用侧 head 全采，错误/慢请求由 Collector tail_sampling 保留。
+  echo "DEPLOY_ENV=${DEPLOY_ENV:-production}"
+  echo "OTEL_SDK_DISABLED=${OTEL_SDK_DISABLED:-false}"
+  echo "OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}"
+  echo "OTEL_TRACE_SAMPLE_RATIO=${OTEL_TRACE_SAMPLE_RATIO:-1.0}"
+  echo "BIZ_PPROF_ADDR=${BIZ_PPROF_ADDR:-}"
+  echo "GATEWAY_PPROF_ADDR=${GATEWAY_PPROF_ADDR:-}"
   # coturn 用 host 网络会把 docker 网桥/回环也当中继地址,必须锁到真实私网网卡(默认路由源地址),
   # 否则中继落在 172.x → 对外不可达、通话打不通。取默认路由的 src IP。
   echo "TURN_LISTENING_IP=$(ip route get 1.1.1.1 2>/dev/null | grep -oE 'src [0-9.]+' | awk '{print $2}')"
@@ -82,18 +101,19 @@ export WEB_PUBLIC_ORIGIN
 # 空值安全:.npmrc 的 _authToken 为空时仅该作用域失败,公开 registry 包不受影响。
 export NODE_AUTH_TOKEN
 
-# ── 生产监控栈(Grafana admin 密码 + up,幂等)──
+# ── 生产观测栈（Grafana admin 密码 + Tempo/Loki/Collector/Alertmanager + up,幂等）──
 # compose 从同目录 .env 插值;GF_ADMIN_PASSWORD 由 CI 按 Secret 注入,服务器零手工维护。
 mkdir -p monitoring
 cat > monitoring/.env <<MONITOR_EOF
+GF_ADMIN_USER=${GF_ADMIN_USER:-admin}
 GF_ADMIN_PASSWORD=${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD 未设置}
 GF_ROOT_URL=${WEB_PUBLIC_ORIGIN}/monitor/
 MONITOR_EOF
 chmod 600 monitoring/.env
-# prometheus.prod.yml 是 bind mount:文件内容变更不会触发 compose 重建,必须 force-recreate 才生效。
-# Grafana 由 dashboard provider 每 30s 轮询挂载目录(talqora-overview.json),无需重启。
-( cd monitoring && docker compose -f docker-compose.monitoring.prod.yml up -d --force-recreate prometheus \
-    && docker compose -f docker-compose.monitoring.prod.yml up -d )
+# 配置均为 bind mount:内容变更不会触发 compose 重建，必须 force-recreate 才生效。
+# 先起观测栈，确保应用启动时 otel-collector:4318 已可解析；失败则脚本退出，不部署新应用。
+( cd monitoring && docker compose -f docker-compose.monitoring.prod.yml up -d --force-recreate --remove-orphans )
+( cd monitoring && docker compose -f docker-compose.monitoring.prod.yml ps )
 
 # —— 后台(脱离 SSH 会话)跑 build+up;结果码落 deploy.rc ——
 rm -f deploy.rc deploy.log

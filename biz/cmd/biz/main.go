@@ -6,9 +6,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,6 +23,7 @@ import (
 	"github.com/our-chat/biz/internal/metrics"
 	"github.com/our-chat/biz/internal/migrate"
 	"github.com/our-chat/biz/internal/oauth"
+	"github.com/our-chat/biz/internal/observability"
 	"github.com/our-chat/biz/internal/realtime"
 	"github.com/our-chat/biz/internal/service"
 )
@@ -42,6 +46,33 @@ func run(logger *slog.Logger) error {
 	metrics.SetReplica(cfg.ReplicaID)
 
 	ctx := context.Background()
+
+	// OpenTelemetry:观测栈不可用时只降级为 no-op,不影响业务启动。
+	if shutdown, terr := observability.Init(ctx, "our-chat-biz", cfg.ReplicaID); terr != nil {
+		logger.Warn("OpenTelemetry 初始化失败,降级为 no-op", "err", terr)
+	} else {
+		defer func() {
+			sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = shutdown(sctx)
+		}()
+	}
+
+	// pprof 仅显式配置时开启，且必须绑定 loopback；生产不要对公网暴露。
+	if addr := strings.TrimSpace(os.Getenv("BIZ_PPROF_ADDR")); addr != "" {
+		host, _, herr := net.SplitHostPort(addr)
+		ip := net.ParseIP(host)
+		if herr != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
+			logger.Warn("pprof 地址非 loopback，拒绝启动", "addr", addr)
+		} else {
+			go func() {
+				logger.Warn("pprof 监听(仅调试)", "addr", addr)
+				if err := http.ListenAndServe(addr, nil); err != nil {
+					logger.Warn("pprof 退出", "addr", addr, "err", err)
+				}
+			}()
+		}
+	}
 
 	// 数据层三件套:PG / Redis / MinIO。任一失败 fail-fast。
 	pool, err := db.NewPG(ctx, cfg.DatabaseURL)
@@ -105,7 +136,7 @@ func run(logger *slog.Logger) error {
 	router := api.NewRouter(cfg, logger)
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           router,
+		Handler:           observability.HTTPMiddleware(router),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

@@ -1,0 +1,20 @@
+# Alertmanager dev 配置：
+# - 接收 Prometheus 告警并在 :9093 UI 展示；
+# - 默认 receiver 不接外部通知，避免 dev 误发。
+# 生产请把 webhook_configs 指向企微/钉钉/Slack/PagerDuty，并配置 inhibit/route。
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default
+  group_by: ['alertname', 'service']
+  group_wait: 10s
+  group_interval: 5m
+  repeat_interval: 1h
+
+receivers:
+  - name: default
+    # 生产示例：
+    # webhook_configs:
+    #   - url: https://example.invalid/alerts
+    #     send_resolved: true

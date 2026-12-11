@@ -7,8 +7,20 @@
 // gateway 原生 WS 路径的唯一客户端实现(业务层已 Go 化,无 socket.io 路径)。
 import { getDeviceId } from '@/utils/device';
 
-export type WsFrame = { type: string; data?: unknown; dseq?: number };
+export type WsFrame = { type: string; data?: unknown; dseq?: number; traceparent?: string };
 export type WsFrameListener = (data: unknown) => void;
+
+function randomHex(bytes: number): string {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// W3C Trace Context：客户端为每条上行消息生成 traceparent，
+// gateway 会把它作为 gateway.message.send 的父上下文，使客户端与后端进入同一条 trace。
+function makeTraceparent(): string {
+  return `00-${randomHex(16)}-${randomHex(8)}-01`;
+}
 
 export interface SendMessageInput {
   clientMsgId: string;
@@ -165,6 +177,7 @@ export class WsClient {
         timer: setTimeout(() => undefined, 0),
         retries: 0,
       };
+      const traceparent = makeTraceparent();
       const sendNow = (): void => {
         if (!this.isConnected()) {
           this.pending.delete(input.clientMsgId);
@@ -174,7 +187,7 @@ export class WsClient {
         // 竞态防护:ack 若恰在上一轮 timer 触发前后到达,pending 已被收敛,
         // 此处必须停止发送,否则会重复投递且留下悬空 timer。
         if (this.pending.get(input.clientMsgId) !== entry) return;
-        this.ws!.send(JSON.stringify({ type: 'message.send', data: input }));
+        this.ws!.send(JSON.stringify({ type: 'message.send', data: input, traceparent }));
         entry.timer = setTimeout(() => {
           if (this.pending.get(input.clientMsgId) !== entry) return; // ack 已到,不再重发
           entry.retries += 1;

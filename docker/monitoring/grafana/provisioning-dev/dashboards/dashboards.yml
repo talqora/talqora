@@ -1,0 +1,28 @@
+# 仅 dev compose 挂载：加载 dashboards-observability（tracing/logs/slo）。
+# 生产只加载 ../dashboards 中的 talqora-overview.json。
+apiVersion: 1
+
+providers:
+  # 与生产共享的 overview 看板
+  - name: talqora
+    orgId: 1
+    folder: 'Talqora'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false
+
+  # 观测面：tracing / logs / slo
+  - name: talqora-dev
+    orgId: 1
+    folder: 'Talqora'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards-observability
+      foldersFromFilesStructure: false

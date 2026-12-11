@@ -5,6 +5,7 @@
 #   stack/service(/replica) 标签由本文件补齐,面板按标签聚合,不再依赖 job 名里的副本后缀。
 #     - our-chat-biz / our-chat-gateway     → stack=ourchat
 #     - agent-rag-http / agent-game-http    → stack=agent
+#     - tempo/loki/otel-collector/alertmanager → stack=observability
 #   多副本:同一个 job 下加 static_configs 条目,只改 targets 与 replica,不再新建 biz2 之类的 job。
 #
 # 注意:job/target 是跨仓契约。本文件在 our-chat 仓库,但抓取 agent-server 的容器;
@@ -12,6 +13,14 @@
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
 
 scrape_configs:
   # our-chat 业务层(Go,gin HTTP + gRPC edge);指标全集见 biz/internal/metrics/metrics.go
@@ -50,3 +59,36 @@ scrape_configs:
         labels:
           stack: agent
           service: game-http
+
+  # 观测面自身：用于 SLO 看板与 Tempo/Loki/Collector 宕机告警。
+  - job_name: tempo
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['tempo:3200']
+        labels:
+          stack: observability
+          service: tempo
+
+  - job_name: loki
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['loki:3100']
+        labels:
+          stack: observability
+          service: loki
+
+  - job_name: otel-collector
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['otel-collector:8888']
+        labels:
+          stack: observability
+          service: otel-collector
+
+  - job_name: alertmanager
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['alertmanager:9093']
+        labels:
+          stack: observability
+          service: alertmanager

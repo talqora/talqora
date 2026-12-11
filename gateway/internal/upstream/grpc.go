@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	edgev1 "github.com/our-chat/gateway/internal/contracts/gen/ourchat/edge/v1"
+	"github.com/our-chat/gateway/internal/observability"
 )
 
 // DownlinkHandler 接收目标态下行帧(biz → gateway)。生产装配为 hub 路由,测试可注入 fake。
@@ -99,7 +100,7 @@ func (g *GrpcClient) IsHealthy() bool {
 func (g *GrpcClient) Forward(ctx context.Context, userID int64, deviceID string, frame []byte) ([]byte, int32, error) {
 	shard := g.shardFor(userID)
 	key := fmt.Sprintf("%d:%s", userID, extractClientMsgID(frame))
-	return shard.forward(ctx, key, userID, deviceID, frame)
+	return shard.forward(ctx, key, userID, deviceID, frame, observability.Traceparent(ctx))
 }
 
 // ConcurrentSafe 返回 true:gRPC 流异步确认,支持每连接并发上行(方案文档 §4.4)。
@@ -144,7 +145,7 @@ func newStreamShard(id int, client edgev1.RealtimeClient, onDownlink DownlinkHan
 
 // forward 写上行帧并等待确认。ctx 超时(由 conn 层给出,默认 10s)即返回错误。
 // 流不可用(未建立/重建中)时快速失败,不自行拨号——流生命周期统一由 recvLoop 管理,避免并发拨号泄漏。
-func (s *streamShard) forward(ctx context.Context, key string, userID int64, deviceID string, frame []byte) ([]byte, int32, error) {
+func (s *streamShard) forward(ctx context.Context, key string, userID int64, deviceID string, frame []byte, traceparent string) ([]byte, int32, error) {
 	ch := make(chan *edgev1.UplinkAck, 1)
 	s.mu.Lock()
 	if s.closed {
@@ -171,6 +172,7 @@ func (s *streamShard) forward(ctx context.Context, key string, userID int64, dev
 		DeviceId:    deviceID,
 		ClientMsgId: extractClientMsgID(frame),
 		RawFrame:    frame,
+		Traceparent: traceparent,
 	}}}
 	// 并发约束:grpc-go 允许同一 stream 上"一个 goroutine Send + 一个 goroutine Recv"并行,
 	// 但**不允许多个 goroutine 并发 SendMsg**。Forward 会被多个连接 goroutine 同时调用,

@@ -34,6 +34,7 @@ message UplinkFrame {
   string device_id      = 2;
   string client_msg_id  = 3; // 幂等键(重发复用;服务端 (conversation_id, sender_id, client_msg_id) 唯一约束兜底)
   bytes  raw_frame      = 4; // 信封 JSON:{"type":"message.send","data":{...}}
+  string traceparent    = 5; // W3C Trace Context:gateway 每帧注入,biz 提取后建 biz.uplink span
 }
 
 // 上行确认:按 client_msg_id 关联回投给发送方连接。
@@ -69,6 +70,7 @@ message DownlinkFrame {
   string except_device_id  = 3; // 非空:投除指定设备外的全部连接(read.sync);与 target 互斥
   bytes  raw_frame         = 4; // 客户端最终收到的 WS 帧信封 JSON
   string trace_id          = 5; // 投递关联号(问题 04):miss 原样带回,供业务层定位是哪次投递漏了
+  string traceparent       = 6; // W3C Trace Context:biz 注入,gateway 提取后建 gateway.downlink span
 }
 
 // 下行投递未命中:网关收到 DownlinkFrame 但本副本无该用户连接时回给业务层(问题 04)。

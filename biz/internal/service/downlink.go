@@ -9,9 +9,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	edgev1 "github.com/our-chat/biz/internal/contracts/gen/ourchat/edge/v1"
 	"github.com/our-chat/biz/internal/db"
 	"github.com/our-chat/biz/internal/metrics"
+	"github.com/our-chat/biz/internal/observability"
 )
 
 // downlink.go:下行投递双通道(V3 §4.3 定向下行落地):
@@ -38,6 +43,8 @@ type downlinkPayload struct {
 	Frame          DownlinkFrame `json:"frame"`
 	TargetDeviceID string        `json:"targetDeviceId,omitempty"`
 	ExceptDeviceID string        `json:"exceptDeviceId,omitempty"`
+	// Traceparent 让 Redis pub/sub 兜底路径也能接回同一条 trace(网关 backplane 解析)。
+	Traceparent string `json:"traceparent,omitempty"`
 }
 
 // DownlinkOpts 投递过滤选项(target/except 互斥,由调用方保证)。
@@ -103,13 +110,33 @@ func HandleDownlinkMiss(ctx context.Context, traceID string) {
 
 // sendDirect 向单个副本定向发一帧;写流成功后登记 pending(供 NACK 补投)。返回是否写流成功。
 func sendDirect(ctx context.Context, replica string, userID int64, frameData []byte, opts *DownlinkOpts, fallback []byte) bool {
+	ctx, span := observability.Tracer().Start(ctx, "biz.downlink.send",
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			attribute.String("gateway.replica", replica),
+			attribute.Int64("user_id", userID),
+		),
+	)
+	defer span.End()
+	if opts != nil {
+		span.SetAttributes(
+			attribute.String("target_device_id", opts.TargetDeviceID),
+			attribute.String("except_device_id", opts.ExceptDeviceID),
+		)
+	}
 	traceID := nextTraceID()
-	f := &edgev1.DownlinkFrame{UserId: userID, RawFrame: frameData, TraceId: traceID}
+	f := &edgev1.DownlinkFrame{UserId: userID, RawFrame: frameData, TraceId: traceID, Traceparent: observability.Traceparent(ctx)}
 	if opts != nil {
 		f.TargetDeviceId = opts.TargetDeviceID
 		f.ExceptDeviceId = opts.ExceptDeviceID
 	}
-	if directDownlink(ctx, replica, f) {
+	ok := directDownlink(ctx, replica, f)
+	span.SetAttributes(attribute.Bool("downlink.ok", ok))
+	if !ok {
+		// 直发失败会回退 pub/sub，不算终态错误；只留属性，避免 trace 误报红。
+		span.SetAttributes(attribute.Bool("downlink.fallback", true))
+	}
+	if ok {
 		registerDownlinkTrace(traceID, fallback) // 写成功才登记(写失败不会产生 NACK,避免残留)
 		metrics.DownlinkDirectTotal.Inc()
 		return true
@@ -118,8 +145,12 @@ func sendDirect(ctx context.Context, replica string, userID int64, frameData []b
 }
 
 // fallbackPayload 构造 pub/sub 兜底载荷(供 NACK 补投复用)。
-func fallbackPayload(userID int64, typ string, data any, opts *DownlinkOpts) ([]byte, error) {
-	payload := downlinkPayload{UserID: userID, Frame: DownlinkFrame{Type: typ, Data: data}}
+func fallbackPayload(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) ([]byte, error) {
+	payload := downlinkPayload{
+		UserID:      userID,
+		Frame:       DownlinkFrame{Type: typ, Data: data},
+		Traceparent: observability.Traceparent(ctx),
+	}
 	if opts != nil {
 		payload.TargetDeviceID = opts.TargetDeviceID
 		payload.ExceptDeviceID = opts.ExceptDeviceID
@@ -139,10 +170,25 @@ func publishRaw(ctx context.Context, raw []byte) error {
 //     (离线设备帧只入箱,断连归来由网关 resume 重放);
 //   - 其余帧:维持原语义——定向优先(问题 05:多设备跨副本时每个副本各投一次),失败/NACK 回退 pub/sub。
 func PublishDownlink(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
+	ctx, span := observability.Tracer().Start(ctx, "biz.downlink.publish",
+		trace.WithAttributes(
+			attribute.Int64("user_id", userID),
+			attribute.String("downlink.type", typ),
+			attribute.Bool("downlink.inbox", IsInboxType(typ)),
+		),
+	)
+	defer span.End()
+	var err error
 	if IsInboxType(typ) {
-		return publishInboxFrame(ctx, userID, typ, data, opts)
+		err = publishInboxFrame(ctx, userID, typ, data, opts)
+	} else {
+		err = publishPlain(ctx, userID, typ, data, opts)
 	}
-	return publishPlain(ctx, userID, typ, data, opts)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
 }
 
 // publishInboxFrame 瞬态帧路径:每目标设备独立 dseq + 入箱 + 定向投递。
@@ -218,7 +264,7 @@ func mustMarshal(frame DownlinkFrame) []byte {
 // publishPlain 原 PublishDownlink 语义(非邮箱帧):定向优先,失败/NACK 回退 pub/sub。
 func publishPlain(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
 	if directDownlink == nil {
-		raw, err := fallbackPayload(userID, typ, data, opts)
+		raw, err := fallbackPayload(ctx, userID, typ, data, opts)
 		if err != nil {
 			return err
 		}
@@ -228,7 +274,7 @@ func publishPlain(ctx context.Context, userID int64, typ string, data any, opts 
 	if err != nil {
 		return err
 	}
-	fallback, err := fallbackPayload(userID, typ, data, opts)
+	fallback, err := fallbackPayload(ctx, userID, typ, data, opts)
 	if err != nil {
 		return err
 	}
@@ -268,12 +314,21 @@ func publishPlain(ctx context.Context, userID int64, typ string, data any, opts 
 // FanoutDownlink 把同一帧批量投给多个用户(群扇出/单聊双方)。
 // 定向成功者直发(每个副本各一次,问题 05);其余回退 pub/sub pipeline 单次往返(O3 成果保留)。
 func FanoutDownlink(ctx context.Context, userIDs []int64, typ string, data any) {
+	ctx, span := observability.Tracer().Start(ctx, "biz.downlink.fanout",
+		trace.WithAttributes(
+			attribute.Int("downlink.users", len(userIDs)),
+			attribute.String("downlink.type", typ),
+		),
+	)
+	defer span.End()
 	if len(userIDs) == 0 {
+		span.SetAttributes(attribute.Int("downlink.direct_users", 0), attribute.Int("downlink.fallback_users", 0))
 		return
 	}
 	// 批量查 replica(2 次 pipeline 往返:在线判定 + meta 解析);map[uid][]replica
 	replicas, _ := ReplicaOfBatch(ctx, userIDs)
 	fallback := make([]int64, 0, len(userIDs))
+	directUsers := 0
 	var frameData []byte
 	for _, uid := range userIDs {
 		reps, ok := replicas[uid]
@@ -284,17 +339,23 @@ func FanoutDownlink(ctx context.Context, userIDs []int64, typ string, data any) 
 		if frameData == nil {
 			frameData, _ = json.Marshal(DownlinkFrame{Type: typ, Data: data})
 		}
-		fb, _ := fallbackPayload(uid, typ, data, nil)
+		fb, _ := fallbackPayload(ctx, uid, typ, data, nil)
 		sent := false
 		for _, rep := range reps {
 			if sendDirect(ctx, rep, uid, frameData, nil, fb) {
 				sent = true
 			}
 		}
-		if !sent {
+		if sent {
+			directUsers++
+		} else {
 			fallback = append(fallback, uid)
 		}
 	}
+	span.SetAttributes(
+		attribute.Int("downlink.direct_users", directUsers),
+		attribute.Int("downlink.fallback_users", len(fallback)),
+	)
 	if len(fallback) == 0 {
 		return
 	}
@@ -307,7 +368,7 @@ func FanoutDownlink(ctx context.Context, userIDs []int64, typ string, data any) 
 	rdb := db.Redis()
 	pipe := rdb.Pipeline()
 	for _, uid := range fallback {
-		raw, err := fallbackPayload(uid, typ, data, nil)
+		raw, err := fallbackPayload(ctx, uid, typ, data, nil)
 		if err != nil {
 			logDownlinkError(err)
 			continue

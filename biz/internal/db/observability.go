@@ -3,13 +3,18 @@ package db
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/biz/internal/metrics"
+	"github.com/our-chat/biz/internal/observability"
 )
 
 // observability.go:存储依赖的可观测性埋点(报告问题 05)。
@@ -57,11 +62,20 @@ func (redisMetricsHook) DialHook(next redis.DialHook) redis.DialHook { return ne
 func (redisMetricsHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
 		start := time.Now()
-		err := next(ctx, cmd)
 		name := cmd.Name()
+		ctx, span := observability.Tracer().Start(ctx, "redis."+name,
+			trace.WithSpanKind(trace.SpanKindClient),
+			trace.WithAttributes(attribute.String("redis.command", name)),
+		)
+		defer span.End()
+		err := next(ctx, cmd)
 		metrics.ObserveRedisCmd(name, time.Since(start).Seconds())
-		if err != nil && !errors.Is(err, redis.Nil) {
+		// NOSCRIPT 是 go-redis 对 Lua 脚本的预期回退(EVALSHA → EVAL),不是业务错误;
+		// 旧逻辑把它记为错误,导致每条「首次执行脚本」的消息都带一个红色 span/错误计数。
+		if err != nil && !errors.Is(err, redis.Nil) && !strings.Contains(strings.ToUpper(err.Error()), "NOSCRIPT") {
 			metrics.IncRedisError(name)
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 		}
 		return err
 	}
@@ -70,10 +84,17 @@ func (redisMetricsHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 func (redisMetricsHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return func(ctx context.Context, cmds []redis.Cmder) error {
 		start := time.Now()
+		ctx, span := observability.Tracer().Start(ctx, "redis.pipeline",
+			trace.WithSpanKind(trace.SpanKindClient),
+			trace.WithAttributes(attribute.Int("redis.commands", len(cmds))),
+		)
+		defer span.End()
 		err := next(ctx, cmds)
 		metrics.ObserveRedisCmd("pipeline", time.Since(start).Seconds())
-		if err != nil && !errors.Is(err, redis.Nil) {
+		if err != nil && !errors.Is(err, redis.Nil) && !strings.Contains(strings.ToUpper(err.Error()), "NOSCRIPT") {
 			metrics.IncRedisError("pipeline")
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 		}
 		return err
 	}

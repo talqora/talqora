@@ -1,20 +1,83 @@
 name: our-chat-monitoring-prod
 
-# 生产监测栈:Prometheus + Grafana。
-# 与本地版(docker-compose.monitoring.yml)的差异:
-#   - 网络接 oc-shared(与 biz/gateway/rag/game 同网,用容器名抓取,不依赖 host.docker.internal);
-#   - Grafana 禁匿名登录,admin 密码由 CI 按 Secret 注入(GF_ADMIN_PASSWORD);
-#   - Grafana 以子路径托管(https://tujiang.tech/monitor/),由主 nginx 反代;
-#   - 不暴露宿主机端口(9090/3000 仅内网可达),唯一入口是 nginx。
+# 生产监测栈：Prometheus + Grafana + Tempo + Loki + OTel Collector + Alertmanager。
+#
+# 与 dev compose 的差异：
+#   - 全部接 oc-shared，和 biz/gateway/rag/game 同网，用容器名互访；
+#   - 不暴露任何宿主机端口，唯一入口是 nginx 反代 Grafana(/monitor/)；
+#   - Grafana 禁匿名，admin 密码由 CI 按 Secret 注入(GF_ADMIN_PASSWORD)；
+#   - Collector 用生产配置：deployment.environment=production，正常流量尾采 10%；
+#   - 应用日志通过 docker/logs 共享卷写入，Collector filelog 读取。
+#
+# 生产 Grafana 只挂载 provisioning-prod，不加载 dev 的 provisioning-dev。
 
 services:
   prometheus:
     image: prom/prometheus:v2.54.1
     container_name: oc-monitor-prometheus
     restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+      # exemplar 存储：指标尖峰可一键跳 Tempo trace。
+      - '--enable-feature=exemplar-storage'
     volumes:
       - ./prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
+    depends_on:
+      - alertmanager
+    networks:
+      - oc-shared
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: oc-monitor-alertmanager
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+    volumes:
+      - ./alertmanager.prod.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    networks:
+      - oc-shared
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: oc-monitor-tempo
+    restart: unless-stopped
+    command: ['-config.file=/etc/tempo.yaml']
+    volumes:
+      - ./tempo.prod.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    networks:
+      - oc-shared
+
+  loki:
+    image: grafana/loki:3.7.8
+    container_name: oc-monitor-loki
+    restart: unless-stopped
+    command: ['-config.file=/etc/loki/config.yaml']
+    volumes:
+      - ./loki.prod.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    networks:
+      - oc-shared
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    container_name: oc-monitor-otel-collector
+    restart: unless-stopped
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
+    volumes:
+      - ./otel-collector.prod.yaml:/etc/otelcol-contrib/config.yaml:ro
+      # 与 biz/gateway 的 ./logs:/var/log/ourchat 是同一个宿主机目录。
+      - ../logs:/var/log/ourchat:ro
+    depends_on:
+      - tempo
+      - loki
     networks:
       - oc-shared
 
@@ -24,20 +87,23 @@ services:
     restart: unless-stopped
     depends_on:
       - prometheus
+      - tempo
+      - loki
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD 未设置}
-      # 生产禁匿名;登录后自行创建只读账号分发给团队
+      # 生产禁匿名；登录后自行创建只读账号分发给团队
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
       GF_USERS_ALLOW_SIGN_UP: 'false'
-      # 子路径托管:nginx /monitor/ 反代到本容器,grafana 生成的所有链接自带前缀
+      # 子路径托管：nginx /monitor/ 反代到本容器，grafana 生成的所有链接自带前缀
       GF_SERVER_ROOT_URL: ${GF_ROOT_URL:-https://tujiang.tech/monitor/}
       GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
-      # 登录后默认落到唯一权威面板(全栈只维护这一份看板)
+      # 登录后默认落到服务总览；trace/log/slo 看板在同目录下一键切换。
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/talqora-overview.json
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/provisioning-prod:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/dashboards-observability:/var/lib/grafana/dashboards-observability:ro
       - grafana-data:/var/lib/grafana
     networks:
       - oc-shared
@@ -51,3 +117,9 @@ volumes:
     name: our-chat-monitoring-prod-prometheus-data
   grafana-data:
     name: our-chat-monitoring-prod-grafana-data
+  tempo-data:
+    name: our-chat-monitoring-prod-tempo-data
+  loki-data:
+    name: our-chat-monitoring-prod-loki-data
+  alertmanager-data:
+    name: our-chat-monitoring-prod-alertmanager-data

@@ -7,13 +7,14 @@
 # 其它:      make middleware(只起中间件) · make down(停中间件) · make env(只建 env)
 
 DEV_COMPOSE := docker/docker-compose.dev.yml
+MONITORING_COMPOSE := docker/monitoring/docker-compose.monitoring.yml
 ENV_DEBUG   := docker/.env.debug
 
 # 兼容两种 compose 实现:docker compose 插件 / docker-compose 独立二进制(colima 默认只带后者)。
 # 可用 `make COMPOSE="docker compose" dev` 显式覆盖。
 COMPOSE ?= $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
 
-.PHONY: dev middleware down env keys deps proto proto-check arch-check build start stop restart
+.PHONY: dev middleware monitoring down env keys deps proto proto-check arch-check build start stop restart
 
 # 一键起全部:env/密钥/依赖就绪 → 起中间件 → 等 PG → 并发跑三个服务(Ctrl-C 一起退出)
 dev: env keys deps middleware
@@ -32,6 +33,12 @@ dev: env keys deps middleware
 # 只起中间件(postgres + redis + minio + livekit SFU)
 middleware:
 	$(COMPOSE) -f $(DEV_COMPOSE) up -d
+
+# 起监测栈(Prometheus/Grafana/Tempo);Grafana 账号密码从 docker/.env.debug 读取。
+# 直接用 docker compose 启动时必须带 --env-file docker/.env.debug,否则回退 admin/admin。
+monitoring:
+	@mkdir -p logs
+	$(COMPOSE) --env-file $(ENV_DEBUG) -f $(MONITORING_COMPOSE) up -d
 
 # 停中间件
 down:
@@ -81,19 +88,20 @@ build:
 	@cd gateway && go build -o /tmp/ourchat-gateway ./cmd/gateway
 	@echo '✓ 已构建 /tmp/ourchat-biz、/tmp/ourchat-gateway'
 
-# 后台启动 biz/gateway/web(日志 /tmp/ourchat-*.log,pid /tmp/ourchat-*.pid)
+# 后台启动 biz/gateway/web(日志 logs/ourchat-*.log,pid /tmp/ourchat-*.pid)
 start: env keys middleware build
 	@printf '⏳ 等待 PostgreSQL'; \
 	until $(COMPOSE) -f $(DEV_COMPOSE) exec -T postgres pg_isready -U postgres >/dev/null 2>&1; do printf '.'; sleep 1; done; echo ' ✓'
+	@mkdir -p logs
 	@echo '▶ 后台启动 biz:3007 · gateway:8090 · web:5173'
 	@( set -a; . $(ENV_DEBUG); set +a; \
 	  export AUTH_RATE_LIMIT_MAX=1000000 AUTH_RATE_LIMIT_WINDOW_MS=60000; \
 	  export OAUTH_PRIVATE_KEY_FILE=$(CURDIR)/keys/oauth-private-dev.pem; \
-	  nohup /tmp/ourchat-biz >> /tmp/ourchat-biz.log 2>&1 & echo $$! > /tmp/ourchat-biz.pid )
+	  nohup /tmp/ourchat-biz >> $(CURDIR)/logs/ourchat-biz.log 2>&1 & echo $$! > /tmp/ourchat-biz.pid )
 	@( set -a; . $(ENV_DEBUG); set +a; \
-	  nohup /tmp/ourchat-gateway >> /tmp/ourchat-gateway.log 2>&1 & echo $$! > /tmp/ourchat-gateway.pid )
-	@( nohup sh -c 'cd web && pnpm start' >> /tmp/ourchat-web.log 2>&1 & echo $$! > /tmp/ourchat-web.pid )
-	@echo '✓ 已后台启动,日志 /tmp/ourchat-{biz,gateway,web}.log'
+	  nohup /tmp/ourchat-gateway >> $(CURDIR)/logs/ourchat-gateway.log 2>&1 & echo $$! > /tmp/ourchat-gateway.pid )
+	@( nohup sh -c 'cd web && pnpm start' >> $(CURDIR)/logs/ourchat-web.log 2>&1 & echo $$! > /tmp/ourchat-web.pid )
+	@echo '✓ 已后台启动,日志 logs/ourchat-{biz,gateway,web}.log'
 
 # 停止 biz/gateway/web(按监听端口杀进程)
 stop:

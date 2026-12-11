@@ -1,0 +1,266 @@
+{
+  "id": null,
+  "uid": "talqora-tracing",
+  "title": "Talqora 链路追踪（Tempo）",
+  "description": "Tempo 链路追踪专用看板。Trace 数据存 Tempo，不在 Prometheus；Prometheus 只存指标。点 Trace ID 打开瀑布图。",
+  "tags": [
+    "talqora",
+    "traces",
+    "tempo"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "返回服务监控总览",
+      "type": "link",
+      "url": "/d/talqora-overview",
+      "icon": "external link",
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "消息发送链路 · gateway.message.send",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false
+    },
+    {
+      "id": 1,
+      "type": "table",
+      "title": "消息发送链路 · Trace 列表",
+      "description": "service.name=our-chat-gateway，span name=gateway.message.send。点 Trace ID 打开瀑布图：forward → biz.uplink → members / persist_message（db.pool.acquire / db.query / redis.*）/ fanout / downlink。",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceqlSearch",
+          "limit": 20,
+          "tableType": "traces",
+          "filters": [
+            {
+              "id": "service-name",
+              "tag": "service.name",
+              "operator": "=",
+              "value": "our-chat-gateway",
+              "valueType": "string",
+              "scope": "resource"
+            },
+            {
+              "id": "span-name",
+              "tag": "name",
+              "operator": "=",
+              "value": "gateway.message.send",
+              "valueType": "string",
+              "scope": "intrinsic"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "inspect": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 200,
+      "type": "row",
+      "title": "下行投递链路 · gateway.downlink",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 11
+      },
+      "collapsed": false
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "下行投递链路 · Trace 列表",
+      "description": "按 span 名 gateway.downlink 搜索（tableType=spans），显示实际下行 span；点 Trace ID 打开完整链路。",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceqlSearch",
+          "limit": 20,
+          "tableType": "spans",
+          "filters": [
+            {
+              "id": "service-name",
+              "tag": "service.name",
+              "operator": "=",
+              "value": "our-chat-gateway",
+              "valueType": "string",
+              "scope": "resource"
+            },
+            {
+              "id": "span-name",
+              "tag": "name",
+              "operator": "=",
+              "value": "gateway.downlink",
+              "valueType": "string",
+              "scope": "intrinsic"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "inspect": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 300,
+      "type": "row",
+      "title": "连接生命周期 · ws.connection",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 22
+      },
+      "collapsed": false
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "连接生命周期 · Trace 列表",
+      "description": "连接 span 与消息 span 是两条 trace，通过 OpenTelemetry link 关联；消息 trace 不会因为连接长活而无限膨胀。",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceqlSearch",
+          "limit": 20,
+          "tableType": "traces",
+          "filters": [
+            {
+              "id": "service-name",
+              "tag": "service.name",
+              "operator": "=",
+              "value": "our-chat-gateway",
+              "valueType": "string",
+              "scope": "resource"
+            },
+            {
+              "id": "span-name",
+              "tag": "name",
+              "operator": "=",
+              "value": "ws.connection",
+              "valueType": "string",
+              "scope": "intrinsic"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "inspect": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 400,
+      "type": "row",
+      "title": "TraceQL 使用说明",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      },
+      "collapsed": false
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "如何在 Tempo 中查链路",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### 查询方式\n\n- **按 Trace ID**：在 Tempo Explore 输入 32 位 traceID，或点本页表格的 Trace ID。\n- **按 TraceQL**：`{ resource.service.name = \"our-chat-gateway\" && name = \"gateway.message.send\" }`\n- **按业务键**：`{ name = \"gateway.message.send\" && span.client_msg_id = \"probe-...\" }`\n- **按慢请求**：`{ name = \"gateway.message.send\" && duration > 2s }`\n\n### 存储边界\n\n- **Tempo** 存完整 span（traceID、parentSpanID、属性、事件、link），支持 TraceQL 与瀑布图。\n- **Prometheus** 存指标时间序列，不存 trace；它通过 exemplar 把指标峰值关联到 traceID（已启用：Prometheus `--enable-feature=exemplar-storage`，biz/gateway 直方图带 `trace_id`）。\n- Grafana 是查询/可视化层，不是存储；Tempo 才是 trace 后端。\n\n> 说明：Tempo 的 TraceQL Search 按 span 匹配，`tableType=traces` 时 Name 列是根 span；下行表用 `tableType=spans` 直接显示匹配到的 `gateway.downlink`。\n"
+      }
+    }
+  ]
+}

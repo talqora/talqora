@@ -1,0 +1,205 @@
+{
+  "id": null,
+  "uid": "talqora-logs",
+  "title": "Talqora 日志（Loki）",
+  "description": "Loki 日志专用看板：OTel Collector filelog → Loki OTLP。trace_id 在日志 JSON 中，点击 Derived field 可跳 Tempo。",
+  "tags": [
+    "talqora",
+    "logs",
+    "loki"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "服务监控总览",
+      "type": "link",
+      "url": "/d/talqora-overview",
+      "icon": "external link",
+      "targetBlank": false
+    },
+    {
+      "title": "链路追踪（Tempo）",
+      "type": "link",
+      "url": "/d/talqora-tracing",
+      "icon": "external link",
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "错误/告警日志",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false
+    },
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "WARN / ERROR 日志（biz + gateway）",
+      "description": "Loki 按 service_name 聚合；日志正文是 JSON，trace_id 可点击跳 Tempo。",
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=~\"our-chat-.*\"} | json | level=~\"WARN|ERROR\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 200,
+      "type": "row",
+      "title": "日志速率",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 15
+      },
+      "collapsed": false
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "日志条数/秒 · 按 service_name",
+      "description": "Loki count_over_time；用于发现日志风暴或采集中断。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (count_over_time({service_name=~\"our-chat-.*\"}[1m]))",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "ERROR 日志数/秒",
+      "description": "只统计 JSON level=ERROR；若采集正常但该值为 0，说明系统无错误日志。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=~\"our-chat-.*\"} | json | level=\"ERROR\" [1m]))",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "日志查询说明",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### LogQL 示例\n\n- 全部日志：`{service_name=~\"our-chat-.*\"}`\n- 按 trace：`{service_name=~\"our-chat-.*\"} | json | trace_id=\"4ade9e...\"`\n- 错误：`{service_name=~\"our-chat-.*\"} | json | level=\"ERROR\"`\n- 按服务：`{service_name=\"our-chat-biz\"}`\n\n### 边界\n\n- `trace_id` 不做 Loki label；它是 JSON 字段，用 `| json` 过滤。\n- OTel Collector 从仓库 `logs/ourchat-*.log` 采集（dev），容器内路径 `/var/log/ourchat/`。生产应采集容器 stdout/节点日志。\n"
+      }
+    }
+  ]
+}

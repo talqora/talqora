@@ -1,6 +1,10 @@
 # 监控栈(Prometheus + Grafana)
 
-一套 Prometheus + Grafana,同时覆盖两个仓库的服务,只维护**一个** Grafana 面板:
+> **2026-12-11 更新**：dev/prod compose 均已扩展为 Prometheus + Grafana + Tempo + Loki + OTel Collector + Alertmanager。生产 Grafana 加载 `grafana/provisioning-prod`（三个数据源）和 `grafana/dashboards` + `grafana/dashboards-observability`；dev 使用 `provisioning-dev`。
+>
+> 链路追踪/日志/告警的完整设计见 `docs/监测设施/trace/`。
+
+一套监控/观测栈,同时覆盖两个仓库的服务；服务总览仍只维护一个权威面板:
 
 | 栈 | 服务 | 抓取地址 | 指标来源 |
 |---|---|---|---|
@@ -54,11 +58,12 @@ docker compose -f docker/monitoring/docker-compose.monitoring.yml down   # 停�
 监控栈随 **our-chat** 仓库的 GitHub Actions 部署(`docker/ci-deploy.sh`):
 
 - 生成 `monitoring/.env`(`GF_ADMIN_PASSWORD` 来自 Secret,`GF_ROOT_URL` 由 `WEB_PUBLIC_ORIGIN` 派生);
-- `docker compose -f docker-compose.monitoring.prod.yml up -d --force-recreate prometheus`。
-  Prometheus 配置是 bind mount,内容变更不会触发 compose 重建,所以必须 force-recreate;
+- `docker compose -f docker-compose.monitoring.prod.yml up -d --force-recreate --remove-orphans`，
+  启动 Prometheus/Grafana/Tempo/Loki/Collector/Alertmanager 六个服务。
+  所有配置都是 bind mount,内容变更不会触发 compose 重建,所以必须 force-recreate；
   Grafana 面板由 provider 每 30s 轮询挂载目录,新增/删除 JSON 无需重启。
 - 入口:`https://<WEB_PUBLIC_ORIGIN>/monitor/`,由 our-chat 的 nginx 子路径反代到 `oc-monitor-grafana:3000`;
-  Prometheus(9090)与 Grafana(3000)都不暴露宿主机端口。
+  Prometheus/Grafana/Tempo/Loki/Collector/Alertmanager 都不暴露宿主机端口，只在 `oc-shared` 内网。
 - 生产禁匿名、禁注册,登录后默认进入「Talqora 服务监控总览」。
 
 跨仓契约:本 compose 在 our-chat 仓库,但抓取 agent-server 的容器。任一侧改 `container_name`,
@@ -95,11 +100,22 @@ docker/monitoring/
 ├── prometheus.yml                      # 本地抓取(host.docker.internal)
 ├── prometheus.prod.yml                 # 生产抓取(oc-shared 容器名)
 ├── grafana/
-│   ├── provisioning/
-│   │   ├── datasources/datasource.yml  # Prometheus 数据源(uid=prometheus)
-│   │   └── dashboards/dashboards.yml   # provider:文件夹 Talqora
-│   └── dashboards/
-│       └── talqora-overview.json       # 唯一权威面板(48 个图 + 9 个分区)
+│   ├── provisioning/                   # 共享 fallback：只有 Prometheus
+│   │   ├── datasources/datasource.yml
+│   │   └── dashboards/dashboards.yml
+│   ├── provisioning-dev/               # 仅 dev：Prometheus exemplar + Tempo + Loki
+│   │   ├── datasources/datasources.yml
+│   │   └── dashboards/dashboards.yml
+│   ├── provisioning-prod/              # 生产：Prometheus exemplar + Tempo + Loki
+│   │   ├── datasources/datasources.yml
+│   │   └── dashboards/dashboards.yml
+│   ├── dashboards/                     # 共享：talqora-overview.json
+│   └── dashboards-observability/       # 共享：tracing/logs/slo
+├── otel-collector.yaml / .prod.yaml    # dev/prod 尾采样与日志采集
+├── tempo.yaml / .prod.yaml             # dev/prod trace 后端
+├── loki.yaml / .prod.yaml              # dev/prod 日志后端
+├── alertmanager.yml / .prod.yml        # dev/prod 告警路由
+├── alerts.yml                          # Prometheus 告警规则
 └── README.md
 ```
 
@@ -108,8 +124,9 @@ docker/monitoring/
 - **只有业务指标,没有主机/容器指标**:仓库里没有 node-exporter / cadvisor 配置。
   需要 CPU、磁盘、网络、容器内存上限时再加,并注意单机资源占用。历史上的 Node.js 对比面板
   (`realtime-node-vs-go.json`)与 Node 后端一起下线,已删除;`nodejs_*` 指标不再有人暴露。
-- **没有告警**:目前只做可视化。要告警需补 `rule_files` + Alertmanager(或 Grafana 告警),
-  不要依赖人盯面板。建议优先给「抓取健康」「上行 P99」「5xx 比例」「慢消费者逐出」加规则。
+- **告警**：dev/prod 均已挂载 `alerts.yml` + Alertmanager（8 条规则）；生产 Alertmanager 默认只在 UI/API 展示，外部通知需另配 webhook。
+- **Trace/日志**：dev/prod 均已接 Tempo/Loki/Collector；生产应用通过共享 `logs/` 写 JSON 日志，Collector filelog 采集。
+- **磁盘**：Loki/Tempo 用本地持久卷，Docker 磁盘使用率超过 90% 时 Loki 会 throttle/停止接收；`ci-deploy.sh` 在可用空间 <5 GiB 时会打 warning。长期方案是换对象存储并设置更短 retention。
 - 中间件(PostgreSQL / Redis / Pulsar / Milvus)自身指标未采集,需要各自 exporter。
 - 数据保留:Prometheus 默认 15 天(未显式设置 retention);Grafana 数据在
   `our-chat-monitoring-prod-grafana-data` 卷中,重建容器不丢。

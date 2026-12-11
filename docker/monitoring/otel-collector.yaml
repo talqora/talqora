@@ -1,0 +1,125 @@
+# OTel Collector(contrib) dev 配置:
+#   - traces: 应用 OTLP -> 尾采样(错误/慢全采,正常 10%)-> Tempo
+#   - logs:   宿主机 /tmp/ourchat-*.log -> Loki(JSON 原样,service_name 做 label)
+#
+# 生产应增加 TLS/mTLS、memory_limiter 调参、多副本、远端对象存储与告警。
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # 宿主机日志由 compose 挂载到 /var/log/ourchat。
+  # start_at: beginning 只采集启动后的新日志,避免把历史日志一次性灌入 Loki。
+  filelog/biz:
+    include: [/var/log/ourchat/ourchat-biz.log]
+    start_at: end
+    include_file_name: false
+    include_file_path: false
+
+  filelog/gateway:
+    include: [/var/log/ourchat/ourchat-gateway.log]
+    start_at: end
+    include_file_name: false
+    include_file_path: false
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  batch:
+    timeout: 5s
+    send_batch_size: 8192
+
+  # 尾采样:decision_wait 之后才决定；错误/慢请求全采，正常流量 10%。
+  # 注意：应用侧 head sampling 仍会先丢一部分；生产建议应用 100% 发送到 Collector，
+  # 由 Collector 统一尾采样（否则错误 trace 也可能被 head sampling 丢弃）。
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 100000
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: 500
+      - name: baseline
+        type: probabilistic
+        probabilistic:
+          # dev 用 100% 便于验收；生产改回 5–10。
+          sampling_percentage: 100
+
+  # OTel 语义约定用 service.name；Loki 3.x 的 OTLP 接入会把它提升为 service_name label。
+  # level/trace_id 留在 JSON 正文，不做 label（避免高基数）。
+  resource/biz:
+    attributes:
+      - key: service.name
+        value: our-chat-biz
+        action: upsert
+      - key: service.namespace
+        value: ourchat
+        action: upsert
+      - key: deployment.environment
+        value: dev
+        action: upsert
+  resource/gateway:
+    attributes:
+      - key: service.name
+        value: our-chat-gateway
+        action: upsert
+      - key: service.namespace
+        value: ourchat
+        action: upsert
+      - key: deployment.environment
+        value: dev
+        action: upsert
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+  # Loki 3.x 原生 OTLP 日志入口：/otlp/v1/logs。
+  # 不用 loki exporter（当前 contrib 镜像未内置），走标准 OTLP/HTTP。
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+    encoding: proto
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, tail_sampling, batch]
+      exporters: [otlp/tempo]
+    logs/biz:
+      receivers: [filelog/biz]
+      processors: [memory_limiter, resource/biz, batch]
+      exporters: [otlphttp/loki]
+    logs/gateway:
+      receivers: [filelog/gateway]
+      processors: [memory_limiter, resource/gateway, batch]
+      exporters: [otlphttp/loki]

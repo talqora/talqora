@@ -6,6 +6,14 @@ global:
   scrape_interval: 5s
   evaluation_interval: 5s
 
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
 scrape_configs:
   # our-chat 业务层(Go)。指标全集见 biz/internal/metrics/metrics.go,端口取自 biz PORT(默认 3007)。
   - job_name: our-chat-biz
@@ -37,3 +45,28 @@ scrape_configs:
   #   static_configs:
   #     - targets: ['host.docker.internal:3102']
   #       labels: {stack: agent, service: game-http}
+
+  # 观测栈自身：Tempo/Loki/Collector 的健康与丢弃/延迟。
+  - job_name: tempo
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['tempo:3200']
+        labels: {stack: observability, service: tempo}
+
+  - job_name: loki
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['loki:3100']
+        labels: {stack: observability, service: loki}
+
+  - job_name: otel-collector
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['otel-collector:8888']
+        labels: {stack: observability, service: otel-collector}
+
+  - job_name: alertmanager
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['alertmanager:9093']
+        labels: {stack: observability, service: alertmanager}

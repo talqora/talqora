@@ -14,9 +14,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/biz/internal/db"
 	"github.com/our-chat/biz/internal/metrics"
+	"github.com/our-chat/biz/internal/observability"
 )
 
 // seq.go:会话内 seq 发号。
@@ -275,7 +279,26 @@ func AllocFallbackEnabled() bool { return os.Getenv("MSG_ALLOC_LUA") == "0" }
 // AllocSeq 一次往返完成「限流判定 + 幂等判定 + 发号」(方向 C:3 RTT → 1 RTT)。
 // deduped=true 表示命中幂等,此时 seq 无意义、调用方应返回首次结果。
 // 脚本失败时**整体回退**到三段式(坑4),不在脚本失败后只补做其中一步。
-func AllocSeq(ctx context.Context, convID string, senderID int64, clientMsgID string) (int64, bool, error) {
+func AllocSeq(ctx context.Context, convID string, senderID int64, clientMsgID string) (seq int64, deduped bool, err error) {
+	ctx, span := observability.Tracer().Start(ctx, "biz.alloc_seq",
+		trace.WithAttributes(
+			attribute.String("conversation_id", convID),
+			attribute.String("client_msg_id", clientMsgID),
+			attribute.Bool("alloc.fallback", AllocFallbackEnabled()),
+		),
+	)
+	defer func() {
+		span.SetAttributes(
+			attribute.Int64("alloc.seq", seq),
+			attribute.Bool("alloc.deduped", deduped),
+		)
+		if err != nil && !errors.Is(err, ErrConvRateLimited) {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
 	if AllocFallbackEnabled() {
 		// 回退模式:限流由 handleUplink 前置判定(429 语义保持在原位置)
 		return allocThreeSteps(ctx, convID, senderID, clientMsgID)
@@ -288,6 +311,7 @@ func AllocSeq(ctx context.Context, convID string, senderID int64, clientMsgID st
 	}
 	switch {
 	case r[0] == 1:
+		span.SetAttributes(attribute.Bool("alloc.rate_limited", true))
 		return 0, false, ErrConvRateLimited
 	case r[1] == 1:
 		return 0, true, nil
@@ -301,7 +325,7 @@ func AllocSeq(ctx context.Context, convID string, senderID int64, clientMsgID st
 	if err != nil {
 		return 0, false, err
 	}
-	seq, err := seqLua.Run(ctx, db.Redis(), []string{seqKey(convID)}, init).Int64()
+	seq, err = seqLua.Run(ctx, db.Redis(), []string{seqKey(convID)}, init).Int64()
 	if err != nil {
 		return 0, false, err
 	}
@@ -331,7 +355,21 @@ var (
 )
 
 // CheckIdempotency 查幂等缓存:命中返回 true(调用方查库取首次结果,不再 INCR/INSERT)。
-func CheckIdempotency(ctx context.Context, convID string, senderID int64, clientMsgID string) (bool, error) {
+func CheckIdempotency(ctx context.Context, convID string, senderID int64, clientMsgID string) (hit bool, err error) {
+	ctx, span := observability.Tracer().Start(ctx, "biz.idempotency.check",
+		trace.WithAttributes(
+			attribute.String("conversation_id", convID),
+			attribute.String("client_msg_id", clientMsgID),
+		),
+	)
+	defer func() {
+		span.SetAttributes(attribute.Bool("idempotent.hit", hit))
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
 	key := idemKey(convID, senderID, clientMsgID)
 	if _, ok := idemLocal.Load(key); ok {
 		return true, nil
@@ -345,6 +383,13 @@ func CheckIdempotency(ctx context.Context, convID string, senderID int64, client
 
 // MarkIdempotent 写入幂等缓存(SET NX + 短 TTL;命中失败(已存在)也视为成功)。
 func MarkIdempotent(ctx context.Context, convID string, senderID int64, clientMsgID string) {
+	ctx, span := observability.Tracer().Start(ctx, "biz.idempotency.mark",
+		trace.WithAttributes(
+			attribute.String("conversation_id", convID),
+			attribute.String("client_msg_id", clientMsgID),
+		),
+	)
+	defer span.End()
 	key := idemKey(convID, senderID, clientMsgID)
 	_ = db.Redis().SetNX(ctx, key, "1", 5*time.Minute).Err()
 	idemLocal.Store(key, struct{}{})

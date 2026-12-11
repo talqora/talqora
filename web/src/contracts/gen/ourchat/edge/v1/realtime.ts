@@ -38,6 +38,8 @@ export interface UplinkFrame {
   clientMsgId: string;
   /** 信封 JSON:{"type":"message.send","data":{...}} */
   rawFrame: Uint8Array;
+  /** W3C Trace Context:gateway 每帧注入,biz 提取后建 biz.uplink span */
+  traceparent: string;
 }
 
 /**
@@ -85,6 +87,8 @@ export interface DownlinkFrame {
   rawFrame: Uint8Array;
   /** 投递关联号(问题 04):miss 原样带回,供业务层定位是哪次投递漏了 */
   traceId: string;
+  /** W3C Trace Context:biz 注入,gateway 提取后建 gateway.downlink span */
+  traceparent: string;
 }
 
 /**

@@ -1,5 +1,8 @@
 # 监测平台落地与首轮端到端(E2E)观测
 
+> **历史文档（Node 时代）**：当前可观测性标准（Metrics/Traces/Logs/Profiles）与 OTel/Tempo 实施见
+> [`性能观测与排查标准方案.md`](./性能观测与排查标准方案.md)；本文仅作历史记录，其中 `server/`、socket.io 等已下线。
+>
 > 分支 `feat/perf-monitoring`。本文记录监测平台已实现的组件、一次真实 docker E2E 的过程与实测数据、
 > 以及从数据里读出的关键结论与坑。数据均为**真实压测采集**,非估算。
 

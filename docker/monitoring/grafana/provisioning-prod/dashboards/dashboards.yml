@@ -1,0 +1,27 @@
+# 生产 compose 挂载：overview + tracing/logs/slo 看板。
+apiVersion: 1
+
+providers:
+  # 与生产共享的 overview 看板
+  - name: talqora
+    orgId: 1
+    folder: 'Talqora'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false
+
+  # 观测面：tracing / logs / slo
+  - name: talqora-observability
+    orgId: 1
+    folder: 'Talqora'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards-observability
+      foldersFromFilesStructure: false

@@ -75,7 +75,7 @@ func (h *Hub) NewConn(userID int64, deviceID, socketID string, ws *websocket.Con
 		deviceID: deviceID,
 		socketID: socketID,
 		ws:       ws,
-		send:     make(chan []byte, h.sendBuffer),
+		send:     make(chan outboundFrame, h.sendBuffer),
 		hub:      h,
 		closed:   make(chan struct{}),
 		sem:      make(chan struct{}, inflightLimit),
@@ -127,7 +127,7 @@ func (h *Hub) unregister(c *Conn) {
 // 二者语义互斥(由上游保证不同时非空);任一连接 send 缓冲打满即逐出该慢消费者(背压),
 // 但不影响同用户其它正常连接。
 // 返回 true 表示至少投递到一条本地连接;false 表示本副本无该用户连接(问题 04:触发 NACK)。
-func (h *Hub) RouteToUser(userID int64, targetDeviceID, exceptDeviceID string, payload []byte) bool {
+func (h *Hub) RouteToUser(ctx context.Context, userID int64, targetDeviceID, exceptDeviceID string, payload []byte) bool {
 	h.mu.RLock()
 	devices := h.conns[userID]
 	targets := make([]*Conn, 0, len(devices))
@@ -148,7 +148,7 @@ func (h *Hub) RouteToUser(userID int64, targetDeviceID, exceptDeviceID string, p
 	}
 	delivered := false
 	for _, c := range targets {
-		if c.enqueue(payload) {
+		if c.enqueue(ctx, payload) {
 			metrics.Downlink.WithLabelValues("delivered").Inc()
 			delivered = true
 		} else {

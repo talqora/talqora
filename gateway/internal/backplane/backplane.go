@@ -16,9 +16,12 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/gateway/internal/hub"
 	"github.com/our-chat/gateway/internal/metrics"
+	"github.com/our-chat/gateway/internal/observability"
 )
 
 const channel = "gw:downlink"
@@ -28,6 +31,7 @@ type downlinkMsg struct {
 	Frame          json.RawMessage `json:"frame"`
 	TargetDeviceID string          `json:"targetDeviceId"`
 	ExceptDeviceID string          `json:"exceptDeviceId"`
+	Traceparent    string          `json:"traceparent,omitempty"`
 }
 
 // Run 订阅下行频道并阻塞分发,直到 ctx 取消。订阅连接独立于命令连接(订阅态不能发普通命令)。
@@ -55,9 +59,21 @@ func Run(ctx context.Context, rdb *redis.Client, h *hub.Hub, log *slog.Logger) e
 			// 计时窗口:从此刻(已解出本条下行帧)到 RouteToUser 把它投进目标连接 send channel 为止。
 			// RouteToUser 内部对该用户在本副本的每条连接都做 enqueue(非阻塞 channel 写),
 			// 这里量的是"路由 + 入队"这一段,不含客户端后续真正读走/写到 socket 的耗时。
+			ctx := observability.ExtractTraceparent(context.Background(), dm.Traceparent)
+			ctx, span := observability.Tracer().Start(ctx, "gateway.downlink",
+				trace.WithSpanKind(trace.SpanKindConsumer),
+				trace.WithAttributes(
+					attribute.Int64("user_id", dm.UserID),
+					attribute.String("target_device_id", dm.TargetDeviceID),
+					attribute.String("except_device_id", dm.ExceptDeviceID),
+					attribute.String("downlink.channel", "pubsub"),
+				),
+			)
 			start := time.Now()
-			h.RouteToUser(dm.UserID, dm.TargetDeviceID, dm.ExceptDeviceID, dm.Frame)
-			metrics.DownlinkDuration.Observe(time.Since(start).Seconds())
+			delivered := h.RouteToUser(ctx, dm.UserID, dm.TargetDeviceID, dm.ExceptDeviceID, dm.Frame)
+			span.SetAttributes(attribute.Bool("gateway.delivered", delivered))
+			span.End()
+			metrics.ObserveDownlinkWithExemplar(ctx, time.Since(start).Seconds())
 		}
 	}
 }

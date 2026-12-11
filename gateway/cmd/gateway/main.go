@@ -8,36 +8,43 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"net"
 	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/gateway/internal/backplane"
 	"github.com/our-chat/gateway/internal/config"
 	edgev1 "github.com/our-chat/gateway/internal/contracts/gen/ourchat/edge/v1"
 	"github.com/our-chat/gateway/internal/hub"
+	"github.com/our-chat/gateway/internal/logx"
 	"github.com/our-chat/gateway/internal/mailbox"
 	"github.com/our-chat/gateway/internal/metrics"
+	"github.com/our-chat/gateway/internal/observability"
 	"github.com/our-chat/gateway/internal/presence"
 	"github.com/our-chat/gateway/internal/upstream"
 	"github.com/our-chat/gateway/internal/ws"
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	log := logx.Init()
 
 	cfg, err := config.Load()
 	if err != nil {
 		log.Error("配置装载失败", "err", err)
 		os.Exit(1)
 	}
+	log = log.With("replica", cfg.ReplicaID)
 
 	opt, err := redis.ParseURL(cfg.RedisURL)
 	if err != nil {
@@ -51,10 +58,56 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// OpenTelemetry:观测栈不可用时只降级为 no-op,不影响网关启动。
+	if shutdown, terr := observability.Init(ctx, "our-chat-gateway", cfg.ReplicaID); terr != nil {
+		log.Warn("OpenTelemetry 初始化失败,降级为 no-op", "err", terr)
+	} else {
+		defer func() {
+			sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = shutdown(sctx)
+		}()
+	}
+
+	// pprof 仅显式配置时开启，且必须绑定 loopback；生产不要对公网暴露。
+	if addr := strings.TrimSpace(os.Getenv("GATEWAY_PPROF_ADDR")); addr != "" {
+		host, _, herr := net.SplitHostPort(addr)
+		ip := net.ParseIP(host)
+		if herr != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
+			log.Warn("pprof 地址非 loopback，拒绝启动", "addr", addr)
+		} else {
+			go func() {
+				log.Warn("pprof 监听(仅调试)", "addr", addr)
+				if err := http.ListenAndServe(addr, nil); err != nil {
+					log.Warn("pprof 退出", "addr", addr, "err", err)
+				}
+			}()
+		}
+	}
+
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		log.Error("Redis 不可达", "err", err)
 		os.Exit(1)
 	}
+
+	// Redis 连接池状态:presence 容量分析的核心证据(pool 默认 10×GOMAXPROCS)。
+	go func() {
+		t := time.NewTicker(5 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				s := rdb.PoolStats()
+				metrics.RedisPoolConns.WithLabelValues("total").Set(float64(s.TotalConns))
+				metrics.RedisPoolConns.WithLabelValues("idle").Set(float64(s.IdleConns))
+				metrics.RedisPoolConns.WithLabelValues("stale").Set(float64(s.StaleConns))
+				metrics.RedisPoolMisses.Set(float64(s.Misses))
+				metrics.RedisPoolTimeouts.Set(float64(s.Timeouts))
+			}
+		}
+	}()
 
 	reg := presence.New(rdb, cfg.HeartbeatTimeout, cfg.ReplicaID)
 
@@ -113,7 +166,7 @@ func main() {
 	// 网关只承担长连接(/ws)与自身可观测端点,这样它的重启不影响 HTTP 面。
 	// (容器探针在网关侧由 /healthz 承接;客户端侧的 /health 由 biz 提供。)
 
-	srv := &http.Server{Addr: cfg.Addr, Handler: mux}
+	srv := &http.Server{Addr: cfg.Addr, Handler: observability.HTTPMiddleware(mux)}
 	go func() {
 		log.Info("网关启动", "addr", cfg.Addr, "replica", cfg.ReplicaID, "maxConns", cfg.MaxConns)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -146,8 +199,20 @@ type downlinkRouter struct {
 }
 
 func (r *downlinkRouter) route(f *edgev1.DownlinkFrame) bool {
+	ctx := observability.ExtractTraceparent(context.Background(), f.Traceparent)
+	ctx, span := observability.Tracer().Start(ctx, "gateway.downlink",
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(
+			attribute.Int64("user_id", f.UserId),
+			attribute.String("downlink.channel", "grpc"),
+		),
+	)
+	defer span.End()
 	if h := r.h.Load(); h != nil {
-		return h.RouteToUser(f.UserId, f.TargetDeviceId, f.ExceptDeviceId, f.RawFrame)
+		ok := h.RouteToUser(ctx, f.UserId, f.TargetDeviceId, f.ExceptDeviceId, f.RawFrame)
+		span.SetAttributes(attribute.Bool("gateway.delivered", ok))
+		return ok
 	}
+	span.SetAttributes(attribute.Bool("gateway.delivered", false))
 	return false // hub 未就绪:视为未命中,触发 NACK
 }

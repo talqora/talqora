@@ -158,6 +158,7 @@ type UplinkFrame struct {
 	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	ClientMsgId   string                 `protobuf:"bytes,3,opt,name=client_msg_id,json=clientMsgId,proto3" json:"client_msg_id,omitempty"` // 幂等键(重发复用;服务端 (conversation_id, sender_id, client_msg_id) 唯一约束兜底)
 	RawFrame      []byte                 `protobuf:"bytes,4,opt,name=raw_frame,json=rawFrame,proto3" json:"raw_frame,omitempty"`            // 信封 JSON:{"type":"message.send","data":{...}}
+	Traceparent   string                 `protobuf:"bytes,5,opt,name=traceparent,proto3" json:"traceparent,omitempty"`                      // W3C Trace Context:gateway 每帧注入,biz 提取后建 biz.uplink span
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -218,6 +219,13 @@ func (x *UplinkFrame) GetRawFrame() []byte {
 		return x.RawFrame
 	}
 	return nil
+}
+
+func (x *UplinkFrame) GetTraceparent() string {
+	if x != nil {
+		return x.Traceparent
+	}
+	return ""
 }
 
 // 上行确认:按 client_msg_id 关联回投给发送方连接。
@@ -391,6 +399,7 @@ type DownlinkFrame struct {
 	ExceptDeviceId string                 `protobuf:"bytes,3,opt,name=except_device_id,json=exceptDeviceId,proto3" json:"except_device_id,omitempty"` // 非空:投除指定设备外的全部连接(read.sync);与 target 互斥
 	RawFrame       []byte                 `protobuf:"bytes,4,opt,name=raw_frame,json=rawFrame,proto3" json:"raw_frame,omitempty"`                     // 客户端最终收到的 WS 帧信封 JSON
 	TraceId        string                 `protobuf:"bytes,5,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`                        // 投递关联号(问题 04):miss 原样带回,供业务层定位是哪次投递漏了
+	Traceparent    string                 `protobuf:"bytes,6,opt,name=traceparent,proto3" json:"traceparent,omitempty"`                               // W3C Trace Context:biz 注入,gateway 提取后建 gateway.downlink span
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -460,6 +469,13 @@ func (x *DownlinkFrame) GetTraceId() string {
 	return ""
 }
 
+func (x *DownlinkFrame) GetTraceparent() string {
+	if x != nil {
+		return x.Traceparent
+	}
+	return ""
+}
+
 // 下行投递未命中:网关收到 DownlinkFrame 但本副本无该用户连接时回给业务层(问题 04)。
 // 语义仅为"补投信号"(发送方早已收到 ack),业务层据此清 pending 并回退 pub/sub,不回滚。
 type DownlinkMiss struct {
@@ -525,12 +541,13 @@ const file_ourchat_edge_v1_realtime_proto_rawDesc = "" +
 	"\x06closed\x18\x03 \x01(\v2\x1b.ourchat.edge.v1.ConnClosedH\x00R\x06closed\x12<\n" +
 	"\bdownlink\x18\x04 \x01(\v2\x1e.ourchat.edge.v1.DownlinkFrameH\x00R\bdownlink\x123\n" +
 	"\x04miss\x18\x05 \x01(\v2\x1d.ourchat.edge.v1.DownlinkMissH\x00R\x04missB\x06\n" +
-	"\x04kind\"\x84\x01\n" +
+	"\x04kind\"\xa6\x01\n" +
 	"\vUplinkFrame\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\"\n" +
 	"\rclient_msg_id\x18\x03 \x01(\tR\vclientMsgId\x12\x1b\n" +
-	"\traw_frame\x18\x04 \x01(\fR\brawFrame\"\xdb\x01\n" +
+	"\traw_frame\x18\x04 \x01(\fR\brawFrame\x12 \n" +
+	"\vtraceparent\x18\x05 \x01(\tR\vtraceparent\"\xdb\x01\n" +
 	"\tUplinkAck\x12\"\n" +
 	"\rclient_msg_id\x18\x01 \x01(\tR\vclientMsgId\x12\x0e\n" +
 	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x10\n" +
@@ -543,13 +560,14 @@ const file_ourchat_edge_v1_realtime_proto_rawDesc = "" +
 	"\n" +
 	"ConnClosed\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\xb4\x01\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\xd6\x01\n" +
 	"\rDownlinkFrame\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12(\n" +
 	"\x10target_device_id\x18\x02 \x01(\tR\x0etargetDeviceId\x12(\n" +
 	"\x10except_device_id\x18\x03 \x01(\tR\x0eexceptDeviceId\x12\x1b\n" +
 	"\traw_frame\x18\x04 \x01(\fR\brawFrame\x12\x19\n" +
-	"\btrace_id\x18\x05 \x01(\tR\atraceId\"B\n" +
+	"\btrace_id\x18\x05 \x01(\tR\atraceId\x12 \n" +
+	"\vtraceparent\x18\x06 \x01(\tR\vtraceparent\"B\n" +
 	"\fDownlinkMiss\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId2P\n" +

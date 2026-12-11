@@ -1,0 +1,90 @@
+# our-chat 观测面告警规则（dev/prod 基线）。
+# 规则本身由生产 Prometheus 加载；外部通知需在 Alertmanager 接企微/邮件/Slack。
+groups:
+  - name: ourchat-observability
+    rules:
+      - alert: OurChatGatewayUplinkP99High
+        expr: histogram_quantile(0.99, sum by (le) (rate(gateway_uplink_duration_seconds_bucket{job="our-chat-gateway"}[5m]))) > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: gateway
+        annotations:
+          summary: "gateway 上行 P99 > 1s"
+          description: "gateway_uplink_duration_seconds P99 持续 5m 超过 1s，先看 Tempo 慢 trace 与 DB 池等待。"
+
+      - alert: OurChatMessageErrorRateHigh
+        expr: |
+          sum(rate(server_message_out_total{job="our-chat-biz",result="error"}[5m]))
+          /
+          clamp_min(sum(rate(server_message_out_total{job="our-chat-biz"}[5m])), 0.001)
+          > 0.01
+        for: 5m
+        labels:
+          severity: critical
+          service: biz
+        annotations:
+          summary: "消息错误率 > 1%"
+          description: "biz 消息成功率下降；按 trace_id 查 Tempo，并检查 DB/Redis/限流。"
+
+      - alert: OurChatPresenceOperationErrors
+        expr: sum(rate(gateway_presence_operations_total{job="our-chat-gateway",result="error"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: gateway
+        annotations:
+          summary: "presence 操作错误速率 > 1/s"
+          description: "register/refresh/remove 失败；检查 Redis 池、网络与 presence 容量。"
+
+      - alert: OurChatDBPoolWaitHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le, pool) (rate(db_pool_acquire_duration_seconds_bucket{job="our-chat-biz"}[5m])))
+          > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          service: biz
+        annotations:
+          summary: "DB 取连接 P95 > 100ms"
+          description: "写池排队；检查 DB 慢查询、连接池大小与事务持有时间。"
+
+      - alert: OurChatRedisErrors
+        expr: sum(rate(redis_errors_total{job="our-chat-biz"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: biz
+        annotations:
+          summary: "Redis 命令错误"
+          description: "检查 Redis 可用性、连接池与脚本错误。"
+
+      - alert: OurChatTempoDown
+        expr: up{job="tempo"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: tempo
+        annotations:
+          summary: "Tempo 不可达"
+          description: "trace 查询/写入受影响；检查 Tempo 容器、对象存储/磁盘与端口。"
+
+      - alert: OurChatLokiDown
+        expr: up{job="loki"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: loki
+        annotations:
+          summary: "Loki 不可达"
+          description: "日志查询/采集受影响；检查 Loki 容器、存储与端口。"
+
+      - alert: OurChatOtelCollectorDown
+        expr: up{job="otel-collector"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: otel-collector
+        annotations:
+          summary: "OTel Collector 不可达"
+          description: "trace/log 管道受影响；检查 Collector 容器、配置与队列。"

@@ -15,9 +15,13 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/our-chat/biz/internal/config"
 	"github.com/our-chat/biz/internal/metrics"
+	"github.com/our-chat/biz/internal/observability"
 )
 
 var pgPool *pgxpool.Pool
@@ -179,6 +183,26 @@ func NewS3(cfg config.S3Config) (*minio.Client, error) {
 // PG 返回全局写库连接池(供各 service 使用)。
 func PG() *pgxpool.Pool { return pgPool }
 
+// AcquireWrite 从写池取一条连接,并把「池排队等待」单独记成 db.pool.acquire span。
+// pgx 的 QueryTracer 从查询开始才计时,拿不到 acquire 等待;热点落库路径显式经过这里,
+// trace 里才能把「等连接」和「执行 SQL」分开看。
+func AcquireWrite(ctx context.Context) (*pgxpool.Conn, error) {
+	ctx, span := observability.Tracer().Start(ctx, "db.pool.acquire",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("db.pool", "write")),
+	)
+	defer span.End()
+	start := time.Now()
+	conn, err := pgPool.Acquire(ctx)
+	metrics.ObserveDBPoolAcquire("write", time.Since(start).Seconds())
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+	return conn, nil
+}
+
 // RO 返回只读池。未配置 PG_READONLY_URL 时是"同库不同池"(仍与写库同实例):
 // 目的不是扩容,而是让慢读不占用写池连接(PG_RO_ISOLATION=0 可回退到共用写池做 A/B)。
 // 注意:写后读(seq 装载、幂等回查、权限校验)必须走 PG(),不能走 RO()。
@@ -203,23 +227,51 @@ type queryTracer struct{}
 
 var tableRe = regexp.MustCompile(`(?i)(?:from|into|update)\s+["]?([a-z_][a-z0-9_]*)`)
 
+func isTxControlSQL(sql string) bool {
+	s := strings.ToUpper(strings.TrimSpace(sql))
+	return strings.HasPrefix(s, "BEGIN") ||
+		strings.HasPrefix(s, "COMMIT") ||
+		strings.HasPrefix(s, "ROLLBACK") ||
+		strings.HasPrefix(s, "SAVEPOINT") ||
+		strings.HasPrefix(s, "RELEASE SAVEPOINT")
+}
+
 func (t *queryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	ctx, _ = observability.Tracer().Start(ctx, "db.query",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("db.system", "postgresql")),
+	)
 	ctx = context.WithValue(ctx, queryStartKey{}, time.Now())
 	return context.WithValue(ctx, querySQLKey{}, data.SQL)
 }
 
-func (t *queryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+func (t *queryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
 	start, _ := ctx.Value(queryStartKey{}).(time.Time)
 	if start.IsZero() {
 		return
 	}
+	sql, _ := ctx.Value(querySQLKey{}).(string)
 	model := "raw"
-	if sql, _ := ctx.Value(querySQLKey{}).(string); sql != "" {
+	if sql != "" {
 		if m := tableRe.FindStringSubmatch(sql); m != nil {
 			model = strings.ToLower(m[1])
 		}
 	}
-	metrics.ObserveDbQuery(model, "query", time.Since(start).Seconds())
+	// BEGIN/COMMIT/ROLLBACK 不是业务查询；只保留 span，不写入 db_query_duration_seconds，
+	// 否则显式事务会把查询耗时 P99 污染成“事务开销”。
+	if !isTxControlSQL(sql) {
+		metrics.ObserveDbQuery(model, "query", time.Since(start).Seconds())
+	}
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("db.operation", "query"),
+		attribute.String("db.sql.table", model),
+	)
+	if data.Err != nil {
+		span.RecordError(data.Err)
+		span.SetStatus(codes.Error, data.Err.Error())
+	}
+	span.End()
 }
 
 type queryStartKey struct{}

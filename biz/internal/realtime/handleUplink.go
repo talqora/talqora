@@ -4,9 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/our-chat/biz/internal/metrics"
+	"github.com/our-chat/biz/internal/observability"
 	"github.com/our-chat/biz/internal/service"
 )
 
@@ -104,7 +110,7 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkCon
 	metrics.MessageInTotal.Inc()
 	start := time.Now()
 	defer func() {
-		metrics.MessageDuration.Observe(time.Since(start).Seconds())
+		metrics.ObserveWithExemplar(ctx, metrics.MessageDuration, time.Since(start).Seconds())
 	}()
 
 	// 正文业务上限(问题 03):在限流/幂等/发号之前拒绝,避免超长消息白占 seq。
@@ -128,9 +134,21 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkCon
 	}
 
 	senderID := uctx.UserID
-	participants, err := service.GetConversationMembers(ctx, in.ConversationID, senderID)
+	mctx, mspan := observability.Tracer().Start(ctx, "biz.members",
+		trace.WithAttributes(attribute.String("conversation_id", in.ConversationID)))
+	participants, err := service.GetConversationMembers(mctx, in.ConversationID, senderID)
+	if err != nil {
+		mspan.RecordError(err)
+		mspan.SetStatus(codes.Error, err.Error())
+	}
+	mspan.End()
 	if err != nil {
 		metrics.MessageOutTotal.WithLabelValues("error").Inc()
+		slog.ErrorContext(ctx, "查询会话成员失败",
+			"conversation_id", in.ConversationID,
+			"client_msg_id", in.ClientMsgID,
+			"err", err,
+		)
 		return UplinkResult{Status: 500, Body: map[string]any{
 			"type": "message.error", "data": map[string]any{"message": "消息发送失败", "clientMsgId": in.ClientMsgID},
 		}}
@@ -156,6 +174,11 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkCon
 			}}
 		}
 		metrics.MessageOutTotal.WithLabelValues("error").Inc()
+		slog.ErrorContext(ctx, "消息落库失败",
+			"conversation_id", in.ConversationID,
+			"client_msg_id", in.ClientMsgID,
+			"err", err,
+		)
 		return UplinkResult{Status: 500, Body: map[string]any{
 			"type": "message.error", "data": map[string]any{"message": "消息发送失败", "clientMsgId": in.ClientMsgID},
 		}}
@@ -163,11 +186,14 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkCon
 	metrics.MessageOutTotal.WithLabelValues("ok").Inc()
 
 	// 去重命中不重复扇出
+	fctx, fspan := observability.Tracer().Start(ctx, "biz.fanout",
+		trace.WithAttributes(attribute.String("conversation_id", in.ConversationID)))
+	defer fspan.End()
 	if !res.Deduped {
 		isGroup := len(in.ConversationID) > 0 && in.ConversationID[0] == 'g'
 		targets := map[int64]bool{}
 		if isGroup {
-			online, ferr := service.FilterOnline(ctx, participants)
+			online, ferr := service.FilterOnline(fctx, participants)
 			if ferr != nil {
 				metrics.MessageOutTotal.WithLabelValues("error").Inc()
 				return UplinkResult{Status: 500, Body: map[string]any{
@@ -184,19 +210,19 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkCon
 		for uid := range targets {
 			targetIDs = append(targetIDs, uid)
 		}
-		service.FanoutDownlink(ctx, targetIDs, "receiveMessage", res.Message)
+		service.FanoutDownlink(fctx, targetIDs, "receiveMessage", res.Message)
 
 		mentioned := service.ParseMentionIDs(in.Mentions, participants)
 		if len(mentioned) > 0 {
-			if err := service.MarkMentions(ctx, in.ConversationID, res.Message.Seq, mentioned); err != nil {
+			if err := service.MarkMentions(fctx, in.ConversationID, res.Message.Seq, mentioned); err != nil {
 				logWarn("markMentions 失败", err)
 			}
-			onlineMentioned, _ := service.FilterOnline(ctx, mentioned)
+			onlineMentioned, _ := service.FilterOnline(fctx, mentioned)
 			mentionIDs := make([]int64, 0, len(onlineMentioned))
 			for uid := range onlineMentioned {
 				mentionIDs = append(mentionIDs, uid)
 			}
-			service.FanoutDownlink(ctx, mentionIDs, "mention", map[string]any{
+			service.FanoutDownlink(fctx, mentionIDs, "mention", map[string]any{
 				"conversationId": in.ConversationID,
 				"seq":            res.Message.Seq,
 				"serverMsgId":    res.Message.ID,
