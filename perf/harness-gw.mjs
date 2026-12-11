@@ -10,7 +10,12 @@
 //
 // 用法:BASE=http://localhost:3007 GW=ws://localhost:8090/ws CONNS=100 RATE=5 DURATION=20 RAMP=25 node harness-gw.mjs
 import WebSocket from 'ws';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
+
+// 客户端 W3C traceparent：让 gateway 把 message.send 接进同一条 trace。
+function makeTraceparent() {
+  return `00-${randomBytes(16).toString('hex')}-${randomBytes(8).toString('hex')}-01`;
+}
 
 // ---------------- 配置(全部走环境变量,与旧 harness 对齐) ----------------
 const BASE = process.env.BASE || 'http://localhost:3007';
@@ -321,6 +326,7 @@ class GwClient {
         resolve,
         reject,
       };
+      const traceparent = makeTraceparent();
       const sendNow = () => {
         if (!this.isOpen()) {
           if (this.pending.get(payload.clientMsgId) === entry) this.pending.delete(payload.clientMsgId);
@@ -331,7 +337,7 @@ class GwClient {
         // 竞态防护:ack 恰在上轮 timer 触发前后到达,pending 已被收敛,不得重发(对齐 wsClient.ts)
         if (this.pending.get(payload.clientMsgId) !== entry) return;
         try {
-          this.ws.send(JSON.stringify({ type: 'message.send', data: payload }));
+          this.ws.send(JSON.stringify({ type: 'message.send', data: payload, traceparent }));
         } catch (e) {
           this.pending.delete(payload.clientMsgId);
           bumpError('send_error');

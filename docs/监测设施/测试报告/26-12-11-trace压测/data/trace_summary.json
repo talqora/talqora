@@ -1,0 +1,1016 @@
+{
+  "s0_on_r1": {
+    "params": {
+      "CONNS": 50,
+      "RATE": 2,
+      "DURATION": 15,
+      "RAMP": 10
+    },
+    "rttMs": {
+      "p50": 14,
+      "p95": 23,
+      "p99": 31,
+      "p999": 35,
+      "min": 8,
+      "max": 35,
+      "n": 1450
+    },
+    "sent": 1450,
+    "ack": 1450,
+    "errors": {},
+    "trace_fetched": 550,
+    "trace_complete_rate": 1.0,
+    "trace_analyzed_complete": 550,
+    "trace_root_ms": {
+      "n": 550,
+      "p50": 14.258,
+      "p95": 29.204,
+      "p99": 31.565,
+      "min": 8.438,
+      "max": 34.443
+    },
+    "stage_share": [
+      {
+        "stage": "redis.pipeline",
+        "median_share_of_root": 0.3277
+      },
+      {
+        "stage": "db.query",
+        "median_share_of_root": 0.2709
+      },
+      {
+        "stage": "redis.evalsha",
+        "median_share_of_root": 0.1781
+      },
+      {
+        "stage": "redis.set",
+        "median_share_of_root": 0.154
+      },
+      {
+        "stage": "gateway.message.forward",
+        "median_share_of_root": 0.028
+      },
+      {
+        "stage": "gateway.downlink.write",
+        "median_share_of_root": 0.0022
+      }
+    ],
+    "slow_fast": [
+      {
+        "stage": "db.pool.acquire",
+        "fast_median_ms": 0.002,
+        "slow_median_ms": 11.838,
+        "delta_ms": 11.836
+      },
+      {
+        "stage": "db.query",
+        "fast_median_ms": 3.128,
+        "slow_median_ms": 6.991,
+        "delta_ms": 3.863
+      },
+      {
+        "stage": "redis.evalsha",
+        "fast_median_ms": 2.044,
+        "slow_median_ms": 3.045,
+        "delta_ms": 1.001
+      },
+      {
+        "stage": "redis.pipeline",
+        "fast_median_ms": 3.881,
+        "slow_median_ms": 4.484,
+        "delta_ms": 0.603
+      },
+      {
+        "stage": "redis.set",
+        "fast_median_ms": 1.778,
+        "slow_median_ms": 2.364,
+        "delta_ms": 0.586
+      },
+      {
+        "stage": "biz.idempotency.mark",
+        "fast_median_ms": 0.005,
+        "slow_median_ms": 0.021,
+        "delta_ms": 0.016
+      }
+    ],
+    "stage_self_key": {
+      "db.pool.acquire": {
+        "n": 550,
+        "p50": 0.003,
+        "p95": 8.478,
+        "p99": 17.935,
+        "min": 0.001,
+        "max": 20.139
+      },
+      "db.query": {
+        "n": 550,
+        "p50": 3.407,
+        "p95": 7.908,
+        "p99": 11.383,
+        "min": 1.525,
+        "max": 14.457
+      },
+      "redis.pipeline": {
+        "n": 550,
+        "p50": 4.005,
+        "p95": 6.676,
+        "p99": 8.357,
+        "min": 2.175,
+        "max": 10.374
+      },
+      "redis.evalsha": {
+        "n": 550,
+        "p50": 2.294,
+        "p95": 3.559,
+        "p99": 5.457,
+        "min": 1.076,
+        "max": 8.099
+      },
+      "redis.set": {
+        "n": 550,
+        "p50": 1.994,
+        "p95": 3.584,
+        "p99": 4.411,
+        "min": 0.899,
+        "max": 7.995
+      },
+      "biz.persist_message": {
+        "n": 550,
+        "p50": 0.011,
+        "p95": 0.049,
+        "p99": 0.124,
+        "min": 0.005,
+        "max": 0.47
+      },
+      "biz.alloc_seq": {
+        "n": 550,
+        "p50": 0.012,
+        "p95": 0.042,
+        "p99": 0.131,
+        "min": 0.004,
+        "max": 0.516
+      },
+      "gateway.message.forward": {
+        "n": 550,
+        "p50": 0.349,
+        "p95": 0.702,
+        "p99": 1.389,
+        "min": 0.135,
+        "max": 2.988
+      },
+      "gateway.downlink.write": {
+        "n": 550,
+        "p50": 0.026,
+        "p95": 0.052,
+        "p99": 0.165,
+        "min": 0.011,
+        "max": 0.256
+      }
+    }
+  },
+  "s1_on_r1": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "rttMs": {
+      "p50": 18,
+      "p95": 29,
+      "p99": 77,
+      "p999": 144,
+      "min": 8,
+      "max": 166,
+      "n": 19800
+    },
+    "sent": 19800,
+    "ack": 19800,
+    "errors": {},
+    "trace_fetched": 698,
+    "trace_complete_rate": 1.0,
+    "trace_analyzed_complete": 698,
+    "trace_root_ms": {
+      "n": 698,
+      "p50": 17.257,
+      "p95": 25.975,
+      "p99": 46.991,
+      "min": 8.892,
+      "max": 75.959
+    },
+    "stage_share": [
+      {
+        "stage": "db.query",
+        "median_share_of_root": 0.313
+      },
+      {
+        "stage": "redis.pipeline",
+        "median_share_of_root": 0.27
+      },
+      {
+        "stage": "redis.evalsha",
+        "median_share_of_root": 0.1604
+      },
+      {
+        "stage": "redis.set",
+        "median_share_of_root": 0.1146
+      },
+      {
+        "stage": "gateway.message.forward",
+        "median_share_of_root": 0.0288
+      },
+      {
+        "stage": "gateway.downlink.write",
+        "median_share_of_root": 0.0019
+      }
+    ],
+    "slow_fast": [
+      {
+        "stage": "db.pool.acquire",
+        "fast_median_ms": 0.003,
+        "slow_median_ms": 15.893,
+        "delta_ms": 15.89
+      },
+      {
+        "stage": "db.query",
+        "fast_median_ms": 3.987,
+        "slow_median_ms": 5.492,
+        "delta_ms": 1.505
+      },
+      {
+        "stage": "redis.evalsha",
+        "fast_median_ms": 2.099,
+        "slow_median_ms": 3.164,
+        "delta_ms": 1.065
+      },
+      {
+        "stage": "redis.pipeline",
+        "fast_median_ms": 3.639,
+        "slow_median_ms": 4.357,
+        "delta_ms": 0.718
+      },
+      {
+        "stage": "redis.set",
+        "fast_median_ms": 1.57,
+        "slow_median_ms": 1.85,
+        "delta_ms": 0.28
+      },
+      {
+        "stage": "gateway.message.forward",
+        "fast_median_ms": 0.388,
+        "slow_median_ms": 0.541,
+        "delta_ms": 0.153
+      }
+    ],
+    "stage_self_key": {
+      "db.pool.acquire": {
+        "n": 698,
+        "p50": 4.367,
+        "p95": 12.841,
+        "p99": 22.669,
+        "min": 0.001,
+        "max": 40.338
+      },
+      "db.query": {
+        "n": 698,
+        "p50": 3.986,
+        "p95": 7.905,
+        "p99": 16.856,
+        "min": 1.712,
+        "max": 21.984
+      },
+      "redis.pipeline": {
+        "n": 698,
+        "p50": 3.54,
+        "p95": 5.278,
+        "p99": 7.666,
+        "min": 1.578,
+        "max": 9.574
+      },
+      "redis.evalsha": {
+        "n": 698,
+        "p50": 2.274,
+        "p95": 3.757,
+        "p99": 6.537,
+        "min": 0.857,
+        "max": 7.824
+      },
+      "redis.set": {
+        "n": 698,
+        "p50": 1.646,
+        "p95": 2.631,
+        "p99": 3.701,
+        "min": 0.804,
+        "max": 8.397
+      },
+      "biz.persist_message": {
+        "n": 698,
+        "p50": 0.01,
+        "p95": 0.071,
+        "p99": 0.184,
+        "min": 0.005,
+        "max": 8.49
+      },
+      "biz.alloc_seq": {
+        "n": 698,
+        "p50": 0.009,
+        "p95": 0.034,
+        "p99": 0.164,
+        "min": 0.004,
+        "max": 0.615
+      },
+      "gateway.message.forward": {
+        "n": 698,
+        "p50": 0.409,
+        "p95": 0.919,
+        "p99": 1.629,
+        "min": 0.09,
+        "max": 2.511
+      },
+      "gateway.downlink.write": {
+        "n": 698,
+        "p50": 0.026,
+        "p95": 0.048,
+        "p99": 0.14,
+        "min": 0.01,
+        "max": 0.441
+      }
+    }
+  },
+  "s2_on_r1": {
+    "params": {
+      "CONNS": 300,
+      "RATE": 2,
+      "DURATION": 15,
+      "RAMP": 25
+    },
+    "rttMs": {
+      "p50": 39,
+      "p95": 62,
+      "p99": 108,
+      "p999": 159,
+      "min": 12,
+      "max": 162,
+      "n": 8700
+    },
+    "sent": 8700,
+    "ack": 8700,
+    "errors": {},
+    "trace_fetched": 500,
+    "trace_complete_rate": 1.0,
+    "trace_analyzed_complete": 500,
+    "trace_root_ms": {
+      "n": 500,
+      "p50": 39.949,
+      "p95": 64.645,
+      "p99": 148.389,
+      "min": 15.315,
+      "max": 160.808
+    },
+    "stage_share": [
+      {
+        "stage": "db.pool.acquire",
+        "median_share_of_root": 0.4399
+      },
+      {
+        "stage": "redis.pipeline",
+        "median_share_of_root": 0.1778
+      },
+      {
+        "stage": "db.query",
+        "median_share_of_root": 0.1373
+      },
+      {
+        "stage": "redis.evalsha",
+        "median_share_of_root": 0.1204
+      },
+      {
+        "stage": "redis.set",
+        "median_share_of_root": 0.0858
+      },
+      {
+        "stage": "gateway.message.forward",
+        "median_share_of_root": 0.0166
+      }
+    ],
+    "slow_fast": [
+      {
+        "stage": "db.pool.acquire",
+        "fast_median_ms": 11.498,
+        "slow_median_ms": 51.686,
+        "delta_ms": 40.188
+      },
+      {
+        "stage": "biz.alloc_seq",
+        "fast_median_ms": 0.009,
+        "slow_median_ms": 32.471,
+        "delta_ms": 32.462
+      },
+      {
+        "stage": "db.query",
+        "fast_median_ms": 3.775,
+        "slow_median_ms": 14.713,
+        "delta_ms": 10.938
+      },
+      {
+        "stage": "biz.persist_message",
+        "fast_median_ms": 0.01,
+        "slow_median_ms": 8.11,
+        "delta_ms": 8.1
+      },
+      {
+        "stage": "redis.evalsha",
+        "fast_median_ms": 3.119,
+        "slow_median_ms": 4.62,
+        "delta_ms": 1.501
+      },
+      {
+        "stage": "biz.downlink.fanout",
+        "fast_median_ms": 0.023,
+        "slow_median_ms": 0.032,
+        "delta_ms": 0.009
+      }
+    ],
+    "stage_self_key": {
+      "db.pool.acquire": {
+        "n": 500,
+        "p50": 25.032,
+        "p95": 46.324,
+        "p99": 60.452,
+        "min": 0.001,
+        "max": 69.666
+      },
+      "db.query": {
+        "n": 500,
+        "p50": 3.641,
+        "p95": 8.295,
+        "p99": 18.282,
+        "min": 1.939,
+        "max": 88.566
+      },
+      "redis.pipeline": {
+        "n": 500,
+        "p50": 4.903,
+        "p95": 6.725,
+        "p99": 8.434,
+        "min": 1.812,
+        "max": 11.626
+      },
+      "redis.evalsha": {
+        "n": 500,
+        "p50": 3.312,
+        "p95": 6.468,
+        "p99": 7.857,
+        "min": 1.356,
+        "max": 9.229
+      },
+      "redis.set": {
+        "n": 500,
+        "p50": 2.406,
+        "p95": 3.615,
+        "p99": 4.561,
+        "min": 1.343,
+        "max": 5.668
+      },
+      "biz.persist_message": {
+        "n": 500,
+        "p50": 0.01,
+        "p95": 0.068,
+        "p99": 15.838,
+        "min": 0.005,
+        "max": 20.301
+      },
+      "biz.alloc_seq": {
+        "n": 500,
+        "p50": 0.009,
+        "p95": 0.058,
+        "p99": 35.973,
+        "min": 0.004,
+        "max": 42.646
+      },
+      "gateway.message.forward": {
+        "n": 500,
+        "p50": 0.437,
+        "p95": 0.892,
+        "p99": 1.239,
+        "min": 0.106,
+        "max": 2.417
+      },
+      "gateway.downlink.write": {
+        "n": 500,
+        "p50": 0.024,
+        "p95": 0.054,
+        "p99": 0.351,
+        "min": 0.01,
+        "max": 0.584
+      }
+    }
+  },
+  "s3_on_r1": {
+    "params": {
+      "CONNS": 150,
+      "RATE": 20,
+      "DURATION": 15,
+      "RAMP": 25
+    },
+    "rttMs": {
+      "p50": 22,
+      "p95": 36,
+      "p99": 57,
+      "p999": 121,
+      "min": 8,
+      "max": 156,
+      "n": 44400
+    },
+    "sent": 44400,
+    "ack": 44400,
+    "errors": {},
+    "trace_fetched": 399,
+    "trace_complete_rate": 0.797,
+    "trace_analyzed_complete": 318,
+    "trace_root_ms": {
+      "n": 318,
+      "p50": 21.476,
+      "p95": 38.518,
+      "p99": 71.059,
+      "min": 10.29,
+      "max": 138.03
+    },
+    "stage_share": [
+      {
+        "stage": "redis.pipeline",
+        "median_share_of_root": 0.2702
+      },
+      {
+        "stage": "db.query",
+        "median_share_of_root": 0.2514
+      },
+      {
+        "stage": "db.pool.acquire",
+        "median_share_of_root": 0.1405
+      },
+      {
+        "stage": "redis.evalsha",
+        "median_share_of_root": 0.138
+      },
+      {
+        "stage": "redis.set",
+        "median_share_of_root": 0.1275
+      },
+      {
+        "stage": "gateway.message.forward",
+        "median_share_of_root": 0.0196
+      }
+    ],
+    "slow_fast": [
+      {
+        "stage": "db.pool.acquire",
+        "fast_median_ms": 2.471,
+        "slow_median_ms": 30.473,
+        "delta_ms": 28.002
+      },
+      {
+        "stage": "redis.evalsha",
+        "fast_median_ms": 2.335,
+        "slow_median_ms": 5.027,
+        "delta_ms": 2.692
+      },
+      {
+        "stage": "db.query",
+        "fast_median_ms": 4.163,
+        "slow_median_ms": 5.689,
+        "delta_ms": 1.526
+      },
+      {
+        "stage": "redis.pipeline",
+        "fast_median_ms": 4.717,
+        "slow_median_ms": 5.261,
+        "delta_ms": 0.544
+      },
+      {
+        "stage": "gateway.message.forward",
+        "fast_median_ms": 0.315,
+        "slow_median_ms": 0.643,
+        "delta_ms": 0.328
+      },
+      {
+        "stage": "redis.set",
+        "fast_median_ms": 2.218,
+        "slow_median_ms": 2.365,
+        "delta_ms": 0.147
+      }
+    ],
+    "stage_self_key": {
+      "db.pool.acquire": {
+        "n": 318,
+        "p50": 6.855,
+        "p95": 22.835,
+        "p99": 41.561,
+        "min": 0.001,
+        "max": 57.674
+      },
+      "db.query": {
+        "n": 318,
+        "p50": 4.162,
+        "p95": 6.821,
+        "p99": 9.554,
+        "min": 1.752,
+        "max": 39.884
+      },
+      "redis.pipeline": {
+        "n": 318,
+        "p50": 4.796,
+        "p95": 7.178,
+        "p99": 9.112,
+        "min": 2.067,
+        "max": 12.06
+      },
+      "redis.evalsha": {
+        "n": 318,
+        "p50": 2.577,
+        "p95": 5.094,
+        "p99": 7.207,
+        "min": 0.995,
+        "max": 9.874
+      },
+      "redis.set": {
+        "n": 318,
+        "p50": 2.228,
+        "p95": 3.516,
+        "p99": 4.985,
+        "min": 1.174,
+        "max": 6.31
+      },
+      "biz.persist_message": {
+        "n": 318,
+        "p50": 0.011,
+        "p95": 0.049,
+        "p99": 0.193,
+        "min": 0.005,
+        "max": 4.865
+      },
+      "biz.alloc_seq": {
+        "n": 318,
+        "p50": 0.01,
+        "p95": 0.042,
+        "p99": 0.151,
+        "min": 0.005,
+        "max": 34.809
+      },
+      "gateway.message.forward": {
+        "n": 318,
+        "p50": 0.333,
+        "p95": 0.838,
+        "p99": 1.509,
+        "min": 0.12,
+        "max": 2.954
+      },
+      "gateway.downlink.write": {
+        "n": 318,
+        "p50": 0.027,
+        "p95": 0.054,
+        "p99": 0.254,
+        "min": 0.01,
+        "max": 0.311
+      }
+    }
+  },
+  "s4_on_r1": {
+    "params": {
+      "CONNS": 500,
+      "RATE": 1,
+      "DURATION": 15,
+      "RAMP": 50
+    },
+    "rttMs": {
+      "p50": 59,
+      "p95": 96,
+      "p99": 139,
+      "p999": 154,
+      "min": 14,
+      "max": 158,
+      "n": 7000
+    },
+    "sent": 7000,
+    "ack": 7000,
+    "errors": {},
+    "trace_fetched": 500,
+    "trace_complete_rate": 1.0,
+    "trace_analyzed_complete": 500,
+    "trace_root_ms": {
+      "n": 500,
+      "p50": 60.449,
+      "p95": 119.231,
+      "p99": 151.118,
+      "min": 17.899,
+      "max": 153.859
+    },
+    "stage_share": [
+      {
+        "stage": "db.pool.acquire",
+        "median_share_of_root": 0.6018
+      },
+      {
+        "stage": "redis.pipeline",
+        "median_share_of_root": 0.1207
+      },
+      {
+        "stage": "redis.evalsha",
+        "median_share_of_root": 0.1065
+      },
+      {
+        "stage": "db.query",
+        "median_share_of_root": 0.0922
+      },
+      {
+        "stage": "redis.set",
+        "median_share_of_root": 0.0592
+      },
+      {
+        "stage": "gateway.message.forward",
+        "median_share_of_root": 0.0137
+      }
+    ],
+    "slow_fast": [
+      {
+        "stage": "biz.alloc_seq",
+        "fast_median_ms": 0.01,
+        "slow_median_ms": 40.916,
+        "delta_ms": 40.906
+      },
+      {
+        "stage": "biz.persist_message",
+        "fast_median_ms": 0.01,
+        "slow_median_ms": 31.571,
+        "delta_ms": 31.561
+      },
+      {
+        "stage": "db.pool.acquire",
+        "fast_median_ms": 22.98,
+        "slow_median_ms": 42.104,
+        "delta_ms": 19.124
+      },
+      {
+        "stage": "db.query",
+        "fast_median_ms": 3.529,
+        "slow_median_ms": 13.139,
+        "delta_ms": 9.61
+      },
+      {
+        "stage": "redis.evalsha",
+        "fast_median_ms": 4.005,
+        "slow_median_ms": 4.564,
+        "delta_ms": 0.559
+      },
+      {
+        "stage": "biz.downlink.fanout",
+        "fast_median_ms": 0.024,
+        "slow_median_ms": 0.027,
+        "delta_ms": 0.003
+      }
+    ],
+    "stage_self_key": {
+      "db.pool.acquire": {
+        "n": 500,
+        "p50": 39.729,
+        "p95": 74.03,
+        "p99": 79.377,
+        "min": 0.001,
+        "max": 88.257
+      },
+      "db.query": {
+        "n": 500,
+        "p50": 3.541,
+        "p95": 13.158,
+        "p99": 14.502,
+        "min": 1.766,
+        "max": 14.951
+      },
+      "redis.pipeline": {
+        "n": 500,
+        "p50": 4.891,
+        "p95": 7.416,
+        "p99": 10.609,
+        "min": 1.679,
+        "max": 14.955
+      },
+      "redis.evalsha": {
+        "n": 500,
+        "p50": 4.58,
+        "p95": 7.816,
+        "p99": 9.756,
+        "min": 1.26,
+        "max": 11.089
+      },
+      "redis.set": {
+        "n": 500,
+        "p50": 2.284,
+        "p95": 4.317,
+        "p99": 6.688,
+        "min": 0.965,
+        "max": 10.065
+      },
+      "biz.persist_message": {
+        "n": 500,
+        "p50": 0.011,
+        "p95": 26.991,
+        "p99": 45.542,
+        "min": 0.007,
+        "max": 47.703
+      },
+      "biz.alloc_seq": {
+        "n": 500,
+        "p50": 0.01,
+        "p95": 40.916,
+        "p99": 42.097,
+        "min": 0.004,
+        "max": 47.897
+      },
+      "gateway.message.forward": {
+        "n": 500,
+        "p50": 0.535,
+        "p95": 1.542,
+        "p99": 2.653,
+        "min": 0.118,
+        "max": 3.215
+      },
+      "gateway.downlink.write": {
+        "n": 500,
+        "p50": 0.026,
+        "p95": 0.047,
+        "p99": 0.248,
+        "min": 0.01,
+        "max": 0.643
+      }
+    }
+  },
+  "s5_on_r1": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 5,
+      "DURATION": 120,
+      "RAMP": 25
+    },
+    "rttMs": {
+      "p50": 20,
+      "p95": 29,
+      "p99": 37,
+      "p999": 59,
+      "min": 7,
+      "max": 71,
+      "n": 59700
+    },
+    "sent": 59700,
+    "ack": 59700,
+    "errors": {},
+    "trace_fetched": 1000,
+    "trace_complete_rate": 1.0,
+    "trace_analyzed_complete": 1000,
+    "trace_root_ms": {
+      "n": 1000,
+      "p50": 19.483,
+      "p95": 27.618,
+      "p99": 34.189,
+      "min": 9.946,
+      "max": 63.391
+    },
+    "stage_share": [
+      {
+        "stage": "db.query",
+        "median_share_of_root": 0.2919
+      },
+      {
+        "stage": "redis.pipeline",
+        "median_share_of_root": 0.2639
+      },
+      {
+        "stage": "redis.evalsha",
+        "median_share_of_root": 0.1518
+      },
+      {
+        "stage": "redis.set",
+        "median_share_of_root": 0.1119
+      },
+      {
+        "stage": "gateway.message.forward",
+        "median_share_of_root": 0.0251
+      },
+      {
+        "stage": "gateway.downlink.write",
+        "median_share_of_root": 0.0016
+      }
+    ],
+    "slow_fast": [
+      {
+        "stage": "db.pool.acquire",
+        "fast_median_ms": 0.003,
+        "slow_median_ms": 14.532,
+        "delta_ms": 14.529
+      },
+      {
+        "stage": "redis.evalsha",
+        "fast_median_ms": 2.385,
+        "slow_median_ms": 3.385,
+        "delta_ms": 1.0
+      },
+      {
+        "stage": "redis.set",
+        "fast_median_ms": 1.793,
+        "slow_median_ms": 2.059,
+        "delta_ms": 0.266
+      },
+      {
+        "stage": "gateway.message.forward",
+        "fast_median_ms": 0.397,
+        "slow_median_ms": 0.432,
+        "delta_ms": 0.035
+      },
+      {
+        "stage": "db.query",
+        "fast_median_ms": 4.342,
+        "slow_median_ms": 4.364,
+        "delta_ms": 0.022
+      },
+      {
+        "stage": "biz.downlink.fanout",
+        "fast_median_ms": 0.022,
+        "slow_median_ms": 0.024,
+        "delta_ms": 0.002
+      }
+    ],
+    "stage_self_key": {
+      "db.pool.acquire": {
+        "n": 1000,
+        "p50": 5.636,
+        "p95": 13.235,
+        "p99": 17.611,
+        "min": 0.001,
+        "max": 35.342
+      },
+      "db.query": {
+        "n": 1000,
+        "p50": 4.011,
+        "p95": 7.733,
+        "p99": 12.844,
+        "min": 1.544,
+        "max": 35.911
+      },
+      "redis.pipeline": {
+        "n": 1000,
+        "p50": 4.037,
+        "p95": 6.332,
+        "p99": 9.235,
+        "min": 1.378,
+        "max": 21.046
+      },
+      "redis.evalsha": {
+        "n": 1000,
+        "p50": 2.519,
+        "p95": 4.205,
+        "p99": 6.753,
+        "min": 1.101,
+        "max": 12.498
+      },
+      "redis.set": {
+        "n": 1000,
+        "p50": 1.902,
+        "p95": 2.896,
+        "p99": 3.801,
+        "min": 0.733,
+        "max": 7.964
+      },
+      "biz.persist_message": {
+        "n": 1000,
+        "p50": 0.01,
+        "p95": 0.043,
+        "p99": 0.124,
+        "min": 0.005,
+        "max": 0.269
+      },
+      "biz.alloc_seq": {
+        "n": 1000,
+        "p50": 0.009,
+        "p95": 0.035,
+        "p99": 0.115,
+        "min": 0.004,
+        "max": 0.715
+      },
+      "gateway.message.forward": {
+        "n": 1000,
+        "p50": 0.394,
+        "p95": 0.777,
+        "p99": 1.092,
+        "min": 0.09,
+        "max": 2.052
+      },
+      "gateway.downlink.write": {
+        "n": 1000,
+        "p50": 0.025,
+        "p95": 0.048,
+        "p99": 0.168,
+        "min": 0.012,
+        "max": 0.437
+      }
+    }
+  }
+}

@@ -2,6 +2,11 @@
 // → 发一条 message.send 上行帧 → 等下行回显 → 退出。用于验证 gateway 的 uplink/downlink/连接指标。
 // 依赖 ws(npm i ws)。用法:node gw-probe.mjs
 import WebSocket from 'ws';
+import { randomBytes } from 'node:crypto';
+
+function makeTraceparent() {
+  return `00-${randomBytes(16).toString('hex')}-${randomBytes(8).toString('hex')}-01`;
+}
 
 const HTTP = process.env.BASE || 'http://localhost:3007';
 const WS = process.env.GW || 'ws://localhost:8090/ws';
@@ -46,12 +51,17 @@ async function main() {
     const timer = setTimeout(() => reject(new Error('等下行回显超时(5s)')), 5000);
     ws.on('open', () => {
       console.log('[gw-probe] ws 已连接,发送 message.send 上行帧');
+      const traceparent = makeTraceparent();
+      console.log(`[gw-probe] traceparent=${traceparent}`);
       ws.send(JSON.stringify({
         type: 'message.send',
-        clientMsgId: `probe-${Date.now()}`,
-        conversationId: convo,
-        content: 'gateway probe hello',
-        // 注意:message 的 type 字段与信封 type 同名,gateway PoC 直接透传整帧,这里不再单列
+        traceparent,
+        data: {
+          clientMsgId: `probe-${Date.now()}`,
+          conversationId: convo,
+          content: 'gateway probe hello',
+          type: 'text',
+        },
       }));
     });
     ws.on('message', (data) => {
