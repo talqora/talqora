@@ -64,6 +64,43 @@ func (chatRepo) ConversationsByIDs(ctx context.Context, ids []string) ([]Convers
 	return list, rows.Err()
 }
 
+// Messages 分页读取会话消息:按 seq 从大到小取一页(最新的在前)。
+//
+// 一、这是什么分页方式
+// 这是「键集分页」(keyset pagination),不是 offset 分页。翻页不靠"跳过前 N 条",
+// 而是靠"上一页最旧那条的 seq"当游标。好处是无论翻到第几页,数据库都从索引的
+// 同一个位置开始读,深页不会越翻越慢。
+//
+// 二、两个参数的含义
+//   - beforeSeq = 0:取最新的一页(从当前最大的 seq 开始往旧读);
+//   - beforeSeq > 0:只取 seq < beforeSeq 的消息,即"比这一条更旧"的下一页。
+//     用严格小于,所以边界那条消息不会在两页里重复出现。
+//
+// 三、为什么 SQL 里查的是 limit+1 条(最容易看不懂的一点)
+// 多查的那 1 条不返回给前端,只用来回答"后面还有没有下一页":
+//   - 查到 limit+1 条 → hasMore=true,调用方截断成 limit 条返回;
+//   - 只查到 ≤ limit 条 → hasMore=false,已经到底。
+//
+// 这样一次查询就同时拿到"这一页的数据"和"还有没有更多",不需要再跑一次 COUNT(*)。
+// 调用方(handleMessagesDescPage / pageAsc)负责截断和计算 hasMore。
+//
+// 例:limit=50,会话当前最大 seq=1001
+//
+//	第 1 页 beforeSeq=0    → 查 51 条(1001..951),返回 50 条(1001..952),hasMore=true
+//	第 2 页 beforeSeq=952  → 查 51 条(951..901), 返回 50 条(951..902), hasMore=true
+//	最后一页 beforeSeq=902 → 只剩 30 条(901..872),  返回 30 条,          hasMore=false
+//
+// 四、为什么快
+// 走 idx_messages_conv_seq(conversation_id, seq DESC):WHERE 定位到会话后,
+// ORDER BY seq DESC 直接沿索引倒序读,LIMIT 一到就停,所以单页约 5ms,
+// 且成本与会话总消息数无关。
+//
+// 不要改回 ORDER BY timestamp:那需要额外排序;旧的无 limit 全量升序实现实测
+// p50 1874ms、仅 7 rps,单请求占 1.874 连接·秒(分页版的 375 倍),会把写路径饿死。
+//
+// 分区前提:messages 按 HASH(conversation_id) 分了 64 个分区,这里的
+// "WHERE conversation_id = $1" 同时是分区键,PG 据此把查询裁剪到单个分区。
+// 不要改成只按 seq 范围过滤(那会扫全部 64 个分区),也不要把会话 ID 做成可选条件。
 func (chatRepo) Messages(ctx context.Context, convID string, beforeSeq int64, limit int) ([]Message, error) {
 	where := "WHERE conversation_id = $1"
 	args := []any{convID}
@@ -77,12 +114,30 @@ func (chatRepo) Messages(ctx context.Context, convID string, beforeSeq int64, li
 }
 
 // MessagesSince 增量同步:seq 大于游标、未删除、升序、限流。
+//
+// 契约只依赖 seq 单调,不依赖连续:Redis 发号在崩溃/键丢失/幂等命中时会产生空洞,
+// 这里必须容忍。不要在此加 gap 检测(既无消费方,也会把"跳号无害"的结论偷偷推翻)。
+//
+// 分区前提:conversation_id 是分区键,WHERE 里必须保留等值条件;
+// ORDER BY seq ASC 沿 (conversation_id, seq) 索引读,不会产生跨分区排序。
 func (chatRepo) MessagesSince(ctx context.Context, convID string, sinceSeq int64, limit int) ([]Message, error) {
 	return queryMessages(ctx, msgColumns,
 		"WHERE conversation_id = $1 AND seq > $2 AND is_deleted = false ORDER BY seq ASC LIMIT $3",
 		convID, sinceSeq, limit)
 }
 
+// LastMessages 每个会话最后一条(会话列表摘要)。
+//
+// 已知性能点:实测 p50 约 52ms,是 /sync 的 10 倍。成本不是"扫全表",而是:
+//  1. DISTINCT ON 对每个会话各做一次索引查找(与会话数线性相关);
+//  2. ANY($1) 的多分区 Append/归并,裁剪能力弱于单值常量。
+//
+// 分区说明:数组里的会话可能散落在多个分区,这是设计上的跨分区查询——
+// 规划器无法像单值常量那样精确裁剪,只能对多个分区做 Append/合并;成本随会话数增长,
+// 不是缺索引。优化方向见下方"待优化"。
+//
+// 待优化(按成本排序):unnest + LATERAL 逐会话点查(零表结构改动)→ 会话最后一条
+// 反范式表 conversation_last / Redis 缓存(需处理删除、编辑消息时的一致性)。
 func (chatRepo) LastMessages(ctx context.Context, convIDs []string) ([]Message, error) {
 	return queryMessages(ctx, "SELECT DISTINCT ON (conversation_id) "+msgCols+" ",
 		"WHERE conversation_id = ANY($1::text[]) ORDER BY conversation_id, timestamp DESC", convIDs)

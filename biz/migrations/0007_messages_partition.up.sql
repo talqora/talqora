@@ -1,7 +1,46 @@
--- messages 按会话哈希 64 分区(V3 §4.1:单表膨胀/写入热点分散)。
--- 分区键 = conversation_id 本身(PG 对 text 的 HASH 分区,等值查询自动裁剪,业务查询零改动)。
--- 主键须含分区键:由 (id) 改为 (id, conversation_id)(仓库无任何 FK 引用 messages.id,安全)。
--- 流程:建分区表 → 64 分区 → 索引 → 回填 → 同事务原子切换 → 旧表保留可回滚(down 恢复)。
+-- messages 分区设计(0007)
+--
+-- 一、目标:分区买的是"维护性",不是"写入吞吐"
+--   - 单表膨胀后,建索引/VACUUM/归档都要整表处理;分区后可以按分区做,粒度更小、锁更短;
+--   - 等值查询能裁剪到单个分区,扫描量和索引高度都下降(会话列表 lastMessages 实测约 11 倍);
+--   - 为未来"分区 → 物理库"的分库铺路:64 个逻辑分片可直接映射到 2/4 个 PG 实例。
+--   明确不解决:同一会话的写入热点(同会话仍落同一分区),也不会右移系统吞吐拐点。
+--   写入吞吐由发号、事务形态、连接池决定,不要指望加分区解决——实测 2800 msg/s 拐点未变。
+--
+-- 二、分区键为什么是 conversation_id
+--   消息的读模式几乎都带会话 ID:历史分页、增量补拉、取会话最新一条。按它哈希能把
+--   "同一会话的消息"聚在同一分区,等值查询稳定裁剪;按时间分会让"某会话最新一条"扫遍
+--   所有分区;按 sender_id 分则根本无法按会话读。
+--   查询纪律:访问 messages 的 SQL 必须带 conversation_id(等值或 ANY),否则退化成
+--   64 个分区全扫。当前只有三处访问:分页、/sync 增量、lastMessages。
+--
+-- 三、为什么是 64 个分区
+--   分区数在"单分区别太大"与"跨分区查询别太贵"之间折中:太少,单分区仍会膨胀;
+--   太多,每次跨分区查询的 Append/规划开销线性上升(64 已经是跨会话查询的成本上限)。
+--   哈希取模 64 也便于未来按 partition_id % N 映射到多个物理库。
+--
+-- 四、schema 的硬约束(不是设计选择,是 PG 规定)
+--   - 唯一约束/主键必须包含分区键,所以主键是 (id, conversation_id);
+--     id 仍由分区表共享的 BIGSERIAL 序列产生,全局唯一。
+--   - 在分区主表上 CREATE INDEX 会自动传播到各分区;但 CREATE INDEX CONCURRENTLY /
+--     DROP INDEX CONCURRENTLY 不支持分区表——线上建索引要逐分区 CONCURRENTLY 建子索引,
+--     再 ALTER INDEX ... ATTACH PARTITION(父子索引列/顺序/操作符类/谓词必须完全一致)。
+--   - INSERT 必须提供 conversation_id(路由键),否则 PG 无法 tuple routing,直接报错。
+--
+-- 五、迁移步骤与可回滚
+--   建分区表 → 建 64 分区 → 旧索引改名释放名字 → 建索引 → 回填 → 序列对齐 →
+--   同事务原子 RENAME 切换 → 旧表保留一个周期(down 可切回)。
+--   实测:359 万行回填 + 原子切换;切换后 lastMessages 约 11 倍。
+--
+-- 六、这是原生声明式分区,不是应用层分表
+--   应用层分表要自己维护"表名路由"和跨表查询;这里 SQL 仍然写 messages,
+--   由 PG 根据 conversation_id 完成 tuple routing(写)与分区裁剪(读),业务代码零改动。
+--   代价是分区键/分区数被 schema 锁死:改分区键要整表重写,新增分区要 DDL。
+--   何时才需要应用层分表/路由:① 跨物理实例(分库,最主要理由);② 数据库原生分区
+--   能力不足或需要跨引擎可移植;③ 租户级强隔离(独立备份/配额)。仅"单实例 + PG +
+--   按会话拆数据"这一场景,原生分区在裁剪、全局索引、运维上都更好,不需要应用层分表。
+--   未来单实例写带宽见顶时,再在"分区 → 物理库"这一层加应用层路由;64 个逻辑分区
+--   就是天然的分片单元。
 
 -- 1) 分区表(与 0001_initial messages 同结构,主键含分区键)
 CREATE TABLE messages_partitioned (
@@ -99,6 +138,12 @@ ALTER INDEX "idx_messages_sender_ts" RENAME TO "idx_messages_legacy_sender_ts";
 ALTER INDEX "uniq_msg_idem" RENAME TO "uniq_msg_idem_legacy";
 
 -- 4) 索引(分区主表建,自动传播到各分区;名称与 0001/0002 一致)
+--
+-- 后续变更(0010):idx_messages_conv_ts 与 idx_messages_sender_ts 已被删除。
+--   - conv_ts 的唯一消费方是"无 limit 全量升序"接口,该路径已改为 seq 分页;
+--   - sender_ts 全仓无消费方。
+-- 每条 INSERT 因此少维护两棵 B-tree,实测释放 172.3 MiB 索引空间;
+-- 性能差异(0.3~1.4%)低于测量分辨率,收益记为"降低写放大与维护面",不声称吞吐提升。
 CREATE INDEX "idx_messages_conv_seq" ON messages_partitioned("conversation_id", "seq" DESC);
 CREATE INDEX "idx_messages_conv_ts" ON messages_partitioned("conversation_id", "timestamp" DESC);
 CREATE INDEX "idx_messages_sender_ts" ON messages_partitioned("sender_id", "timestamp" DESC);

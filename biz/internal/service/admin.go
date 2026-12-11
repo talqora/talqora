@@ -94,7 +94,7 @@ func ListUsersWithUsage(ctx context.Context) ([]repo.UserUsageRow, error) {
 // 因此 < 0.000001 的正数直接拒绝,要求显式用 0 表示不限额。
 const minPositiveLimit = 0.000001
 
-// SetUserDailyCostLimit 设置每日费用限额(0 或 nil = 不限额,正数 = 限额;负数/过小拒绝)。
+// SetUserDailyCostLimit 设置每日费用限额并开通 AI(0 或 nil = 不限额,正数 = 限额;负数/过小拒绝)。
 func SetUserDailyCostLimit(ctx context.Context, userID int64, limit *float64) error {
 	if limit == nil {
 		zero := 0.0
@@ -111,18 +111,41 @@ func SetUserDailyCostLimit(ctx context.Context, userID int64, limit *float64) er
 	return adminRepo.SetDailyCostLimit(ctx, userID, limit)
 }
 
+// SetUserAIEnabled 开通/禁用某个账号的 AI 使用权限(禁用不影响已记录的历史用量)。
+func SetUserAIEnabled(ctx context.Context, userID int64, enabled bool) error {
+	if userID <= 0 {
+		return fmt.Errorf("用户 id 非法")
+	}
+	return adminRepo.SetUserAIEnabled(ctx, userID, enabled)
+}
+
 // QuotaStatus 额度检查结果。
 type QuotaStatus struct {
 	Allowed        bool     `json:"allowed"`
+	AIEnabled      bool     `json:"aiEnabled"`
 	UsedCost       float64  `json:"usedCost"`
 	DailyCostLimit *float64 `json:"dailyCostLimit"` // 0 = 不限额
 }
 
-// CheckQuota 只读检查:今日费用是否已达上限(限额为 0 = 永远放行)。
+// quotaAllowed 额度判定:
+//   - 用户不存在或未开通 AI(ai_enabled=false)→ 拒绝(新注册账号默认走这里);
+//   - 限额为 0 / NULL → 开通后不限额;
+//   - 限额为正数 → 今日费用未达限额才放行。
+func quotaAllowed(st *repo.UserBillingState, used float64) bool {
+	if st == nil || !st.AIEnabled {
+		return false
+	}
+	return st.DailyCostLimit == nil || *st.DailyCostLimit <= 0 || used < *st.DailyCostLimit
+}
+
+// CheckQuota 只读检查:账号是否开通 AI 且今日费用未达上限。
 func CheckQuota(ctx context.Context, userID int64) (QuotaStatus, error) {
-	limit, err := adminRepo.GetUserDailyCostLimit(ctx, userID)
+	st, err := adminRepo.GetUserBillingState(ctx, userID)
 	if err != nil {
 		return QuotaStatus{}, err
+	}
+	if st == nil {
+		return QuotaStatus{Allowed: false}, nil
 	}
 	used := 0.0
 	if d, err := adminRepo.GetDailyUsage(ctx, userID); err != nil {
@@ -131,9 +154,10 @@ func CheckQuota(ctx context.Context, userID int64) (QuotaStatus, error) {
 		used = d.Cost
 	}
 	return QuotaStatus{
-		Allowed:        limit == nil || *limit <= 0 || used < *limit,
+		Allowed:        quotaAllowed(st, used),
+		AIEnabled:      st.AIEnabled,
 		UsedCost:       used,
-		DailyCostLimit: limit,
+		DailyCostLimit: st.DailyCostLimit,
 	}, nil
 }
 
@@ -145,12 +169,19 @@ func ReportTokenUsage(ctx context.Context, userID int64, promptTokens, completio
 	if err != nil {
 		return QuotaStatus{}, err
 	}
-	limit, err := adminRepo.GetUserDailyCostLimit(ctx, userID)
+	st, err := adminRepo.GetUserBillingState(ctx, userID)
 	if err != nil {
 		return QuotaStatus{}, err
 	}
+	allowed := quotaAllowed(st, d.Cost)
+	enabled := st != nil && st.AIEnabled
+	var limit *float64
+	if st != nil {
+		limit = st.DailyCostLimit
+	}
 	return QuotaStatus{
-		Allowed:        limit == nil || *limit <= 0 || d.Cost < *limit,
+		Allowed:        allowed,
+		AIEnabled:      enabled,
 		UsedCost:       d.Cost,
 		DailyCostLimit: limit,
 	}, nil

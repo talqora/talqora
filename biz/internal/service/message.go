@@ -19,6 +19,26 @@ import (
 )
 
 // message.go:落库 + 发号 + 幂等去重。
+//
+// 写入路径的演进(每次只改一个变量,均有同轮 A/B):
+//  1. Node 时期:消息事务内做会话发号(UPDATE next_seq),行锁 + 提交把同会话写串行化,
+//     单会话约 33 msg/s,系统 1500~2000 msg/s 断崖。
+//  2. 发号外置到 Redis 后,发现"每消息 3 次 PG 写"(会话/消息/关系行)成为新放大点;
+//     用四级进程内缓存把会话与关系行写降为"每会话一次"(PG 写入压力约 1/3,
+//     tp_r25 p99 2961→156ms、tp_r30 错误率 79.9%→0)。缓存只记"已存在",不记查询结果。
+//  3. 稳态去掉显式事务(方向 B)。关键认知:PG 里没有"不在事务里"的语句——单条语句也会
+//     被包进一个隐式事务(autocommit),由服务器在语句结束时提交。对"只有一条 INSERT"的
+//     稳态,显式 BEGIN/COMMIT 不多买任何原子性或持久性,只多买"多条语句一起成功/失败";
+//     而稳态(关系行缓存全命中)根本没有第二条语句,这份能力用不上。
+//     代价是每条消息多 2 次协议往返(BEGIN、COMMIT),且连接从 BEGIN 一直持有到 COMMIT。
+//     池按"连接·秒"计容量,持有时间约 3 倍 → 可用容量约 1/3。
+//     实测 p95 375→49ms、p99 861→101ms、池等待 47.5→5.2ms。提交次数没变,所以不省 fsync
+//     (PG 可让并发提交共享一次 flush,但覆盖范围不可控;确定性摊薄要靠组提交)。
+//  4. 限流/幂等/发号合并为一次 Lua(方向 C),并给 seq 唯一索引加"换号重试"(方向 A)。
+//
+// 尚未做:组提交批量写入(方向 E)。当前每条消息仍是一次独立提交、一次 WAL fsync,
+// 单条成本 F+c;批量化后为 F/N+c,是单副本从约 7000 走向 1.2~2 万 msg/s 的关键一步。
+// 做批量前必须先满足:唯一索引已上线、正文长度已校验(防毒丸批)、writer 按会话串行。
 
 // Message 消息主体(BigInt→int64 JSON 输出 number,JSONB 原样透传)。
 type Message = repo.Message
@@ -76,10 +96,32 @@ func ensureConversation(ctx context.Context, convID string) error {
 
 // PersistMessage 落库 + 发号 + 幂等去重。
 // 流程:
-//  1. 会话不存在则建(ON CONFLICT DO NOTHING,原子去重);
-//  2. seq = Redis INCR(见 seq.go;Redis 故障降级 DB 行锁);
+//  1. 会话不存在则建(ON CONFLICT DO NOTHING,原子去重;进程内缓存命中则跳过);
+//  2. 限流 + 幂等 + 发号合并为一次 Redis Lua(见 AllocSeq;Redis 故障降级 DB 行锁);
 //  3. INSERT message 撞 uniq_msg_idem → 取首次结果返回(deduped=true,不重复扇出);
-//  4. 确保参与者 user_conversations 行存在(ON CONFLICT DO NOTHING)。
+//  4. 确保参与者 user_conversations 行存在(稳态缓存命中不写;首条消息/新成员才写);
+//  5. 撞 uq_messages_conv_seq(23505)→ 删计数器重建 + 换新号重试(有界 3 次)。
+//
+// 重试循环包住 AllocSeq 而不是只包 INSERT:每次重试必须重新取号,复用旧号会再次撞同一个
+// 唯一索引。23505 是"这个号真的被占了"的权威证据,比任何进程内时序判断都可靠。
+//
+// 失败模型(DB 没有返回响应时必须知道):
+// 客户端发出语句后只有两种结局——收到响应(成功/ErrorResponse),或没收到。没收到时,
+// 客户端**无法判断这条语句是否已经提交**,这是"不确定提交"(in-doubt):
+//   - 连接被对端关闭(RST/EOF):pgx 立即报错并作废连接;PG 后端检测到断连通常会回滚
+//     未提交事务;但如果 COMMIT 已在服务端完成,提交仍然有效,只是客户端没看到回执;
+//   - 网络黑洞/对端不响应:客户端会一直阻塞到 ctx 超时或 TCP keepalive 发现;
+//     没有超时会永久占住一条池连接。ctx 取消只是尽力而为(pgx 发 CancelRequest,
+//     语句若未干净结束会关闭连接),不保证回滚——COMMIT 进入落盘阶段可能无法取消;
+//   - 服务端崩溃:未落盘的提交丢失,已落盘的提交在恢复后仍在。
+//
+// 因此本函数的正确性不建立在"收到成功响应"上,而建立在三层:
+//  1. 没收到响应就绝不 ack(ack = 已持久化);
+//  2. 客户端用同一 clientMsgId 重试;
+//  3. uniq_msg_idem + ON CONFLICT DO NOTHING 把"其实已提交"的重试收敛为幂等命中。
+//
+// 如果 INSERT 已提交但响应丢失,重试会多占一个 seq 后撞幂等索引 → 返回首次结果,
+// 不会产生第二条消息;跳号无害(seq 只要求单调,不要求连续)。
 func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMessageResult, error) {
 	// 0. 群消息:发送者必须是群成员(单聊沿用既有行为,避免影响历史数据)
 	if gid, ok := ParseGroupConvID(input.ConversationID); ok {
@@ -153,10 +195,26 @@ func isSeqUniqueViolation(err error) bool {
 
 // insertMessageSQL 单条消息落库语句。
 //
-// 稳态只执行这一条:不在事务块里的语句由 PG 自动包一层隐式事务(autocommit),
-// 因此不需要 BEGIN/COMMIT —— 那两条是纯协议开销,却把连接池持有时间放大 3 倍
-// (方向 B,报告 §5.2:3 次往返 → 1 次,单副本上限 2800 → ~7000 msg/s)。
-// 注意:这里省的是往返与持有时间,**不是 fsync**;减少 fsync 要靠组提交。
+// 稳态只执行这一条。关键认知:PG 里没有"不开事务"的语句——单条语句也会被包进一个
+// 隐式事务(autocommit),由服务器在语句结束时提交。它和显式事务在原子性/隔离性/持久性上
+// 没有区别,区别只有三点:
+//   - 显式事务能跨多条语句(稳态没有第二条语句,这份能力用不上);
+//   - 显式事务要多发 BEGIN、COMMIT 两条协议消息,且连接从 BEGIN 一直持有到 COMMIT;
+//   - 两者在 synchronous_commit=on 下都要求"提交返回前 WAL 已落盘";去事务并没有减少提交
+//     次数,所以不省 fsync。PG 自身的 group commit 可让并发提交共享一次 fsync,但覆盖批次
+//     不可控;要确定性地把 N 条合成一次 flush,得靠应用层组提交(方向 E)。
+//
+// 变更历史(方向 B):旧实现固定 Begin → INSERT → Commit,而稳态关系行恒为空,
+// 事务保护的是一个几乎不发生的分支。同轮 A/B 实测:
+//
+//	p95 375→49ms、p99 861→101ms、平均取连接等待 47.5→5.2ms(9×);
+//	model="raw"(BEGIN/COMMIT 抽不到表名)从约 2 条/消息降到约 0.01 条/消息。
+//
+// 注意:这里省的是往返与持有时间,**不是 fsync**;减少 fsync 要靠组提交(方向 E)。
+// 不要为了"更安全"把 BEGIN/COMMIT 加回来——那会把已经解除的池占用重新装回去。
+//
+// 分区前提:messages 按 HASH(conversation_id) 分区,INSERT 必须带 conversation_id
+// (路由键),PG 才能做 tuple routing;缺了会直接报错,不是"插到默认分区"。
 const insertMessageSQL = `
 	INSERT INTO messages
 		(conversation_id, sender_id, seq, client_msg_id, content, type, status, mentions, extra, file_info)
@@ -214,7 +272,12 @@ func persistWithSeq(ctx context.Context, input PersistMessageInput, seq int64) (
 	return persistWithTx(ctx, input, seq, missing)
 }
 
-// persistSingleStatement 稳态路径:一条语句,隐式事务。
+// persistSingleStatement 稳态路径:一条语句 + 隐式事务(不是"没有事务")。
+// 单条 INSERT 的原子性/持久性与显式事务完全一致;省掉的是 BEGIN/COMMIT 两次往返
+// 与连接持有时间(池按"连接·秒"计容量,持有 3 条语句的时间 = 容量只剩 1/3)。
+//
+// ErrNoRows 不是错误:ON CONFLICT DO NOTHING 在幂等冲突时不返回行,这是"命中幂等"的
+// 唯一信号。不要改成"先 SELECT 再 INSERT":那是两次往返,且引入 check-then-act 竞态。
 func persistSingleStatement(ctx context.Context, input PersistMessageInput, seq int64) (*PersistMessageResult, error) {
 	m, err := scanMessage(db.PG().QueryRow(ctx, insertMessageSQL, insertArgs(input, seq)...))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -231,6 +294,13 @@ func persistSingleStatement(ctx context.Context, input PersistMessageInput, seq 
 }
 
 // persistWithTx 低频路径:消息与关系行同一事务(首条消息/新成员)。
+//
+// 为什么只有这条路径保留事务:关系行缺失会让该用户 /user/sync 永久 403,
+// 而稳态(缓存全命中)根本不需要写关系行。用事务保护一个"几乎不发生"的分支、
+// 却让每条消息付两次往返,正是方向 B 修掉的根因——不要为了"统一"把事务推广回高频路径。
+//
+// 顺序:先 INSERT 消息、再 INSERT 关系行。若反过来,失败模式是"消息在、关系行缺"(永久 403);
+// 当前顺序的失败模式是"整个事务回滚",两者都由同一事务保证原子,不必调整。
 func persistWithTx(ctx context.Context, input PersistMessageInput, seq int64, missing []int64) (*PersistMessageResult, error) {
 	tx, err := db.PG().Begin(ctx)
 	if err != nil {
@@ -284,6 +354,9 @@ func dedupedResult(ctx context.Context, input PersistMessageInput) (*PersistMess
 var errUnexpectedIdemMiss = errors.New("幂等命中但首次消息缺失")
 
 // findByIdemKey 按幂等三元组查首次落库消息。
+//
+// 必须走写库(PG)而不是只读池:这是"刚 INSERT 后回查"的写后读,复制延迟会导致查不到,
+// 进而误判为 errUnexpectedIdemMiss。同理,seq 装载、权限校验等写后读都不能切 RO()。
 func findByIdemKey(ctx context.Context, convID string, senderID int64, clientMsgID string) *Message {
 	var m Message
 	err := db.PG().QueryRow(ctx, `

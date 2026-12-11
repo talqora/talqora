@@ -55,6 +55,7 @@ export interface UserUsageItem {
   username: string;
   email: string | null;
   isAdmin: boolean;
+  aiEnabled: boolean;
   dailyCostLimit: number | null;
   todayPromptTokens: number;
   todayCompletionTokens: number;
@@ -69,3 +70,6 @@ export const listUsers = () => get<{ items: UserUsageItem[] }>('/api/admin/users
 
 export const setUserQuota = (userId: number, dailyCostLimit: number | null) =>
   put(`/api/admin/users/${userId}/quota`, { dailyCostLimit });
+
+export const setUserAIAccess = (userId: number, aiEnabled: boolean) =>
+  put(`/api/admin/users/${userId}/ai-access`, { aiEnabled });

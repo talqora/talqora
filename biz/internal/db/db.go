@@ -93,6 +93,12 @@ func newPool(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, er
 }
 
 // defaultMaxConns 写池默认上限。
+//
+// 32 不是拍脑袋:容量模型 T ≈ pool/(q_per_msg × t_query) × η,
+// 32 / (2.5 × 3.1ms) × 0.68 ≈ 2808 msg/s,与实测拐点 2800 吻合(误差 0.3%)。
+// 调大之前先算两笔账:① PG max_connections=100,双副本 2×32=64 已占 69%;
+// ② q_per_msg 未降时,扩池只能拿到约 1.9×,且会与读路径抢连接。
+// 正确顺序是先把 q_per_msg 从 2.5 降到 1(去事务),再谈扩池。
 const defaultMaxConns = 32
 
 // defaultROMaxConns 只读池默认上限(同库不同池,避免 32+32 撞 max_connections=100)。
@@ -173,7 +179,9 @@ func NewS3(cfg config.S3Config) (*minio.Client, error) {
 // PG 返回全局写库连接池(供各 service 使用)。
 func PG() *pgxpool.Pool { return pgPool }
 
-// RO 返回只读副本连接池(未配置副本时与 PG 同池,读接口统一走 RO)。
+// RO 返回只读池。未配置 PG_READONLY_URL 时是"同库不同池"(仍与写库同实例):
+// 目的不是扩容,而是让慢读不占用写池连接(PG_RO_ISOLATION=0 可回退到共用写池做 A/B)。
+// 注意:写后读(seq 装载、幂等回查、权限校验)必须走 PG(),不能走 RO()。
 func RO() *pgxpool.Pool { return roPool }
 
 // Redis 返回全局 Redis 客户端。
@@ -187,6 +195,10 @@ func S3() *minio.Client { return s3Client }
 
 // queryTracer 为 pgx 实现计时埋点:每次查询记录 db_query_duration_seconds。
 // model 标签从 SQL 提取首个目标表名(用作低基数分类)。
+//
+// 注意:BEGIN/COMMIT 没有目标表名,统一落到 model="raw"。
+// 所以 raw 的 QPS 近似"显式事务计数器"——验证稳态是否还残留显式事务时看这个标签,
+// 比看总 QPS 敏感得多(去事务改造后它从约 2 条/消息降到约 0.01 条/消息)。
 type queryTracer struct{}
 
 var tableRe = regexp.MustCompile(`(?i)(?:from|into|update)\s+["]?([a-z_][a-z0-9_]*)`)

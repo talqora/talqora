@@ -172,7 +172,12 @@ func (s *streamShard) forward(ctx context.Context, key string, userID int64, dev
 		ClientMsgId: extractClientMsgID(frame),
 		RawFrame:    frame,
 	}}}
-	// grpc-go 保证 SendMsg 并发安全;同用户帧顺序由服务端 seq 发号保证,上行乱序无害(方案文档 §4.4)。
+	// 并发约束:grpc-go 允许同一 stream 上"一个 goroutine Send + 一个 goroutine Recv"并行,
+	// 但**不允许多个 goroutine 并发 SendMsg**。Forward 会被多个连接 goroutine 同时调用,
+	// 因此同一 shard 上存在并发 Send 风险(写失败会作为 error 返回给调用方,不会静默)。
+	// 历史:此处曾注释为"grpc-go 保证 SendMsg 并发安全",该说法是错的,误导过后续改动。
+	// 待修(方向 I):每 shard 一个单写 goroutine + 有界队列;不要用大锁——
+	// Send 会被 1MB 流控窗口阻塞,锁会把延迟传染给同流的所有用户。
 	if err := stream.Send(uf); err != nil {
 		return nil, 0, fmt.Errorf("上行写流失败: %w", err)
 	}

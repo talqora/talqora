@@ -52,8 +52,6 @@ function RegisterForm({ switchModel }: { switchModel: () => void }) {
     if (!confirmPassword) e.confirmPassword = t('auth.validate.confirmRequired');
     else if (confirmPassword !== password) e.confirmPassword = t('auth.validate.confirmMismatch');
 
-    if (!inviteCode.trim()) e.inviteCode = t('auth.validate.inviteCodeRequired');
-
     if (!agreement) e.agreement = t('auth.validate.agreementRequired');
     return e;
   }
@@ -129,6 +127,7 @@ function RegisterForm({ switchModel }: { switchModel: () => void }) {
           autoComplete="off"
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value)}
+          hint={t('auth.fields.inviteCodeHint')}
           error={errors.inviteCode}
         />
         {/* <TextInput

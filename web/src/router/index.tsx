@@ -91,7 +91,8 @@ const router = createBrowserRouter([
         children: [
             {
                 index: true,
-                element: <Navigate to="/admin/invites" replace />,
+                // 注册已不需要邀请码,管理后台默认落在 Token 管理(账号 AI 权限与限额)
+                element: <Navigate to="/admin/tokens" replace />,
             },
             {
                 path: "invites",

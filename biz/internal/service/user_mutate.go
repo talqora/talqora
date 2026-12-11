@@ -12,6 +12,11 @@ var ErrNoFields = errors.New("no updatable fields")
 
 var userRepo = repo.NewUserRepo()
 
+// CreateUser 创建注册用户(注册已不再强制邀请码;新账号默认无 AI 使用权限)。
+func CreateUser(ctx context.Context, in repo.NewUser) (repo.CreatedUser, error) {
+	return userRepo.CreateUser(ctx, in)
+}
+
 // UserExists 判断用户名/邮箱/手机号是否已被占用(col 必须在白名单内)。
 func UserExists(ctx context.Context, col, val string) (bool, error) {
 	return userRepo.ExistsBy(ctx, col, val)

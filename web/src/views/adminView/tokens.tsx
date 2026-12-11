@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Table, Tag, Space, InputNumber } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { EditOutlined, SearchOutlined } from '@ant-design/icons';
-import { listUsers, setUserQuota, type UserUsageItem } from './api';
+import { listUsers, setUserQuota, setUserAIAccess, type UserUsageItem } from './api';
 import { useLang } from '@/i18n';
 import { useToast } from '@/globalComponents/toast';
 import Button from '@/globalComponents/button';
@@ -92,6 +92,17 @@ function Tokens() {
     }
   }
 
+  async function toggleAI(row: UserUsageItem) {
+    try {
+      await setUserAIAccess(row.id, !row.aiEnabled);
+      toast.ok(t('admin.tokens.saved'));
+      setDrafts((d) => ({ ...d, [row.id]: undefined }));
+      await load();
+    } catch {
+      // 拦截器已 toast
+    }
+  }
+
   const columns: ColumnsType<UserUsageItem> = [
     {
       title: t('admin.tokens.col.id'),
@@ -123,6 +134,18 @@ function Tokens() {
           <Tag color="gold">{t('admin.tokens.col.admin')}</Tag>
         ) : (
           <Tag>{t('admin.tokens.col.user')}</Tag>
+        ),
+    },
+    {
+      title: t('admin.tokens.col.aiAccess'),
+      dataIndex: 'aiEnabled',
+      key: 'aiEnabled',
+      width: 110,
+      render: (v: boolean) =>
+        v ? (
+          <Tag color="green">{t('admin.tokens.aiEnabled')}</Tag>
+        ) : (
+          <Tag color="red">{t('admin.tokens.aiDisabled')}</Tag>
         ),
     },
     {
@@ -163,17 +186,20 @@ function Tokens() {
       key: 'dailyCostLimit',
       width: 140,
       align: 'right',
-      // 0 = 不限额(默认),正数 = 限额
-      render: (v: number | null) => (
-        <span className={v === null || v === 0 ? styles.limitUnlimited : styles.limit}>
-          {v === null || v === 0 ? t('admin.tokens.unlimited') : `$${v}`}
-        </span>
-      ),
+      // 未开通 AI 时额度不生效;开通后 0/null = 不限额,正数 = 限额
+      render: (v: number | null, row) =>
+        !row.aiEnabled ? (
+          <span className={styles.limitUnlimited}>{t('admin.tokens.aiDisabled')}</span>
+        ) : (
+          <span className={v === null || v === 0 ? styles.limitUnlimited : styles.limit}>
+            {v === null || v === 0 ? t('admin.tokens.unlimited') : `$${v}`}
+          </span>
+        ),
     },
     {
       title: t('admin.tokens.col.actions'),
       key: 'actions',
-      width: 260,
+      width: 360,
       render: (_, row) => {
         const draft = drafts[row.id];
         if (draft?.editing) {
@@ -207,6 +233,9 @@ function Tokens() {
             <Button variant="ghost" size="sm" type="button" onClick={() => setUnlimited(row)}>
               {t('admin.tokens.setUnlimited')}
             </Button>
+            <Button variant="ghost" size="sm" type="button" onClick={() => toggleAI(row)}>
+              {row.aiEnabled ? t('admin.tokens.disableAI') : t('admin.tokens.enableAI')}
+            </Button>
           </Space>
         );
       },
@@ -237,7 +266,7 @@ function Tokens() {
         loading={loading}
         locale={{ emptyText: t('admin.tokens.empty') }}
         pagination={{ pageSize: 20, showSizeChanger: true, hideOnSinglePage: true }}
-        scroll={{ x: 1400 }}
+        scroll={{ x: 1650 }}
       />
     </div>
   );

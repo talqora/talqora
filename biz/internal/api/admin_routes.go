@@ -26,6 +26,7 @@ func mountAdminRoutes(r *gin.Engine, cfg *config.Config) {
 	g.POST("/invite-codes", handleAdminCreateInviteCode)
 	g.GET("/users", handleAdminListUsers)
 	g.PUT("/users/:id/quota", handleAdminSetQuota)
+	g.PUT("/users/:id/ai-access", handleAdminSetAIAccess)
 
 	// 计费内部端点(agent-server 专用,共享令牌鉴权)
 	b := r.Group("/api/internal/billing")
@@ -170,6 +171,7 @@ func handleAdminListUsers(c *gin.Context) {
 			"username":              r.Username,
 			"email":                 r.Email,
 			"isAdmin":               r.IsAdmin,
+			"aiEnabled":             r.AIEnabled,
 			"dailyCostLimit":        r.DailyCostLimit,
 			"todayPromptTokens":     r.TodayPromptTokens,
 			"todayCompletionTokens": r.TodayCompletionTokens,
@@ -183,9 +185,14 @@ func handleAdminListUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"items": items}})
 }
 
-// quotaBody 设置每日限额入参(nil = 不限额)。
+// quotaBody 设置每日限额入参(nil = 不限额)。设置限额同时会开通该账号的 AI 使用权限。
 type quotaBody struct {
 	DailyCostLimit *float64 `json:"dailyCostLimit"`
+}
+
+// aiAccessBody 开通/禁用 AI 权限入参。
+type aiAccessBody struct {
+	AIEnabled *bool `json:"aiEnabled"`
 }
 
 // handleAdminSetQuota PUT /api/admin/users/:id/quota
@@ -205,6 +212,29 @@ func handleAdminSetQuota(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "限额已更新"})
+}
+
+// handleAdminSetAIAccess PUT /api/admin/users/:id/ai-access
+func handleAdminSetAIAccess(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "用户 id 非法"})
+		return
+	}
+	var b aiAccessBody
+	if err := c.ShouldBindJSON(&b); err != nil || b.AIEnabled == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求体格式错误"})
+		return
+	}
+	if err := service.SetUserAIEnabled(c.Request.Context(), id, *b.AIEnabled); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	msg := "AI 权限已禁用"
+	if *b.AIEnabled {
+		msg = "AI 权限已开通"
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": msg})
 }
 
 // ==================== 计费内部端点(agent-server 调用) ====================
@@ -233,6 +263,7 @@ func handleBillingCheck(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success":        true,
 		"allowed":        st.Allowed,
+		"aiEnabled":      st.AIEnabled,
 		"usedCost":       st.UsedCost,
 		"dailyCostLimit": st.DailyCostLimit,
 	})
@@ -256,6 +287,7 @@ func handleBillingReport(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success":        true,
 		"allowed":        st.Allowed,
+		"aiEnabled":      st.AIEnabled,
 		"usedCost":       st.UsedCost,
 		"dailyCostLimit": st.DailyCostLimit,
 	})

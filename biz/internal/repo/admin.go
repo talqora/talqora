@@ -34,6 +34,7 @@ type UserUsageRow struct {
 	Username              string
 	Email                 *string
 	IsAdmin               bool
+	AIEnabled             bool     // 是否允许使用 AI(新注册默认 false)
 	DailyCostLimit        *float64 // 0 = 不限额,正数 = 限额
 	TodayPromptTokens     int64
 	TodayCompletionTokens int64
@@ -42,6 +43,12 @@ type UserUsageRow struct {
 	TotalCompletionTokens int64
 	TotalCost             float64
 	CreatedAt             time.Time
+}
+
+// UserBillingState 用户的 AI 计费状态(额度校验用)。
+type UserBillingState struct {
+	AIEnabled      bool
+	DailyCostLimit *float64 // 0 = 不限额,正数 = 限额
 }
 
 // DailyUsage 某用户某天的用量快照。
@@ -61,10 +68,12 @@ type AdminRepo interface {
 	RegisterWithInviteCode(ctx context.Context, code string, in NewUser) (CreatedUser, error)
 	// ListUsersWithUsage 全量用户 + 今日/累计用量。
 	ListUsersWithUsage(ctx context.Context) ([]UserUsageRow, error)
-	// SetDailyCostLimit 设置用户每日费用限额(0 = 不限额)。
+	// SetDailyCostLimit 设置用户每日费用限额(0 = 不限额),并同时开通 AI 使用权限。
 	SetDailyCostLimit(ctx context.Context, userID int64, limit *float64) error
-	// GetUserDailyCostLimit 读用户的每日限额(0 = 不限额)。
-	GetUserDailyCostLimit(ctx context.Context, userID int64) (*float64, error)
+	// SetUserAIEnabled 开通/禁用用户的 AI 使用权限。
+	SetUserAIEnabled(ctx context.Context, userID int64, enabled bool) error
+	// GetUserBillingState 读用户的 AI 开关与每日限额(用户不存在返回 nil)。
+	GetUserBillingState(ctx context.Context, userID int64) (*UserBillingState, error)
 	// UpsertUsage 把本次用量累加进今日行,返回累加后的今日用量。
 	UpsertUsage(ctx context.Context, userID int64, promptTokens, completionTokens int64, cost float64) (DailyUsage, error)
 	// GetDailyUsage 读今日用量(无记录返回 0 值,nil)。
@@ -176,7 +185,7 @@ func (adminRepo) RegisterWithInviteCode(ctx context.Context, code string, in New
 
 func (adminRepo) ListUsersWithUsage(ctx context.Context) ([]UserUsageRow, error) {
 	rows, err := db.RO().Query(ctx, `
-		SELECT u.id, u.username, u.email, u.is_admin, u.daily_cost_limit,
+		SELECT u.id, u.username, u.email, u.is_admin, u.ai_enabled, u.daily_cost_limit,
 		       COALESCE(t.prompt_tokens, 0), COALESCE(t.completion_tokens, 0), COALESCE(t.cost, 0),
 		       COALESCE(tot.tp, 0), COALESCE(tot.tc, 0), COALESCE(tot.cost, 0),
 		       u.created_at
@@ -195,7 +204,7 @@ func (adminRepo) ListUsersWithUsage(ctx context.Context) ([]UserUsageRow, error)
 	out := []UserUsageRow{}
 	for rows.Next() {
 		var r UserUsageRow
-		if err := rows.Scan(&r.ID, &r.Username, &r.Email, &r.IsAdmin, &r.DailyCostLimit,
+		if err := rows.Scan(&r.ID, &r.Username, &r.Email, &r.IsAdmin, &r.AIEnabled, &r.DailyCostLimit,
 			&r.TodayPromptTokens, &r.TodayCompletionTokens, &r.TodayCost,
 			&r.TotalPromptTokens, &r.TotalCompletionTokens, &r.TotalCost, &r.CreatedAt); err != nil {
 			return nil, err
@@ -205,23 +214,34 @@ func (adminRepo) ListUsersWithUsage(ctx context.Context) ([]UserUsageRow, error)
 	return out, rows.Err()
 }
 
+// SetDailyCostLimit 设置每日限额并同时开通 AI:
+// 管理员显式给某个账号设额度,即视为授权该账号使用 AI。
 func (adminRepo) SetDailyCostLimit(ctx context.Context, userID int64, limit *float64) error {
 	_, err := db.PG().Exec(ctx,
-		"UPDATE users SET daily_cost_limit = $2 WHERE id = $1", userID, limit)
+		"UPDATE users SET daily_cost_limit = $2, ai_enabled = true WHERE id = $1", userID, limit)
 	return err
 }
 
-func (adminRepo) GetUserDailyCostLimit(ctx context.Context, userID int64) (*float64, error) {
-	var v *float64
-	err := db.RO().QueryRow(ctx,
-		"SELECT daily_cost_limit FROM users WHERE id = $1", userID).Scan(&v)
+func (adminRepo) SetUserAIEnabled(ctx context.Context, userID int64, enabled bool) error {
+	_, err := db.PG().Exec(ctx,
+		"UPDATE users SET ai_enabled = $2 WHERE id = $1", userID, enabled)
+	return err
+}
+
+// GetUserBillingState 走写库:AI 开关属于权限校验,管理员开通/禁用后必须立即生效,
+// 不能读只读副本(跨库复制延迟会让「禁用」短时间内仍放行)。
+func (adminRepo) GetUserBillingState(ctx context.Context, userID int64) (*UserBillingState, error) {
+	var st UserBillingState
+	err := db.PG().QueryRow(ctx,
+		"SELECT ai_enabled, daily_cost_limit FROM users WHERE id = $1", userID,
+	).Scan(&st.AIEnabled, &st.DailyCostLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return v, nil
+	return &st, nil
 }
 
 func (adminRepo) UpsertUsage(ctx context.Context, userID int64, promptTokens, completionTokens int64, cost float64) (DailyUsage, error) {

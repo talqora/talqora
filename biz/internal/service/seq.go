@@ -19,8 +19,20 @@ import (
 	"github.com/our-chat/biz/internal/metrics"
 )
 
-// seq.go:会话内 seq 发号(V3 已定稿:Redis INCR 替代 DB 行锁)。
+// seq.go:会话内 seq 发号。
 //
+// 方案变更历史(按时间顺序,每一步都有同轮实测依据):
+//  1. Node 服务时期:发号放在消息事务内 `UPDATE conversations SET next_seq = next_seq + 1 RETURNING`。
+//     行锁覆盖整个事务(约 30ms),同一会话写入被强制串行 → 单会话上限约 33 msg/s;
+//     系统在 1500~2000 msg/s 之间断崖(r15 零错误,r20 直接 7.6% 失败、RTT p50 58→2041ms)。
+//  2. 改为 Redis INCR(本文件):临界区从"整个事务"缩到"一条 Redis 命令",解除单会话结构上限;
+//     系统瓶颈随之后移为连接池(约 2800 msg/s)。跳号语义在此确立:seq 只需会话内单调。
+//  3. 修并发自毁缺陷(26-11-15 报告问题 01):删除"seq > last 即判定键重建并 Del"的进程级判断
+//     (并发下必然误判,实测 17 万次误判、10.9% 重号),改为"只 INCR + 装载余量 + 唯一索引兜底"。
+//  4. 限流/幂等/发号合并为一次 Lua(方向 C):3 次 Redis 往返 → 1 次(实测 3.102→1.023 次/条);
+//     因瓶颈在 PG,端到端 p50 不变,收益只记为"Redis 命令量下降",详见 allocScript 注释。
+//
+// 当前实现:
 //   - 键 conv:seq:{conversationId},初始值从 PG conversations.next_seq 装载;
 //   - 键不存在时经 Lua「GET or SET(装载值) + INCR」原子完成装载与自增(并发安全);
 //   - Redis 不可用降级回 DB 行锁路径(UPDATE ... RETURNING);
@@ -28,13 +40,17 @@ import (
 //     PG 仅作初始装载源与灾备兜底)。
 //
 // 跳号语义:INCR 与 message INSERT 不在同一事务,幂等去重命中时 Redis 已 +1 产生跳号——
-// seq 只需会话内单调(范围补拉/gap 检测的前提),跳号无害(与 V3 §4.1 一致);前置幂等缓存
-// 把跳号概率压到「缓存未命中的并发竞态」级别。
+// seq 只需会话内单调(范围补拉的前提),跳号无害;前置幂等缓存把跳号概率压到
+// 「缓存未命中的并发竞态」级别。注意:一旦未来要做 gap 检测或"差值法未读数",这条结论需重审。
 
 const seqKeyPrefix = "conv:seq:"
 const idemKeyPrefix = "msg:idem:"
 
-// seqLua:键不存在时先装载 PG 初始值再自增,存在则直接自增(原子)。
+// seqLua:键不存在时先装载 PG 初始值再自增,存在则直接自增。
+//
+// 必须是"GET + 条件 SET + INCR"的单脚本:若拆成应用侧 GET → SET → INCR 三次往返,
+// 两个副本可能同时判定键缺失并各自 SET,后写者会把已自增的值覆盖回装载值 → 重号。
+// 脚本内 SET 不加 NX 也是安全的:GET 与 SET 在同一个脚本内原子执行,不存在并发插入。
 var seqLua = redis.NewScript(`
 local v = redis.call('GET', KEYS[1])
 if not v then
@@ -171,7 +187,8 @@ func loadNextSeqFromPG(ctx context.Context, convID string) (int64, error) {
 	// 装载值 = GREATEST(conversations.next_seq, messages 表实际最大 seq):
 	// checkpoint 滞后于 Redis 最多一个周期(60s),若 Redis 键丢失后仅按 next_seq 装载,
 	// 新发消息 seq 会与已入库消息重叠;取 DB 实际最大值保证恢复后严格单调。
-	// max(seq) 走 (conversation_id, seq) 索引,装载仅在键缺失时发生,成本可忽略。
+	// max(seq) 走 (conversation_id, seq) 索引;conversation_id 同时是分区键,查询只扫一个分区。
+	// 装载仅在键缺失时发生,成本可忽略。
 	var base int64
 	err := db.PG().QueryRow(ctx,
 		`SELECT GREATEST(c.next_seq, COALESCE((SELECT max(seq) FROM messages WHERE conversation_id = $1), 0))
@@ -210,6 +227,10 @@ func addSeqMargin(base, margin int64) int64 {
 }
 
 // bumpSeqDB DB 行锁发号(Redis 故障时的降级路径)。
+//
+// SQL 与 Node 时期的稳态路径完全一致(UPDATE ... RETURNING),但这里只作为降级:
+// 它会把同会话写入重新串行化(上限约 33 msg/s),所以绝不能在健康路径上使用。
+// 保留它的价值是"Redis 挂了仍能发消息",代价是吞吐下降,属于可用性优先的取舍。
 func bumpSeqDB(ctx context.Context, convID string) (int64, error) {
 	var next int64
 	err := db.PG().QueryRow(ctx,
@@ -218,9 +239,21 @@ func bumpSeqDB(ctx context.Context, convID string) (int64, error) {
 	return next, err
 }
 
-// allocScript 限流 + 幂等 + 发号合并为一次往返(方向C)。
+// allocScript 限流 + 幂等 + 发号合并为一次往返(方向 C)。
 // 返回 {limited, deduped, seq};seq = -1 表示键缺失,调用方装载初值后走 seqLua。
-// 顺序不可换:限流拒绝不发号、幂等命中不发号(坑2)。
+//
+// 顺序不可换:限流拒绝不发号、幂等命中不发号——否则会白占号,且重发会常态化跳号。
+// 为什么不是 pipeline:pipeline 只省网络往返,命令之间仍可被其他客户端穿插,也无法按前一条
+// 的结果决定后一条是否执行;Lua 在 Redis 内串行执行,才满足"先限流、再幂等、最后发号"的语义。
+//
+// 变更历史与收益口径:
+//   - 旧实现是三次独立往返:限流 Lua → 幂等 EXISTS → 发号 INCR;
+//   - 合并后实测 3.102 → 1.023 次/条(-67%),但端到端 p50 24→24ms 不变:省下的 3.71ms 中
+//     2.80ms 被下游 PG 段排队吸收(队列守恒),净剩 0.91ms。因此收益只能写"Redis 命令量下降",
+//     不能写"延迟/吞吐提升";真正的吞吐杠杆是组提交(每批一次 fsync)。
+//
+// Cluster 前置:三个 KEYS 必须同槽。当前键名(conv:rate: / msg:idem: / conv:seq:)没有 hash tag,
+// 上 Redis Cluster 前要统一改成 {convID} 形式并做键迁移——改名等于丢号,必须连迁移一起做。
 var allocScript = redis.NewScript(`
 local max = tonumber(ARGV[1])
 if max and max > 0 then
@@ -366,6 +399,12 @@ func StartCheckpointLoop(ctx context.Context, interval time.Duration, logger *sl
 }
 
 // CheckpointAll 把本进程近期发过号的会话位点从 Redis 写回 PG(GREATEST 单调)。
+//
+// 两个设计点:
+//   - 用 GREATEST 而不是覆盖:多副本各自 checkpoint 自己发过号的会话,同一会话的位点
+//     可能由多个副本分段推进,取大保证任何并发/乱序写都不会让位点倒退;
+//   - 只 checkpoint knownConvs:只包含本进程发过号的会话,避免全库扫描;
+//     knownConvs 每次快照后清空,内存随"本进程活跃会话数"而不是"全站会话数"增长。
 func CheckpointAll(ctx context.Context) error {
 	rdb := db.Redis()
 	for _, convID := range snapshotConvs() {

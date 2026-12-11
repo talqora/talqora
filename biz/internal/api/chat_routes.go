@@ -83,6 +83,10 @@ func handleConversations(c *gin.Context) {
 //     旧实现此路径是全量 ORDER BY timestamp ASC:实测 3.5 万行 / p50 1874 ms,
 //     单请求独占连接池 ~2s,16 个并发即可把 32 条连接占满并饿死写路径(7 rps 对 3964 rps,558×)。
 //
+// 不变量:任何路径都不允许无界扫描。无界扫描不是"慢",是"按连接·秒吃掉池"——
+// 单请求 1.874 连接·秒是分页版(0.005)的 375 倍,7 个并发就占 41% 的池。
+// 因此 50 / 200 这两层上限是安全边界,不是可调参数;也不再加 "all=1 全量" 兼容口。
+//
 // 第 2 种返回升序,是因为前端按数组顺序从上到下渲染;第 1 种保持 DESC 不动,
 // 避免改变已有消费者的契约。
 func handleMessages(c *gin.Context) {
@@ -201,6 +205,10 @@ func handleUpdateConversationTime(c *gin.Context) {
 
 // handleLastMessages 每个会话最后一条消息(DISTINCT ON)。
 // 注意:此端点输出 snake_case 列名(web 前端依赖该形态)。
+//
+// 性能备注:实测 p50 约 52ms,是 /sync 的 10 倍。成本 ≈ 会话数 × 一次索引查找
+// + 多分区 Append 归并,与会话数线性相关(不是扫全表)。优化方向见 repo.LastMessages。
+// 这里多一次成员查询(问题 08 越权修复):先降单请求成本、再加校验,避免慢上加慢。
 func handleLastMessages(c *gin.Context) {
 	ids := parseStringArray(c.Query("userConversationIds"))
 	if len(ids) == 0 {

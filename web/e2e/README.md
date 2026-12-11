@@ -40,11 +40,12 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 | `13` | 通讯录/发起群聊「服务端搜索」:请求带 `keyword`(不再只过滤已加载分页)、能命中好友;单聊/群聊发新消息后会话列表自动置顶 |
 | `14` | 聊天图片直发(`14-chat-send-image.mjs`,node 直跑):点「图片」直接拉系统选择器(无中转弹窗)→ 真实上传 200 → 图片气泡加载(naturalWidth>0)→ 对端历史可见;另覆盖移动端 ＋ 面板「相册」入口、FileUploader 选择即传、6MB 大文件分片 merge |
 | `15` | 群成员变化实时同步(`15-group-membership-sync.mjs`):A 建群拉 B / 事后加 C,被拉方**不刷新**列表即出现新群且排第一;A 改群名后 B/C 标题同步;A 发群消息后 B/C 预览更新且群仍第一 |
+| `16` | 开放注册 + AI 额度开关:注册页邀请码标注「可不填」、留空即注册并登录;管理端 Token 页默认「未开通」→ 开通「可用」→ 禁用回「未开通」 |
 
 ## 图片直发 e2e(`14-chat-send-image.mjs`)
 
 `14` 需要真实的对象存储(dev: `our-chat-s3` 容器已起),不需要人工准备账号:
-脚本会自动用管理员账号生成邀请码、注册 A/B 双号并完成加好友,然后走真实上传链路。
+脚本会自动注册 A/B 双号并完成加好友,然后走真实上传链路。
 
 ```bash
 node e2e/14-chat-send-image.mjs
@@ -68,6 +69,6 @@ node e2e/12-group-conference.mjs
 - 脚本文件**结尾不能带分号**:`playwright-cli run-code` 会把文件包成 `await (<code>)(page)`,多余分号会报 `Unexpected token ';'`。
 - 断言结果写 `window.__e2eN`,不要依赖 `console.log`(CLI 只回传 code 预览)。
 - 账号:涂将(userId 10301);`03` 脚本里硬编码了该 id,换账号需同步改。
-- **注册强制邀请码**(2026-11):注册表单 input 顺序为 `username / email / inviteCode / password / confirmPassword`;
-  需邀请码的脚本(`07`/`10`)先用管理员账号(dev 凭据 `admin/dev-admin-password`,见 `docker/.env.debug`)
-  经 `/api/admin/login` + `POST /api/admin/invite-codes` 预生成,再填进第 3 个输入框。
+- **邀请码选填**(2026-12):注册表单 input 顺序为 `username / email / inviteCode(选填) / password / confirmPassword`;
+  邀请码留空即可注册,后端会静默跳过校验与消费。
+- 新注册账号默认 `ai_enabled=false`(不可用 AI),需管理员在 `/admin/tokens` 对该账号「开通 AI」或设置每日限额。

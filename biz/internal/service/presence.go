@@ -27,6 +27,11 @@ type replicaSet []string
 
 // FilterOnline 批量在线判定:返回「至少有一台设备在 TTL 内」的 userId 子集。
 // 单条 pipeline 把 N 次 ZRANGEBYSCORE 压成一次往返。
+//
+// 使用约束:群扇出路径不要与 ReplicaOfBatch 叠加使用。后者返回的 map 本身就是
+// "在线且有副本"的用户集合,再调一次 FilterOnline 是纯重复的一次 pipeline。
+// 现状 handleUplink 仍保留这一调用(已知冗余,移除需与"在线状态展示"等调用点解耦),
+// 只影响延迟、不影响正确性;列入后续优化。
 func FilterOnline(ctx context.Context, userIDs []int64) (map[int64]bool, error) {
 	online := make(map[int64]bool)
 	if len(userIDs) == 0 {
@@ -54,6 +59,14 @@ func FilterOnline(ctx context.Context, userIDs []int64) (map[int64]bool, error) 
 // ReplicaOf 单用户在线副本集合(定向下行用)。
 // 问题 05:多设备跨副本时,必须把帧投给**每一个**副本(按副本去重),而不是只取第一台设备所在副本。
 // 轻量路径(不做惰性摘除——摘除是 gateway 侧职责,过期数据由 pub/sub 兜底)。
+//
+// 变更历史:Count 曾为 1,只取一台设备所在副本,导致"同一用户多设备连不同网关"时漏投;
+// 现取最多 8 台并按副本去重。网关 RouteToUser 会覆盖该副本上的全部设备,所以按副本去重即可。
+//
+// 待优化:ZRANGEBYSCORE + HMGET 有数据依赖,可合并为一次 Lua(2 RTT → 1);
+// 前提是 Redis Cluster 下 presence:{uid} 与 presence:{uid}:meta 必须同槽(hash tag)。
+// 注意:本函数不要加"定位结果缓存"——命中旧副本会导致 stream.Send 成功但网关查不到用户,
+// 即静默丢帧;必须配合网关 NACK 回执才能安全缓存(见 directdownlink.go 说明)。
 func ReplicaOf(ctx context.Context, userID int64) (replicaSet, error) {
 	rdb := db.Redis()
 	now := strconv.FormatInt(unixMilli(), 10)
@@ -104,6 +117,13 @@ func dedupeReplicas(metas []any) replicaSet {
 // ReplicaOfBatch 批量在线副本集合(群扇出定向下行用):
 // 第一段 pipeline 在线判定(ZRANGEBYSCORE),第二段 pipeline 批量 meta 解析——共 2 次往返。
 // 返回 map[uid][]replica,每个 uid 的副本已按副本去重(问题 05)。
+//
+// 与 FilterOnline 的关系:本函数的返回 map 已经隐含"在线"判定,调用方不要再叠加
+// FilterOnline(那是纯重复的一次 pipeline)。离线用户不在 map 中,由 FanoutDownlink 放进兜底列表。
+//
+// 待优化:两段 pipeline 可合并为"每用户一次 Lua"的批量脚本(2 次往返 → 1 次),
+// 但要控制单脚本 key 数量;现状已比 N 次单查好得多,优先级低于组提交。
+// Cluster 前提:两段访问的键( presence:{uid} 与 :meta )必须同槽。
 func ReplicaOfBatch(ctx context.Context, userIDs []int64) (map[int64]replicaSet, error) {
 	out := make(map[int64]replicaSet)
 	if len(userIDs) == 0 {

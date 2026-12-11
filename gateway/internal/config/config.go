@@ -54,9 +54,12 @@ func Load() (*Config, error) {
 		RedisURL:        envOr("REDIS_URL", "redis://localhost:6379"),
 		UpstreamBaseURL: envOr("UPSTREAM_BASE_URL", "http://127.0.0.1:3007"),
 		// 默认 grpc 双向流(业务层已 Go 化);GATEWAY_UPSTREAM=http 仅保留给历史部署过渡。
-		UpstreamMode:     envOr("GATEWAY_UPSTREAM", "grpc"),
-		EdgeGrpcAddr:     envOr("EDGE_GRPC_ADDR", "127.0.0.1:3008"),
-		EdgeGrpcAddrs:    parseOrigins(envOr("EDGE_GRPC_ADDR", "127.0.0.1:3008")), // 逗号分隔多后端
+		UpstreamMode:  envOr("GATEWAY_UPSTREAM", "grpc"),
+		EdgeGrpcAddr:  envOr("EDGE_GRPC_ADDR", "127.0.0.1:3008"),
+		EdgeGrpcAddrs: parseOrigins(envOr("EDGE_GRPC_ADDR", "127.0.0.1:3008")), // 逗号分隔多后端
+		// 每后端 4 条流:分摊并发写、降低单流断开的影响面。
+		// 注意:流数不是"并发 SendMsg 不安全"的解法,只是降低碰撞概率;流越多,
+		// 流重建时的 pending 拒绝面越大。先修单写队列(方向 I),再调此值。
 		EdgeGrpcStreams:  envInt("EDGE_GRPC_STREAMS", 4),
 		InternalToken:    envOr("GATEWAY_INTERNAL_TOKEN", "dev-internal-token"),
 		MaxConns:         envInt("GATEWAY_MAX_CONNS", 50000),

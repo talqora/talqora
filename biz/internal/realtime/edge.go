@@ -123,7 +123,10 @@ func (s *EdgeServer) Stream(stream edgev1.Realtime_StreamServer) error {
 		defer unregisterReplicaStream(replica, stream)
 	}
 
-	// 帧并发处理:同用户消息顺序由服务端 seq 发号保证,处理乱序无害。
+	// 帧并发处理:seq 在 AllocSeq 内由 Redis 原子分配,所以"取号顺序"是确定的;
+	// 但 INSERT 的提交顺序不保证与取号顺序一致。当前 /sync 增量补拉依赖 seq 单调,
+	// 若客户端已看到较大 seq 并推进游标,较小 seq 的晚提交会暂时取不到
+	// (web 端目前全量拉取,尚未暴露)。批量写入前必须先按 conversationId 串行化 writer。
 	for {
 		frame, err := stream.Recv()
 		if err != nil {
@@ -133,6 +136,10 @@ func (s *EdgeServer) Stream(stream edgev1.Realtime_StreamServer) error {
 			s.logger.Error("gRPC 流异常", "err", err)
 			return err
 		}
+		// 已知问题(方向 I):每帧一个 goroutine,全局无上界(上游只有 gateway 每连接 64 in-flight)。
+		// 10k 连接 × 30 msg/s ≈ 30 万 goroutine/s;实测 2800 msg/s 峰值 5809,负载一停即回落。
+		// 待改为固定 worker 池 + 有界队列(队列满阻塞 Recv → gRPC 流控 → 反压到 gateway),
+		// 使并发度成为配置值而不是帧速率的函数;worker 数要与 PG/Redis 池容量匹配。
 		go func(f *edgev1.EdgeFrame) {
 			if err := processFrame(stream, f, s); err != nil {
 				s.logger.Error("gRPC 上行帧处理异常", "err", err)

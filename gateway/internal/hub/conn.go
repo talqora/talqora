@@ -211,6 +211,9 @@ func (c *Conn) dispatch(raw []byte) {
 //   - 同 clientMsgId 在途去重:重发帧直接丢弃,首帧响应回投后客户端收敛(服务端幂等);
 //   - in-flight 信号量满时阻塞读循环(TCP 背压传导),不无限堆积 goroutine;
 //   - 回投在派发 goroutine 内完成,乱序无妨(ack 按 clientMsgId 收敛)。
+//
+// 注意:sem 是"每连接"上限(默认 64),不是全局上限。1 万连接仍有 64 万潜在在途,
+// 真正的全局背压要靠业务层有界 worker 池(方向 I);本层只保证单连接不无限膨胀。
 func (c *Conn) dispatchConcurrent(raw []byte) {
 	if c.dispatchLocal(raw) {
 		return
