@@ -20,14 +20,14 @@ import type { ConfMediaType } from '@/globalType/conference';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
 import { compressImage, pickFiles, uploadFile } from '@/utils/upload';
-import ChatComposer, { type ComposerAction } from '@/globalComponents/chatComposer';
+import ChatComposer, { type ComposerAction, type ChatComposerHandle } from '@/globalComponents/chatComposer';
 import MobileComposer, { type PanelAction } from '@/globalComponents/mobileComposer';
 import ActionSheet from '@/globalComponents/actionSheet';
 import MessageBubble from '@/globalComponents/messageBubble';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n';
 import ProfileCard from '@/globalComponents/profileCard';
-import { getGroupInfo, type GroupInfo } from '@/globalApi/groupApi';
+import { getGroupInfo, getGroupAgentStatus, type GroupInfo } from '@/globalApi/groupApi';
 import GroupInfoPanel from '@/globalComponents/groupInfoPanel';
 
 // 聊天附件上限：图片走前端压缩后上传，文件保持 100MB 与后端 multer 限制一致
@@ -146,6 +146,14 @@ function ChatView() {
     const isGroupConv = (id: string) => id.startsWith('group_');
     const groupIdOf = (id: string) => Number(id.split('_')[1]);
     const [groupInfo, setGroupInfo] = useState<GroupInfo | null>(null);
+    // 群智能助手 bot 的 userId 缓存(enable 接口返回 / status 接口返回),用于消息徽标与 @ 补全识别
+    const [botUserId, setBotUserId] = useState<number | null>(null);
+    // @ 补全:候选面板显隐 + 输入框内容快照 + 待发送 mentions
+    const [mentionOpen, setMentionOpen] = useState(false);
+    const [draftText, setDraftText] = useState('');
+    const [mentions, setMentions] = useState<number[]>([]);
+    const mentionAnchorRef = useRef<HTMLDivElement>(null);
+    const composerInputRef = useRef<ChatComposerHandle>(null);
     // 群消息发送者昵称:优先群成员信息(非好友也能显示),再回退好友资料。
     const groupMemberName = (senderId: number): string => {
         const member = groupInfo?.members.find((m) => m.userId === senderId);
@@ -162,6 +170,28 @@ function ChatView() {
         getGroupInfo(groupIdOf(activeConversation))
             .then((res) => setGroupInfo(res.data ?? null))
             .catch(() => setGroupInfo(null));
+        // 并行拉群助手状态,缓存 botUserId 用于消息徽标
+        getGroupAgentStatus(groupIdOf(activeConversation))
+            .then((res) => setBotUserId(res.data?.botUserId ?? null))
+            .catch(() => setBotUserId(null));
+    }, [activeConversation]);
+
+    // 群成员变化(开/停群助手 bot 入群/退群、拉人进群):刷新本页群信息与 bot 缓存,
+    // @ 补全候选与消息徽标才能即时反映 bot(全局 hook 只刷会话列表,不刷本页)。
+    useEffect(() => {
+        const off = wsClient.on('groupMembersChanged', (payload?: { groupId?: number }) => {
+            if (!activeConversation || !isGroupConv(activeConversation)) return;
+            if (payload?.groupId !== undefined && payload.groupId !== groupIdOf(activeConversation)) {
+                return;
+            }
+            getGroupInfo(groupIdOf(activeConversation))
+                .then((res) => setGroupInfo(res.data ?? null))
+                .catch(() => setGroupInfo(null));
+            getGroupAgentStatus(groupIdOf(activeConversation))
+                .then((res) => setBotUserId(res.data?.botUserId ?? null))
+                .catch(() => setBotUserId(null));
+        });
+        return () => off();
     }, [activeConversation]);
 
     // 是否在该消息前显示时间分隔(首条 or 与上一条间隔 > 5 分钟)
@@ -213,13 +243,15 @@ function ChatView() {
         // 消息展示仍由 receiveMessage 下行回显驱动(这里不本地插入)。
         const clientMsgId = crypto.randomUUID();
         const sentAt = Date.now();
+        // 群聊才带 @ 提及;单聊恒为空数组
+        const isGroup = isGroupConv(activeConversation);
         wsClient
             .sendMessage({
                 clientMsgId,
                 conversationId: activeConversation,
                 content: text,
                 type: 'text',
-                mentions: [],
+                mentions: isGroup ? mentions : [],
             })
             .then(() => {
                 // RTT 打点:发出到收到 message.ack 的往返(可靠上行确认口径)。
@@ -227,6 +259,10 @@ function ChatView() {
             })
             .catch((err: Error) => {
                 console.error('消息发送未确认:', err.message);
+            })
+            .finally(() => {
+                // 发送后清空待发送 mentions,避免串到下一轮
+                if (isGroup) setMentions([]);
             });
     };
     // 会话列表搜索:本地按「显示名」过滤(群聊标题 / 单聊好友备注或用户名),
@@ -547,6 +583,58 @@ function ChatView() {
         setFriendCard({ friendId, top: Math.min(r.top, window.innerHeight - 280), left: r.right + 8 });
     };
 
+    // ── 群聊 @ 补全(桌面端) ─────────────────────────────────────────
+    // bot 是否命中:群成员里 username 以 agent_bot_ 开头,或 status/enable 返回的 botUserId
+    const isBot = (memberId: number, username: string) =>
+        username.startsWith('agent_bot_') || memberId === botUserId;
+    // 候选数据源:群成员(含 bot),不含自己
+    const mentionCandidates = (groupInfo?.members ?? []).filter((m) => m.userId !== userId);
+    // 从输入内容提取最后一个 @ 之后的片段;无 @、片段含空格(已选定成员)则关闭面板
+    const mentionQueryOf = (text: string): string | null => {
+        const idx = text.lastIndexOf('@');
+        if (idx < 0) return null;
+        const frag = text.slice(idx + 1);
+        // 片段含空白说明 @ 已完成后接内容,不再补全
+        if (/\s/.test(frag)) return null;
+        return frag;
+    };
+    // 输入变化:更新草稿快照 + 决定候选面板显隐
+    const handleInputChange = (text: string) => {
+        setDraftText(text);
+        if (!activeConversation || !isGroupConv(activeConversation)) {
+            setMentionOpen(false);
+            return;
+        }
+        const query = mentionQueryOf(text);
+        setMentionOpen(query !== null);
+    };
+    // 候选过滤:按关键词匹配昵称/username(空关键词返回全部)
+    const filteredCandidates = (() => {
+        const q = mentionQueryOf(draftText);
+        if (q === null) return [];
+        const kw = q.trim().toLowerCase();
+        if (!kw) return mentionCandidates;
+        return mentionCandidates.filter((m) =>
+            (m.nickname ?? '').toLowerCase().includes(kw) ||
+            m.username.toLowerCase().includes(kw),
+        );
+    })();
+    // 点击候选:替换 @片段 为 @昵称 ,记入 mentions,关闭面板
+    const pickMention = (m: { userId: number; nickname?: string | null; username: string }) => {
+        const idx = draftText.lastIndexOf('@');
+        if (idx < 0) return;
+        const displayName = m.nickname || m.username;
+        const before = draftText.slice(0, idx);
+        const after = draftText.slice(idx + 1);
+        // 去掉 @ 后的关键词片段,替换为「@昵称 」并保留其余内容
+        const replaced = `${before}@${displayName} ${after.replace(/^\S*/, '')}`;
+        setDraftText(replaced);
+        setMentions((prev) => (prev.includes(m.userId) ? prev : [...prev, m.userId]));
+        setMentionOpen(false);
+        // 把替换后的文本写回输入框(受控 textarea 的 value 由 ChatComposer 内部持有,这里通过 prop 回填)
+        composerInputRef.current?.setText(replaced);
+    };
+
     // 输入框顶部图标(表情 / 图片 / 文件 / 截图)
     // 图片与文件都是「点击即弹系统选择器」，不再有中转上传弹窗
     const leftActions: ComposerAction[] = [
@@ -717,6 +805,17 @@ function ChatView() {
                                                 {isGroupConv(activeConversation!) && !isSelf && (
                                                     <div className={chatViewStyle.msg_sender}>
                                                         {groupMemberName(msg.senderId)}
+                                                        {(() => {
+                                                            const sender = groupInfo?.members.find((m) => m.userId === msg.senderId);
+                                                            const isBotSender = sender
+                                                                ? isBot(sender.userId, sender.username)
+                                                                : msg.senderId === botUserId;
+                                                            return isBotSender ? (
+                                                                <span className={chatViewStyle.bot_badge}>
+                                                                    {t('group.agent.botName')}
+                                                                </span>
+                                                            ) : null;
+                                                        })()}
                                                     </div>
                                                 )}
                                                 {renderMessageContent(msg, isSelf)}
@@ -760,6 +859,7 @@ function ChatView() {
                         )}
                         {/* 输入框:移动端用微信式输入栏 + ＋面板,桌面端用工具条 Composer */}
                         {isMobile ? (
+                            // TODO: 移动端 @ 补全暂未实现(桌面端 ChatComposer 已支持),后续接入
                             <MobileComposer
                                 onSend={sendMessage}
                                 placeholder=""
@@ -768,13 +868,38 @@ function ChatView() {
                                 onActionClick={handleMobilePanel}
                             />
                         ) : (
-                            <ChatComposer
-                                onSend={sendMessage}
-                                placeholder=""
-                                leftActions={leftActions}
-                                onActionClick={handleClickHeaderIcon}
-                                inputRows={3}
-                            />
+                            <div ref={mentionAnchorRef} className={chatViewStyle.composer_wrap}>
+                                <ChatComposer
+                                    ref={composerInputRef}
+                                    onSend={sendMessage}
+                                    placeholder=""
+                                    leftActions={leftActions}
+                                    onActionClick={handleClickHeaderIcon}
+                                    inputRows={3}
+                                    onInputChange={handleInputChange}
+                                />
+                                {/* @ 补全候选面板(桌面端群聊):仅输入 @ 片段时弹出 */}
+                                {mentionOpen && filteredCandidates.length > 0 && (
+                                    <div className={chatViewStyle.mention_pop}>
+                                        {filteredCandidates.map((m) => (
+                                            <div
+                                                key={m.userId}
+                                                className={chatViewStyle.mention_item}
+                                                onClick={() => pickMention(m)}
+                                            >
+                                                <span className={chatViewStyle.mention_name}>
+                                                    {m.nickname || m.username}
+                                                </span>
+                                                {isBot(m.userId, m.username) && (
+                                                    <span className={chatViewStyle.mention_bot_badge}>
+                                                        {t('group.agent.botName')}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         )}
                     </>
                 ) : (

@@ -113,3 +113,53 @@
   font-size: 12px;
   &:hover { color: var(--text-1); }
 }
+// 群智能助手:标题/副文案 + 右侧开关
+.agent_row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent_text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.agent_desc {
+  font-size: 11px;
+  color: var(--text-3);
+}
+// 自写 Switch:iOS 式轨道 + 圆点,on 态变品牌绿
+.agent_switch {
+  flex-shrink: 0;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--switch-off-bg, var(--divider));
+  border: none;
+  cursor: pointer;
+  transition: background-color $dur-fast ease;
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+  .agent_switch_dot {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: transform $dur-fast ease;
+  }
+}
+.agent_switch_on {
+  background: $brand-wechat;
+  .agent_switch_dot {
+    transform: translateX(16px);
+  }
+}

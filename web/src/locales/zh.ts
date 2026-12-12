@@ -317,6 +317,11 @@ const zh = {
     myNickname: '我在本群的昵称',
     myNicknameHint: '点击设置',
     memberCount: '群成员',
+    agent: {
+      title: '群智能助手',
+      desc: '开启后群成员可 @群助手 提问',
+      botName: '群助手',
+    },
 
   },
   directory: {

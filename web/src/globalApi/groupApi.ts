@@ -58,3 +58,27 @@ export const addGroupMembers = (payload: { userId: number; groupId: number; memb
     memberIds: payload.memberIds,
   });
 };
+
+// 群智能助手:群主开关(bot 开启后以 agent_bot_<gid> 成员身份出现在群成员列表)
+export const enableGroupAgent = (payload: { groupId: number; userId: number }) => {
+  return post<{ botUserId: number; conversationId: string }, { groupId: number; userId: string }>(
+    '/group/agent/enable',
+    { groupId: payload.groupId, userId: String(payload.userId) },
+  );
+};
+
+export const disableGroupAgent = (payload: { groupId: number; userId: number }) => {
+  return post<{ botUserId: number; conversationId: string }, { groupId: number; userId: string }>(
+    '/group/agent/disable',
+    { groupId: payload.groupId, userId: String(payload.userId) },
+  );
+};
+
+export interface GroupAgentStatus {
+  enabled: boolean;
+  botUserId?: number;
+}
+
+export const getGroupAgentStatus = (groupId: number) => {
+  return get<GroupAgentStatus>('/group/agent/status', { params: { groupId } });
+};

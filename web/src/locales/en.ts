@@ -306,6 +306,11 @@ const en: LocaleSchema = {
     myNickname: 'My nickname',
     myNicknameHint: 'Tap to set',
     memberCount: 'Members',
+    agent: {
+      title: 'Group Assistant',
+      desc: 'Members can @assistant to ask',
+      botName: 'Assistant',
+    },
 
   },
   directory: {
