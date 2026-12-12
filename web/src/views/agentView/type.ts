@@ -86,7 +86,8 @@ export interface MemoryItem {
   kind: MemoryKind;
   content: string;
   confidence: number;
-  sourceRef?: string;
+  // 后端返回 JSON 对象(如 {kind:'feedback'} / {conversationId:N}),不是字符串
+  sourceRef?: { conversationId?: number } & Record<string, unknown>;
   createdAt: string;
 }
 
