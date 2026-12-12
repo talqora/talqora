@@ -75,6 +75,7 @@ func EnableGroupAgent(ctx context.Context, callerID, groupID int64) (int64, erro
 		VALUES ($1, '群助手', $2, 'offline', 'bot', $3)
 		ON CONFLICT (username) DO UPDATE
 			SET bot_group_id = EXCLUDED.bot_group_id,
+			    nickname = EXCLUDED.nickname,
 			    status = 'offline',
 			    updated_at = now()
 		RETURNING id`,
@@ -84,10 +85,13 @@ func EnableGroupAgent(ctx context.Context, callerID, groupID int64) (int64, erro
 		return 0, err
 	}
 
-	// bot 以 member 角色入群(PersistMessage 的群成员校验依赖此行)。
+	// bot 以 member 角色入群(PersistMessage 的群成员校验依赖此行);
+	// 群成员列表/消息渲染展示的是 group_members.nickname(非 users.nickname),
+	// 这里写入「群助手」避免前端落到 agent_bot_<gid> 的用户名。
 	if _, err := db.PG().Exec(ctx, `
-		INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)
-		ON CONFLICT (group_id, user_id) DO NOTHING`, groupID, botID); err != nil {
+		INSERT INTO group_members (group_id, user_id, nickname) VALUES ($1, $2, '群助手')
+		ON CONFLICT (group_id, user_id) DO UPDATE SET nickname = EXCLUDED.nickname`,
+		groupID, botID); err != nil {
 		return 0, err
 	}
 
