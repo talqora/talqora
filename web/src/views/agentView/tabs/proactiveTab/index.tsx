@@ -63,18 +63,18 @@ function ProactiveTab() {
     void loadSettings();
   }, [loadDrafts, loadSettings]);
 
-  // 发送:先标记 sent,再以本人身份经 wsClient 发到 conversationId。
+  // 发送:先以本人身份经 wsClient 发出消息(可靠上行),成功后才标记 sent。
+  // 顺序不能反:若先标记 sent 再发消息,ws 未就绪/发送失败时草稿已被标记 sent
+  // (下次刷新从列表消失),但消息实际没发出去——草稿丢失且用户无感知。
   const onSend = async (d: ProactiveDraft) => {
     try {
-      const res = await sendProactiveDraft(d.id);
-      const content = res.data?.content ?? d.content;
-      // 以本人身份发消息(可靠上行,幂等 clientMsgId)。
       await wsClient.sendMessage({
         clientMsgId: crypto.randomUUID(),
         conversationId: d.conversationId,
-        content,
+        content: d.content,
         type: 'text',
       });
+      await sendProactiveDraft(d.id);
       toast.ok(t('agent.proactive.sendOk'));
       setDrafts((xs) => xs.filter((x) => x.id !== d.id));
     } catch (e) {

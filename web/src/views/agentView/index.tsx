@@ -8,6 +8,7 @@
 // our-chat 会话失效时提示回 our-chat 重新登录。
 import { useEffect, useState } from 'react';
 import { useLang } from '@/i18n';
+import { wsClient } from '@/ws/wsClient';
 import { agentMe } from './api';
 import { ensureAgentToken } from './agentAuth';
 import ChatTab from './tabs/chatTab';
@@ -44,6 +45,13 @@ function AgentView() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // 主动中心草稿「发送」以本人身份经 wsClient 上行,必须先建立连接
+  // (chatView 的 hook 不在此挂载,agentView 需自行 connect;幂等,离开不主动断开,
+  // 交由路由切换时统一管理,避免频繁重连)。
+  useEffect(() => {
+    wsClient.connect('/ws');
   }, []);
 
   if (status === 'loading') {
