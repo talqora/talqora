@@ -31,6 +31,8 @@ func mountAgentRoutes(r *gin.Engine, cfg *config.Config) {
 	g.POST("/settings", requireAgentToken(cfg), handleAgentSettings)
 	// messages 端点双模式鉴权(用户 agent-token / bot 共享令牌),在 handler 内判定。
 	g.GET("/messages", handleAgentMessages(cfg))
+	// 会话列表(S3 聊天索引批量建索引用):用户态 agent-token 验签。
+	g.GET("/conversations", handleAgentConversations)
 }
 
 // requireAgentToken agent-server 共享令牌中间件(照 requireBillingToken 范式)。
@@ -141,6 +143,34 @@ func handleAgentMessages(cfg *config.Config) gin.HandlerFunc {
 
 		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "鉴权失败"})
 	}
+}
+
+// handleAgentConversations 返回用户的会话列表(agent-server 批量建聊天索引用)。
+// 鉴权:用户态 agent-token(RS256)验签取 sub,与 messages 模式 1 一致(D7)。
+func handleAgentConversations(c *gin.Context) {
+	ctx := c.Request.Context()
+	token := bearerToken(c)
+	if token == "" || agentEnv == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 缺失或验签未就绪"})
+		return
+	}
+	claims, err := oauth.VerifyAccessToken(agentEnv.Store, agentEnv.Issuer, token)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 无效"})
+		return
+	}
+	sub, _ := claims["sub"].(string)
+	userID, err := strconv.ParseInt(sub, 10, 64)
+	if err != nil || userID <= 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 缺少有效 sub"})
+		return
+	}
+	list, err := service.ListAgentConversations(ctx, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话列表失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
 }
 
 // writeAgentMessages 输出消息列表(升序最近一页,对齐 handleMessagesAsc 语义)。

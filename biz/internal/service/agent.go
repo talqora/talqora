@@ -24,6 +24,18 @@ import (
 //   - message_created 的开关判定走 30s TTL 的进程内缓存,避免每条消息一次 DB 查询
 //     (message.go 热路径纪律);开关同步端点会显式失效该缓存。
 
+// agentIndexMaxChars message_created 事件携带的原文上限(S3 聊天索引:只索引语义片段)。
+const agentIndexMaxChars = 2000
+
+// truncateRunes 按 rune 截断(多字节安全),超长仅截断不报错。
+func truncateRunes(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max])
+}
+
 // AgentEvent 推送给 agent-server 的事件载荷(JSON 契约,agent-server 按此解析)。
 type AgentEvent struct {
 	Type string `json:"type"` // group_mention / user_mentioned / message_created
@@ -37,6 +49,11 @@ type AgentEvent struct {
 	BotUserIDs       []int64 `json:"botUserIds,omitempty"`       // group_mention:被 @ 的 bot
 	MentionedUserIDs []int64 `json:"mentionedUserIds,omitempty"` // user_mentioned:被 @ 且开启主动感知的用户
 	IndexedUserIDs   []int64 `json:"indexedUserIds,omitempty"`   // message_created:参与者中开启聊天索引的用户
+
+	// S3 聊天索引:message_created 事件携带消息原文(截断 agentIndexMaxChars),
+	// agent-server 增量索引直接消费,免回拉(事件仍在共享令牌内网通道,攻击面不变)。
+	Content string `json:"content,omitempty"`
+	MsgType string `json:"msgType,omitempty"`
 
 	Timestamp int64 `json:"timestamp"` // unix 秒
 }
@@ -183,6 +200,9 @@ func DispatchAgentEvents(ctx context.Context, msg *Message, mentioned, participa
 		enqueueAgentEvent(&AgentEvent{
 			Type: "message_created", ServerMsgID: msg.ID, ConversationID: msg.ConversationID,
 			Seq: msg.Seq, SenderID: msg.SenderID, IndexedUserIDs: indexed,
+			// 原文截断:索引只需语义片段,长文本/文件消息不整段携带(控制 webhook 体积)
+			Content: truncateRunes(msg.Content, agentIndexMaxChars),
+			MsgType: msg.Type,
 			Timestamp: time.Now().Unix(),
 		})
 	}
