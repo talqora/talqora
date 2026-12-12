@@ -56,7 +56,16 @@ func (s *FriendService) Search(ctx context.Context, me int64, keyword string) (r
 }
 
 // AddFriend 发起好友请求:双向落库 + 向接收方推送 receiveFriendReq(best-effort)。
+// 机器账号(bot)不可被加好友(搜索已过滤,这里是绕过搜索直发的兜底防线)。
 func (s *FriendService) AddFriend(ctx context.Context, uid, fid int64) error {
+	if fid <= 0 || fid == uid {
+		return ErrForbidden
+	}
+	if target, err := FindBotByID(ctx, fid); err != nil {
+		return err
+	} else if target != nil {
+		return ErrForbidden
+	}
 	if err := s.repo.AddRequest(ctx, uid, fid); err != nil {
 		return err
 	}

@@ -47,12 +47,12 @@ func (u *FullUser) WithoutPassword(token string) map[string]any {
 	}
 }
 
-// FindUserByUsername 按 username 查全量用户。不存在返回 nil。
+// FindUserByUsername 按 username 查全量用户(过滤 bot:机器账号不可登录)。不存在返回 nil。
 func FindUserByUsername(ctx context.Context, username string) (*FullUser, error) {
 	var u FullUser
 	err := db.RO().QueryRow(ctx, `
 		SELECT id, username, email, phone, password, nickname, avatar, bio, gender, status, is_admin, last_seen, created_at, updated_at
-		FROM users WHERE username = $1`, username,
+		FROM users WHERE username = $1 AND type <> 'bot'`, username,
 	).Scan(&u.ID, &u.Username, &u.Email, &u.Phone, &u.Password, &u.Nickname, &u.Avatar,
 		&u.Bio, &u.Gender, &u.Status, &u.IsAdmin, &u.LastSeen, &u.CreatedAt, &u.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {

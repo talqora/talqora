@@ -1,0 +1,257 @@
+// agent_routes.go:agent-server 内部端点——拉消息 / 以 bot 身份发消息 / 开关同步。
+//
+// 全部端点不对外发布(部署侧 nginx 只反代 /api/ 白名单,内部路径按
+// 《身份校验/agent-token RS256》约定由部署配置屏蔽),鉴权分两种:
+//   - 共享令牌(X-Agent-Token):bot 态发消息、开关同步;
+//   - 用户 agent-token(RS256,转发自 agent-server):用户态拉取,验签取 sub 后
+//     走既有 AuthorizeConversationMember 成员校验(D7 设计)。
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/our-chat/biz/internal/config"
+	"github.com/our-chat/biz/internal/oauth"
+	"github.com/our-chat/biz/internal/service"
+)
+
+// agentEnv 与 OAuth IdP 共享的验签环境(mountOAuthRoutes 装载后写入)。
+var agentEnv *oauth.HandlerEnv
+
+// mountAgentRoutes 挂载 agent-server 内部端点。
+func mountAgentRoutes(r *gin.Engine, cfg *config.Config) {
+	g := r.Group("/api/internal/agent")
+	g.POST("/send-message", requireAgentToken(cfg), handleAgentSendMessage)
+	g.POST("/settings", requireAgentToken(cfg), handleAgentSettings)
+	// messages 端点双模式鉴权(用户 agent-token / bot 共享令牌),在 handler 内判定。
+	g.GET("/messages", handleAgentMessages(cfg))
+}
+
+// requireAgentToken agent-server 共享令牌中间件(照 requireBillingToken 范式)。
+func requireAgentToken(cfg *config.Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if cfg.Agent.Token == "" || c.GetHeader("X-Agent-Token") != cfg.Agent.Token {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+				"success": false, "message": "agent 内部令牌校验失败",
+			})
+			return
+		}
+		c.Next()
+	}
+}
+
+// bearerToken 取 Authorization: Bearer 头。
+func bearerToken(c *gin.Context) string {
+	h := c.GetHeader("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+// ==================== GET /api/internal/agent/messages ====================
+
+// handleAgentMessages 拉取会话消息(agent-server 调用),两种鉴权模式:
+//  1. 用户态:转发用户 agent-token(RS256)→ 验签取 sub → 成员校验(面板聊天参考);
+//  2. bot 态:X-Agent-Token + botUserId → 校验 bot 属于该群(群化身离线拉本群消息)。
+func handleAgentMessages(cfg *config.Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		convID := c.Query("conversationId")
+		if convID == "" || len(convID) > 100 {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少 conversationId"})
+			return
+		}
+		limit := 50
+		if v := c.Query("limit"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 || n > maxMessageLimit {
+				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "limit 参数非法(1~200)"})
+				return
+			}
+			limit = n
+		}
+		beforeSeq := int64(0)
+		if v := c.Query("beforeSeq"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 0 {
+				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "beforeSeq 参数非法"})
+				return
+			}
+			beforeSeq = n
+		}
+
+		// 模式 1:用户态(转发 agent-token,RS256 验签)。
+		if token := bearerToken(c); token != "" {
+			if agentEnv == nil {
+				c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 验签未就绪"})
+				return
+			}
+			claims, err := oauth.VerifyAccessToken(agentEnv.Store, agentEnv.Issuer, token)
+			if err != nil {
+				c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 无效"})
+				return
+			}
+			sub, _ := claims["sub"].(string)
+			userID, err := strconv.ParseInt(sub, 10, 64)
+			if err != nil || userID <= 0 {
+				c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 缺少有效 sub"})
+				return
+			}
+			member, err := service.AuthorizeConversationMember(ctx, userID, convID)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话消息失败"})
+				return
+			}
+			if !member {
+				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权访问该会话"})
+				return
+			}
+			writeAgentMessages(c, convID, beforeSeq, limit)
+			return
+		}
+
+		// 模式 2:bot 态(共享令牌 + 显式 bot 身份)。
+		if cfg.Agent.Token != "" && c.GetHeader("X-Agent-Token") == cfg.Agent.Token {
+			botID, err := strconv.ParseInt(c.Query("botUserId"), 10, 64)
+			if err != nil || botID <= 0 {
+				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少合法 botUserId"})
+				return
+			}
+			bot, err := service.FindBotByID(ctx, botID)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "bot 查询失败"})
+				return
+			}
+			gid, ok := service.ParseGroupConvID(convID)
+			if bot == nil || !ok || bot.BotGroupID == nil || *bot.BotGroupID != gid {
+				// bot 只能拉自己所属群的消息(「权限只局限于群聊」的数据层落点)。
+				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
+				return
+			}
+			writeAgentMessages(c, convID, beforeSeq, limit)
+			return
+		}
+
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "鉴权失败"})
+	}
+}
+
+// writeAgentMessages 输出消息列表(升序最近一页,对齐 handleMessagesAsc 语义)。
+func writeAgentMessages(c *gin.Context, convID string, beforeSeq int64, limit int) {
+	rows, err := chatSvc.Messages(c.Request.Context(), convID, beforeSeq, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话消息失败"})
+		return
+	}
+	out, hasMore, bs := pageAsc(rows, limit)
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": out, "hasMore": hasMore, "beforeSeq": bs})
+}
+
+// ==================== POST /api/internal/agent/send-message ====================
+
+// agentSendBody agent-server 以 bot 身份发消息的入参。
+type agentSendBody struct {
+	BotUserID      int64           `json:"botUserId"`
+	ConversationID string          `json:"conversationId"`
+	ClientMsgID    string          `json:"clientMsgId"`
+	Content        string          `json:"content"`
+	Type           string          `json:"type"`
+	Mentions       json.RawMessage `json:"mentions"`
+	Extra          json.RawMessage `json:"extra"`
+}
+
+// handleAgentSendMessage 以 bot 身份发消息到群(agent-server 调用):
+// bot 身份由 biz 强校验(bot 必须属于目标会话),复用正常消息落库链
+// (client_msg_id 幂等 + seq 发号 + 扇出),agent-server 无法冒用任意身份。
+func handleAgentSendMessage(c *gin.Context) {
+	var b agentSendBody
+	if err := c.ShouldBindJSON(&b); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求体格式错误"})
+		return
+	}
+	if b.BotUserID <= 0 || b.ConversationID == "" || len(b.ConversationID) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "botUserId/conversationId 非法"})
+		return
+	}
+	if b.ClientMsgID == "" || len(b.ClientMsgID) > 64 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "clientMsgId 非法"})
+		return
+	}
+	if service.ContentTooLarge(b.Content) {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "消息内容过长"})
+		return
+	}
+
+	ctx := c.Request.Context()
+	bot, err := service.FindBotByID(ctx, b.BotUserID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "bot 查询失败"})
+		return
+	}
+	gid, ok := service.ParseGroupConvID(b.ConversationID)
+	if bot == nil || !ok || bot.BotGroupID == nil || *bot.BotGroupID != gid {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
+		return
+	}
+
+	res, err := service.PersistAndBroadcastMessage(ctx, service.PersistMessageInput{
+		ConversationID: b.ConversationID,
+		SenderID:       b.BotUserID,
+		ClientMsgID:    b.ClientMsgID,
+		Content:        b.Content,
+		Type:           b.Type,
+		Mentions:       b.Mentions,
+		Extra:          b.Extra,
+	})
+	if err != nil {
+		if errors.Is(err, service.ErrNotGroupMember) {
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不是该群成员"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "消息发送失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"serverMsgId": res.Message.ID,
+			"seq":         res.Message.Seq,
+			"deduped":     res.Deduped,
+		},
+	})
+}
+
+// ==================== POST /api/internal/agent/settings ====================
+
+// agentSettingsBody agent-server 同步的用户开关。
+type agentSettingsBody struct {
+	UserID           int64 `json:"userId"`
+	ProactiveEnabled *bool `json:"proactiveEnabled"`
+	ChatIndexEnabled *bool `json:"chatIndexEnabled"`
+}
+
+// handleAgentSettings 同步用户开关(agent-server 调用,upsert 到薄表)。
+func handleAgentSettings(c *gin.Context) {
+	var b agentSettingsBody
+	if err := c.ShouldBindJSON(&b); err != nil || b.UserID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "userId 非法"})
+		return
+	}
+	if b.ProactiveEnabled == nil && b.ChatIndexEnabled == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "至少提供一个开关"})
+		return
+	}
+	if err := service.UpsertAgentSwitches(c.Request.Context(),
+		b.UserID, b.ProactiveEnabled, b.ChatIndexEnabled); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "开关同步失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}

@@ -171,9 +171,11 @@ func (friendRepo) SearchUser(ctx context.Context, keyword string) (UserCard, err
 		idKw = n
 	}
 	var u UserCard
+	// type <> 'bot':群助手等机器账号不进入用户搜索(不可加好友)。
 	err := db.RO().QueryRow(ctx, `
 		SELECT id, username, avatar, gender FROM users
-		WHERE ($1::bigint IS NOT NULL AND id = $1) OR phone = $2 OR username = $2
+		WHERE (($1::bigint IS NOT NULL AND id = $1) OR phone = $2 OR username = $2)
+		  AND type <> 'bot'
 		LIMIT 1`, idKw, keyword).Scan(&u.ID, &u.Username, &u.Avatar, &u.Gender)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UserCard{}, ErrNotFound

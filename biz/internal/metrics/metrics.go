@@ -151,6 +151,21 @@ var (
 		Name: "server_downlink_miss_unknown_total",
 		Help: "收到 DownlinkMiss 但查不到 pending 的次数(晚到/已清理)",
 	})
+	// AgentEventsDeliveredTotal agent 事件成功推送到 agent-server 的次数。
+	AgentEventsDeliveredTotal = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_agent_events_delivered_total",
+		Help: "agent 事件推送成功次数(biz → agent-server webhook)",
+	})
+	// AgentEventsFailedTotal agent 事件重试耗尽仍失败的次数(巡检兜底可发现漏推)。
+	AgentEventsFailedTotal = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_agent_events_failed_total",
+		Help: "agent 事件重试耗尽仍失败的次数",
+	})
+	// AgentEventsDroppedTotal 事件队列满被丢弃的次数(事件是叫醒信号,可丢,巡检兜底)。
+	AgentEventsDroppedTotal = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "server_agent_events_dropped_total",
+		Help: "agent 事件队列满被丢弃的次数",
+	})
 )
 
 func init() {
@@ -164,6 +179,7 @@ func init() {
 		SeqRebuildTotal, SeqConflictTotal,
 		MessageRejectedTotal, ReplicaInfo,
 		DownlinkMissTotal, DownlinkMissFailed, DownlinkMissUnknown,
+		AgentEventsDeliveredTotal, AgentEventsFailedTotal, AgentEventsDroppedTotal,
 	)
 }
 
