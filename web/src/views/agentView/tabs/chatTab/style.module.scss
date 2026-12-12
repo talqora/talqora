@@ -115,6 +115,73 @@
   justify-content: flex-start;
 }
 .msgRowSelf { justify-content: flex-end; }
+// 气泡 + 反馈栏纵向排布
+.msgCol {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+  max-width: 82%;
+  align-items: flex-start;
+}
+
+// ── 反馈栏(赞 / 踩 / 编辑)──
+.feedbackBar {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-1;
+  margin-top: 2px;
+}
+.fbBtn {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8125rem;
+  transition: background $dur-base $ease-out, color $dur-base $ease-out;
+  &:hover { background: var(--hover); color: var(--primary-color); }
+}
+.fbDown {
+  transform: rotate(180deg);
+}
+.fbTextarea {
+  width: 100%;
+  min-height: 3.5rem;
+  resize: vertical;
+  padding: $space-2;
+  border: 1px solid var(--primary-color);
+  border-radius: $radius-sm;
+  font-size: 0.875rem;
+  font-family: inherit;
+  outline: 0;
+}
+.fbActions {
+  display: inline-flex;
+  gap: $space-2;
+}
+.fbSave {
+  padding: $space-1 $space-3;
+  border: 0;
+  border-radius: $radius-sm;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.fbCancel {
+  padding: $space-1 $space-3;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
 
 // 文本气泡本体已统一到共享 MessageBubble(globalComponents/messageBubble),
 // 这里只保留 agent 特有的引用列表样式。
@@ -208,6 +275,36 @@
 .answer {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+// 聊天引用 chip(S3):final_answer 里的 [cN] 渲染成可点击跳转 /chat/<convId>。
+.chat_ref_chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 2px;
+  padding: 0 6px;
+  height: 1.35em;
+  vertical-align: middle;
+  font-size: 0.8em;
+  font-family: inherit;
+  color: var(--primary-color);
+  background: var(--hover);
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  cursor: pointer;
+  transition: background $dur-base $ease-out;
+
+  &:hover:not(:disabled) {
+    background: var(--surface);
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    cursor: default;
+    color: var(--text-3);
+    text-decoration: none;
+  }
 }
 .thinking {
   color: var(--text-2);

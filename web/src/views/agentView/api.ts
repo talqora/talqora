@@ -17,9 +17,13 @@
 import type {
   AgentConversation,
   AgentDocument,
+  AgentProfile,
   AgentRun,
   AgentUser,
   Citation,
+  MemoryItem,
+  ProactiveDraft,
+  ProactiveSettings,
   RunEvent,
   UnifiedChatEvent,
   UploadDocResp,
@@ -200,6 +204,91 @@ export async function* streamUnifiedChat(
 
 export async function getRun(runId: string): Promise<AgentRun> {
   return request(`/runs/${runId}`);
+}
+
+// ── 聊天索引开关(S3「参考我的聊天记录」)────────────────────────────
+// status/enable/disable 均走用户态 JWT(request() 已带 Authorization)。
+// enable 需要把 biz 铸造的用户 agent-token 一并传上(见 agentAuth.ensureAgentToken),
+// 供 agent-server 开启后立即批量拉历史建索引(转 agent-token 给 biz 验签)。
+export async function chatIndexStatus(): Promise<{ success: boolean; data: { enabled: boolean } }> {
+  return request('/chat-index/status');
+}
+
+export async function enableChatIndex(agentToken: string): Promise<{ success: boolean }> {
+  return request('/chat-index/enable', {
+    method: 'POST',
+    body: JSON.stringify({ agentToken }),
+  });
+}
+
+export async function disableChatIndex(): Promise<{ success: boolean }> {
+  return request('/chat-index/disable', { method: 'POST' });
+}
+
+// ── 主动中心(proactive)──────────────────────────────────────────────
+// 响应统一包 { success, data }。list 返回草稿数组;settings 返回设置对象。
+export async function listProactiveDrafts(): Promise<{ success: boolean; data: ProactiveDraft[] }> {
+  return request('/proactive/drafts');
+}
+
+// 标记已发送(草稿绝不自动发出,前端拿到 content 后以本人身份经 wsClient 发送)。
+export async function sendProactiveDraft(id: number): Promise<{ success: boolean; data: ProactiveDraft }> {
+  return request(`/proactive/drafts/${id}/send`, { method: 'POST' });
+}
+
+export async function discardProactiveDraft(id: number): Promise<{ success: boolean }> {
+  return request(`/proactive/drafts/${id}/discard`, { method: 'POST' });
+}
+
+export async function getProactiveSettings(): Promise<{ success: boolean; data: ProactiveSettings }> {
+  return request('/proactive/settings');
+}
+
+export async function updateProactiveSettings(
+  body: Partial<ProactiveSettings>,
+): Promise<{ success: boolean; data: ProactiveSettings }> {
+  return request('/proactive/settings', { method: 'PUT', body: JSON.stringify(body) });
+}
+
+// ── 记忆管理(memory)─────────────────────────────────────────────────
+export async function listMemories(
+  kind?: string,
+  q?: string,
+): Promise<{ success: boolean; data: MemoryItem[] }> {
+  const params = new URLSearchParams();
+  if (kind) params.set('kind', kind);
+  if (q) params.set('q', q);
+  const qs = params.toString();
+  return request(`/memories${qs ? `?${qs}` : ''}`);
+}
+
+export async function updateMemory(id: number, content: string): Promise<{ success: boolean; data: MemoryItem }> {
+  return request(`/memories/${id}`, { method: 'PUT', body: JSON.stringify({ content }) });
+}
+
+export async function deleteMemory(id: number): Promise<{ success: boolean }> {
+  return request(`/memories/${id}`, { method: 'DELETE' });
+}
+
+export async function clearMemories(): Promise<{ success: boolean }> {
+  return request('/memories/clear', { method: 'POST' });
+}
+
+export async function submitFeedback(body: {
+  task: string;
+  answer: string;
+  rating?: 'up' | 'down';
+  edited?: boolean;
+}): Promise<{ success: boolean }> {
+  return request('/memories/feedback', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function getProfile(): Promise<{ success: boolean; data: AgentProfile }> {
+  return request('/profile');
+}
+
+export async function updateProfile(body: Partial<AgentProfile>): Promise<{ success: boolean; data: AgentProfile }> {
+  return request('/profile', { method: 'PUT', body: JSON.stringify(body) });
 }
 
 // 跟 RunEventType 同步;新增 type 后两边都要加。

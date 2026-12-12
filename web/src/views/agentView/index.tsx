@@ -12,9 +12,12 @@ import { agentMe } from './api';
 import { ensureAgentToken } from './agentAuth';
 import ChatTab from './tabs/chatTab';
 import DocumentsTab from './tabs/documentsTab';
+import ProactiveTab from './tabs/proactiveTab';
+import MemoryTab from './tabs/memoryTab';
+import ChatIndexSwitch from './chatIndexSwitch';
 import styles from './style.module.scss';
 
-type TabKey = 'documents' | 'chat';
+type TabKey = 'documents' | 'chat' | 'proactive' | 'memory';
 
 function AgentView() {
   const { t } = useLang();
@@ -62,6 +65,8 @@ function AgentView() {
   const tabs: { key: TabKey; label: string; icon: string }[] = [
     { key: 'documents', label: t('agent.tabs.documents'), icon: 'icon-folder' },
     { key: 'chat', label: t('agent.tabs.chat'), icon: 'icon-robot' },
+    { key: 'proactive', label: t('agent.tabs.proactive'), icon: 'icon-message-fill' },
+    { key: 'memory', label: t('agent.tabs.memory'), icon: 'icon-star' },
   ];
 
   return (
@@ -91,6 +96,11 @@ function AgentView() {
             </button>
           ))}
         </nav>
+
+        {/* 侧栏底部:「参考我的聊天记录」开关(S3) */}
+        <div className={styles.sidebarFoot}>
+          <ChatIndexSwitch />
+        </div>
       </aside>
 
       {/* 右侧 tab 内容:两个 tab 常驻挂载,切换只切显隐,保留各自的会话/选中态(不卸载即不丢) */}
@@ -100,6 +110,12 @@ function AgentView() {
         </div>
         <div className={tab === 'chat' ? styles.pane : styles.paneHidden}>
           <ChatTab />
+        </div>
+        <div className={tab === 'proactive' ? styles.pane : styles.paneHidden}>
+          <ProactiveTab />
+        </div>
+        <div className={tab === 'memory' ? styles.pane : styles.paneHidden}>
+          <MemoryTab />
         </div>
       </section>
     </div>

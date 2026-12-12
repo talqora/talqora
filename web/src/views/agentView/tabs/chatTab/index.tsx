@@ -11,6 +11,7 @@
 //   - kind 'run':agent 任务气泡(进行中)。实时事件逐帧追加;刷新后对会话里
 //     未终态的 run 续播(streamRun),终态 run 的答案已在 messages 中,不重复渲染。
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import ChatComposer from '@/globalComponents/chatComposer';
 import MobileComposer from '@/globalComponents/mobileComposer';
 import MessageBubble from '@/globalComponents/messageBubble';
@@ -24,9 +25,11 @@ import {
   listConversations,
   streamRun,
   streamUnifiedChat,
+  submitFeedback,
 } from '../../api';
 import { isTerminalStatus, normalizeRunEvent, TERMINAL_EVENTS } from '../../runEvents';
 import type { AgentConversation, Citation, RunEvent } from '../../type';
+import { extractChatRefs, parseAnswerRefs, type ChatRef } from './chatRef';
 import styles from './style.module.scss';
 
 type ChatItem =
@@ -315,11 +318,11 @@ function ChatTab() {
                 {items.length === 0 && (
                   <div className={styles.placeholder}>{t('agent.chat.firstMsgHint')}</div>
                 )}
-                {items.map((it) =>
+                {items.map((it, idx) =>
                   it.kind === 'msg' ? (
-                    <MsgBubble key={`m-${it.id}`} msg={it} />
+                    <MsgBubble key={`m-${it.id}`} msg={it} task={taskOf(items, idx)} />
                   ) : (
-                    <RunBubble key={it.id} item={it} />
+                    <RunBubble key={it.id} item={it} task={taskOf(items, idx)} />
                   ),
                 )}
               </div>
@@ -346,25 +349,69 @@ function ChatTab() {
   );
 }
 
-function MsgBubble({ msg }: { msg: Extract<ChatItem, { kind: 'msg' }> }) {
+// 找某条 assistant/run 消息对应的用户提问(其前面最近的 user 消息),作 feedback 的 task。
+function taskOf(items: ChatItem[], idx: number): string {
+  for (let i = idx - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'msg' && it.role === 'user') return it.content;
+  }
+  return '';
+}
+
+function MsgBubble({ msg, task }: { msg: Extract<ChatItem, { kind: 'msg' }>; task: string }) {
   const isUser = msg.role === 'user';
+  const [content, setContent] = useState(msg.content);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(msg.content);
+  const { t } = useLang();
+  const toast = useToast();
+
+  const onSaveEdit = async () => {
+    const next = draft.trim();
+    if (!next) return;
+    try {
+      await submitFeedback({ task, answer: next, edited: true });
+      toast.ok(t('agent.feedback.editOk'));
+      setEditing(false);
+      setContent(next);
+    } catch (e) {
+      toast.err(`${t('agent.feedback.editFail')}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   return (
     <div className={`${styles.msgRow} ${isUser ? styles.msgRowSelf : ''}`}>
-      <MessageBubble
-        role={isUser ? 'self' : 'other'}
-        content={
-          <>
-            {msg.content || (msg.pending ? '…' : '')}
-            {msg.citations && msg.citations.length > 0 && <Citations cs={msg.citations} />}
-          </>
-        }
-      />
+      <div className={styles.msgCol}>
+        <MessageBubble
+          role={isUser ? 'self' : 'other'}
+          content={
+            <>
+              {content || (msg.pending ? '…' : '')}
+              {msg.citations && msg.citations.length > 0 && <Citations cs={msg.citations} />}
+            </>
+          }
+        />
+        {!isUser && !msg.pending && (
+          <FeedbackBar
+            task={task}
+            answer={content}
+            editing={editing}
+            draft={draft}
+            onDraftChange={setDraft}
+            onStartEdit={() => { setDraft(content); setEditing(true); }}
+            onCancelEdit={() => setEditing(false)}
+            onSaveEdit={() => void onSaveEdit()}
+          />
+        )}
+      </div>
     </div>
   );
 }
 
-function RunBubble({ item }: { item: Extract<ChatItem, { kind: 'run' }> }) {
+function RunBubble({ item, task }: { item: Extract<ChatItem, { kind: 'run' }>; task: string }) {
   const { t } = useLang();
+  const navigate = useNavigate();
+  const toast = useToast();
   const steps = item.events.filter((e) => e.type === 'tool_called' || e.type === 'tool_result');
   const finalEvt = item.events.find((e) => e.type === 'final_answer');
   const failed = item.events.some((e) => e.type === 'run_failed');
@@ -372,29 +419,195 @@ function RunBubble({ item }: { item: Extract<ChatItem, { kind: 'run' }> }) {
   const finalPayload = (finalEvt?.data?.payload ?? {}) as Record<string, unknown>;
   const answer = typeof finalPayload.content === 'string' ? finalPayload.content : '';
   const toolCount = item.events.filter((e) => e.type === 'tool_called').length;
+  // 聊天引用映射(chat_search 的 tool_result 片段文本里提取 [cN] → 会话)
+  const chatRefs = extractChatRefs(item.events);
+
+  // 编辑态:本地覆盖 final_answer 的 content
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(answer);
+  const [localAnswer, setLocalAnswer] = useState<string | null>(null);
+
+  const shownAnswer = localAnswer ?? answer;
+
+  const onSaveEdit = async () => {
+    const next = draft.trim();
+    if (!next) return;
+    try {
+      await submitFeedback({ task, answer, edited: true });
+      toast.ok(t('agent.feedback.editOk'));
+      setEditing(false);
+      setLocalAnswer(next);
+    } catch (e) {
+      toast.err(`${t('agent.feedback.editFail')}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   return (
     <div className={styles.msgRow}>
-      <div className={styles.runBubble}>
-        {steps.length > 0 && (
-          <details className={styles.think} open={!item.done}>
-            <summary className={styles.thinkSummary}>
-              {t('agent.chat.thinkProcess')} · {t('agent.chat.steps', { count: toolCount })}
-            </summary>
-            <div className={styles.trace}>
-              {steps.map((e, i) => <StepRow key={`${e.id}-${i}`} evt={e} />)}
+      <div className={styles.msgCol}>
+        <div className={styles.runBubble}>
+          {steps.length > 0 && (
+            <details className={styles.think} open={!item.done}>
+              <summary className={styles.thinkSummary}>
+                {t('agent.chat.thinkProcess')} · {t('agent.chat.steps', { count: toolCount })}
+              </summary>
+              <div className={styles.trace}>
+                {steps.map((e, i) => <StepRow key={`${e.id}-${i}`} evt={e} />)}
+              </div>
+            </details>
+          )}
+          {shownAnswer ? (
+            <div className={styles.answer}>
+              <AnswerWithRefs
+                text={shownAnswer}
+                refs={chatRefs}
+                onOpen={(convId) => navigate(`/chat/${convId}`)}
+              />
             </div>
-          </details>
+          ) : failed ? (
+            <div className={styles.err}>{t('agent.chat.failed')}</div>
+          ) : !item.done ? (
+            <div className={styles.thinking}>{t('agent.chat.thinking')}</div>
+          ) : null}
+        </div>
+        {item.done && shownAnswer && (
+          <FeedbackBar
+            task={task}
+            answer={shownAnswer}
+            editing={editing}
+            draft={draft}
+            onDraftChange={setDraft}
+            onStartEdit={() => { setDraft(shownAnswer); setEditing(true); }}
+            onCancelEdit={() => setEditing(false)}
+            onSaveEdit={() => void onSaveEdit()}
+          />
         )}
-        {answer ? (
-          <div className={styles.answer}>{answer}</div>
-        ) : failed ? (
-          <div className={styles.err}>{t('agent.chat.failed')}</div>
-        ) : !item.done ? (
-          <div className={styles.thinking}>{t('agent.chat.thinking')}</div>
-        ) : null}
       </div>
     </div>
+  );
+}
+
+// 反馈栏:赞 / 踩 / 编辑。渲染在 assistant 气泡下方。
+function FeedbackBar({
+  task,
+  answer,
+  editing,
+  draft,
+  onDraftChange,
+  onStartEdit,
+  onCancelEdit,
+  onSaveEdit,
+}: {
+  task: string;
+  answer: string;
+  editing: boolean;
+  draft: string;
+  onDraftChange: (v: string) => void;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onSaveEdit: () => void;
+}) {
+  const { t } = useLang();
+  const toast = useToast();
+
+  const rate = async (rating: 'up' | 'down') => {
+    try {
+      await submitFeedback({ task, answer, rating });
+      if (rating === 'down') toast.ok(t('agent.feedback.downOk'));
+      else toast.ok(t('agent.feedback.up'));
+    } catch (e) {
+      toast.err(`${t('agent.feedback.editFail')}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  if (editing) {
+    return (
+      <div className={styles.feedbackBar}>
+        <textarea
+          className={styles.fbTextarea}
+          value={draft}
+          onChange={(e) => onDraftChange(e.target.value)}
+          autoFocus
+        />
+        <div className={styles.fbActions}>
+          <button type="button" className={styles.fbSave} onClick={onSaveEdit}>
+            {t('agent.feedback.save')}
+          </button>
+          <button type="button" className={styles.fbCancel} onClick={onCancelEdit}>
+            {t('agent.feedback.cancel')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.feedbackBar}>
+      <button
+        type="button"
+        className={`${styles.fbBtn} fb_btn_up`}
+        title={t('agent.feedback.up')}
+        onClick={() => void rate('up')}
+      >
+        <i className="iconfont icon-like" />
+      </button>
+      <button
+        type="button"
+        className={`${styles.fbBtn} ${styles.fbDown} fb_btn_down`}
+        title={t('agent.feedback.down')}
+        onClick={() => void rate('down')}
+      >
+        <i className="iconfont icon-like" />
+      </button>
+      <button
+        type="button"
+        className={`${styles.fbBtn} fb_edit`}
+        title={t('agent.feedback.edit')}
+        onClick={onStartEdit}
+      >
+        <i className="iconfont icon-edit" />
+      </button>
+    </div>
+  );
+}
+
+// 把 final_answer 文本里的 [cN] 替换成可点击引用 chip;映射缺失时 chip 仍渲染但点击无跳转。
+function AnswerWithRefs({
+  text,
+  refs,
+  onOpen,
+}: {
+  text: string;
+  refs: Map<number, ChatRef>;
+  onOpen: (convId: string) => void;
+}) {
+  const { t } = useLang();
+  const segs = parseAnswerRefs(text);
+  return (
+    <>
+      {segs.map((seg, i) => {
+        if (seg.kind === 'text') return <span key={i}>{seg.text}</span>;
+        const ref = refs.get(seg.n);
+        const label = ref
+          ? t('agent.chatRef.chip', {
+              n: seg.n,
+              scope: ref.scope === '群聊' ? t('agent.chatRef.scopeGroup') : t('agent.chatRef.scopePrivate'),
+            })
+          : t('agent.chatRef.chipNoRef', { n: seg.n });
+        return (
+          <button
+            key={i}
+            type="button"
+            className={styles.chat_ref_chip}
+            title={ref ? `${ref.scope} ${ref.conversationId} · ${ref.time}` : undefined}
+            onClick={ref ? () => onOpen(ref.conversationId) : undefined}
+            disabled={!ref}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </>
   );
 }
 

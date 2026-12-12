@@ -56,3 +56,41 @@ export type RunEventType =
   | 'ingestion_parsed'
   | 'ingestion_chunked'
   | 'ingestion_embedded';
+
+// ── 主动中心(proactive)─────────────────────────────────────────────
+export interface ProactiveDraft {
+  id: number;
+  conversationId: string;
+  contextMsgId?: string;
+  content: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface AutoReplyGroup {
+  groupId: string;
+  name?: string;
+}
+
+export interface ProactiveSettings {
+  proactiveEnabled: boolean;
+  dailyRemindLimit: number;
+  autoReplyGroups: AutoReplyGroup[];
+}
+
+// ── 记忆管理(memory)────────────────────────────────────────────────
+export type MemoryKind = 'facts' | 'episodic' | 'correction';
+
+export interface MemoryItem {
+  id: number;
+  kind: MemoryKind;
+  content: string;
+  confidence: number;
+  sourceRef?: string;
+  createdAt: string;
+}
+
+export interface AgentProfile {
+  facts: string[];
+  preferences: string[] | string[];
+}

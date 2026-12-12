@@ -43,6 +43,8 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 | `16` | 开放注册 + AI 额度开关:注册页邀请码标注「可不填」、留空即注册并登录;管理端 Token 页默认「未开通」→ 开通「可用」→ 禁用回「未开通」 |
 | `17` | Agent 深度融合 S1 底座(`17-agent-bridge.mjs`,node 直跑):UI 注册登录 → 建群 → 开群助手(成员列表出现 bot)→ bot 发消息前端实时渲染 → @bot 触发 `group_mention` 事件且 agent-server 落库并 worker 处理(经 docker psql 断言,恰好一行)→ 停用后 bot 发消息 403、面板即时移除。**前置:rag-http(:3101)已起且 `AGENT_INTERNAL_TOKEN=dev-agent-token`、biz 已配 `AGENT_SERVER_URL/TOKEN`**;截图 `/tmp/chat-e2e-shots/17-*.png` |
 | `18` | 群智能助手端到端-需求 2(`18-agent-group-reply.mjs`,node 直跑):UI 注册 → 建群 → **群资料面板「群智能助手」开关**(仅群主)→ 开启后成员网格出现 bot(显示「群助手」)→ **输入 @ 弹候选面板点选群助手** → 发送带 mentions → **bot 真实应答**(agent-server 编排 + LLM)前端渲染且带助手徽标 → 停用后网格移除。**前置:rag-http + rag-worker 已起**;截图 `/tmp/chat-e2e-shots/18-*.png` |
+| `19` | 面板聊天参考-需求 1(`19-agent-chat-ref.mjs`,node 直跑):注册 A/B 聊有特征消息 → A 开通 AI 额度(独立 admin context)→ agentView「参考我的聊天记录」开关开启 → 批量索引 → 提问「我之前聊过什么」→ 意图路由到 agent → chat_search → **回答渲染引用 chip → 点击跳 /chat/<convId>** → 关开关。**前置:rag-http + rag-worker 已起**;截图 `/tmp/chat-e2e-shots/19-*.png` |
+| `20` | 主动中心 + 记忆管理 + 反馈(`20-agent-proactive-memory.mjs`,node 直跑):注册 A/B 建群 → A 开 AI(独立 context)→ 主动中心开开关/保存设置(**页面内 fetch 后端校验** → B 群里 @A → **决策留痕(proactive_decisions)** → 草稿区渲染 → 记忆管理画像编辑保存 → chatTab 发消息点踩反馈。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/20-*.png` |
 
 ## 图片直发 e2e(`14-chat-send-image.mjs`)
 

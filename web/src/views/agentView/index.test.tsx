@@ -20,6 +20,19 @@ vi.mock('./api', () => ({
   deleteConversation:  vi.fn(),
   streamUnifiedChat:   vi.fn(),
   streamRun:           vi.fn(() => () => undefined),
+  submitFeedback:      vi.fn(),
+  // 主动中心 / 记忆管理 tab 的 api
+  listProactiveDrafts:     vi.fn().mockResolvedValue({ success: true, data: [] }),
+  sendProactiveDraft:      vi.fn(),
+  discardProactiveDraft:   vi.fn(),
+  getProactiveSettings:    vi.fn().mockResolvedValue({ success: true, data: { proactiveEnabled: true, dailyRemindLimit: 3, autoReplyGroups: [] } }),
+  updateProactiveSettings: vi.fn(),
+  listMemories:            vi.fn().mockResolvedValue({ success: true, data: [] }),
+  updateMemory:            vi.fn(),
+  deleteMemory:            vi.fn(),
+  clearMemories:           vi.fn(),
+  getProfile:              vi.fn().mockResolvedValue({ success: true, data: { facts: [], preferences: [] } }),
+  updateProfile:           vi.fn(),
 }));
 
 import AgentView from './index';
@@ -43,6 +56,8 @@ describe('<AgentView>', () => {
     expect(await screen.findByText(authMeFixture.displayName)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /文档库/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /智能助手/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /主动中心/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /记忆管理/ })).toBeInTheDocument();
   });
 
   it('铸 token 失败(our-chat 会话失效)→ 显示 authError,不调 agentMe', async () => {

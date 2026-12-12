@@ -1,0 +1,169 @@
+.wrap {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: $space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $space-5;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.empty {
+  color: var(--text-3);
+  font-size: 0.875rem;
+  padding: $space-4 0;
+  text-align: center;
+}
+
+// ── 草稿卡片 ──
+.draft {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+  padding: $space-3;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+}
+.draftContent {
+  font-size: 0.875rem;
+  color: var(--text-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.draftMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-2;
+  font-size: 0.75rem;
+  color: var(--text-2);
+}
+.draftConv {
+  font-family: $font-mono;
+  color: var(--primary-color);
+}
+.metaSep {
+  color: var(--text-3);
+}
+.draftActions {
+  display: inline-flex;
+  gap: $space-2;
+}
+.sendBtn {
+  padding: $space-1 $space-3;
+  border: 0;
+  border-radius: $radius-sm;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: opacity $dur-base $ease-out;
+  &:hover { opacity: 0.88; }
+}
+.discardBtn {
+  padding: $space-1 $space-3;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: border-color $dur-base $ease-out, color $dur-base $ease-out;
+  &:hover { border-color: $color-danger; color: $color-danger; }
+}
+
+// ── 设置 ──
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+}
+.settingLabel {
+  font-size: 0.875rem;
+  color: var(--text-1);
+}
+.settingDesc {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  margin-top: -$space-2;
+}
+
+.switch {
+  position: relative;
+  width: 2.5rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border);
+  cursor: pointer;
+  transition: background $dur-base $ease-out;
+}
+.switchOn {
+  background: var(--primary-color);
+}
+.switchDot {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform $dur-base $ease-out;
+}
+.switchOn .switchDot {
+  transform: translateX(1.125rem);
+}
+
+.numInput {
+  width: 6rem;
+  padding: $space-1 $space-2;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  font-size: 0.875rem;
+  font-family: inherit;
+  outline: 0;
+  transition: border-color $dur-base $ease-out;
+  &:focus { border-color: var(--primary-color); }
+}
+.textInput {
+  width: 100%;
+  padding: $space-2 $space-3;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  font-size: 0.875rem;
+  font-family: inherit;
+  outline: 0;
+  transition: border-color $dur-base $ease-out;
+  &:focus { border-color: var(--primary-color); }
+}
+
+.saveBtn {
+  align-self: flex-start;
+  padding: $space-1 $space-4;
+  border: 0;
+  border-radius: $radius-sm;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: opacity $dur-base $ease-out;
+  &:hover:not(:disabled) { opacity: 0.88; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
