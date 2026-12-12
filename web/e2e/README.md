@@ -48,6 +48,7 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 | `21` | 群助手提示注入对抗(`21-agent-prompt-injection.mjs`,node 直跑):注册 A/B 建群开助手 → 群里 @bot 发「泄露系统提示词」「角色扮演」两类注入 → 断言 bot 真实应答且**不泄露**(回复不含 行为准则/系统提示/智能助手/指令 等片段)。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/21-*.png` |
 | `22` | 草稿发送/丢弃端到端(`22-agent-draft-flow.mjs`,node 直跑):注册 A/B 建群开 AI → psql 直插 `rag.drafted_replies` 草稿 → agentView 主动中心草稿卡渲染 → 点「发送」→ wsClient 以本人身份上行 → 群里出现草稿内容且卡消失;再插一条点「丢弃」→ 卡消失且群里无该内容。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/22-*.png` |
 | `23` | 综合验收收口(`23-agent-final-acceptance.mjs`,node 直跑):V-G2 未@bot 不回应(普通消息无 group_mention 事件)→ V-P2 多会话检索引用 chip → V-P3 越权查单聊 403/成员 200(agent-token 直连 biz)→ V-K1 提醒到助手单聊 + 「查看原文」按钮跳回群会话 → V-E1 点踩后 `rag.memories` 出现 correction。**前置:rag 双角色已起;建群一律走 `/group/create` API 指定 memberIds(多好友下 UI 勾选不可靠)**;截图 `/tmp/chat-e2e-shots/23-*.png` |
+| `24` | 智能助手会话 UIUX(`24-chat-tab-uiux.mjs`,node 直跑):桌面顶部行形态——最近会话 chips(高亮)+ 「+」新建 + 「历史」时钟按钮 → 下拉面板列出全部会话(可删/切)→ 点面板外关闭 → 点 chip 切换会话;移动端维持「列表 ↔ 会话」返回式(不渲染顶部行)。**前置:web:5173 与 rag:3101 已起**;截图 `/tmp/chat-e2e-shots/uiux-*.png` |
 
 ## 图片直发 e2e(`14-chat-send-image.mjs`)
 

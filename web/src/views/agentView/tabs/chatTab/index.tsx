@@ -63,9 +63,23 @@ function ChatTab() {
   const [activeId, setActiveId] = useState<number | null>(null);
   const [items, setItems] = useState<ChatItem[]>([]);
   const [sending, setSending] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const closersRef = useRef<Record<string, () => void>>({});
+  const historyRef = useRef<HTMLDivElement | null>(null);
+
+  // 历史面板:点面板外关闭
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (historyRef.current && !historyRef.current.contains(e.target as Node)) {
+        setHistoryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [historyOpen]);
 
   const loadConvs = useCallback(async () => {
     try { setConvs(await listConversations()); }
@@ -276,38 +290,101 @@ function ChatTab() {
 
   return (
     <div className={`${styles.wrap} ${activeId != null ? styles.has_active : ''}`}>
-      {/* 会话列表 */}
-      <aside className={styles.convList}>
-        <div className={styles.convHead}>
-          <span>{t('agent.chat.list')}</span>
-          <button type="button" className={styles.newBtn} onClick={() => void onCreate()}>
-            + {t('agent.chat.new')}
-          </button>
-        </div>
-        <div className={styles.convScroll}>
-          {convs.length === 0 && <div className={styles.empty}>{t('agent.chat.empty')}</div>}
-          {convs.map((c) => (
-            <div
-              key={c.id}
-              className={`${styles.convItem} ${activeId === c.id ? styles.convItemActive : ''}`}
-              onClick={() => setActiveId(c.id)}
-            >
-              <div className={styles.convTitle}>{c.title || `#${c.id}`}</div>
-              <button
-                type="button"
-                className={styles.delBtn}
-                onClick={(e) => { e.stopPropagation(); void onDelete(c.id); }}
-                aria-label="delete"
+      {/* 移动端会话列表(仅移动端渲染;桌面端用顶部 chips 行) */}
+      {isMobile && (
+        <aside className={styles.convList}>
+          <div className={styles.convHead}>
+            <span>{t('agent.chat.list')}</span>
+            <button type="button" className={styles.newBtn} onClick={() => void onCreate()}>
+              + {t('agent.chat.new')}
+            </button>
+          </div>
+          <div className={styles.convScroll}>
+            {convs.length === 0 && <div className={styles.empty}>{t('agent.chat.empty')}</div>}
+            {convs.map((c) => (
+              <div
+                key={c.id}
+                className={`${styles.convItem} ${activeId === c.id ? styles.convItemActive : ''}`}
+                onClick={() => setActiveId(c.id)}
               >
-                <i className="iconfont icon-close" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </aside>
+                <div className={styles.convTitle}>{c.title || `#${c.id}`}</div>
+                <button
+                  type="button"
+                  className={styles.delBtn}
+                  onClick={(e) => { e.stopPropagation(); void onDelete(c.id); }}
+                  aria-label="delete"
+                >
+                  <i className="iconfont icon-close" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
 
       {/* 右侧消息区 */}
       <section className={styles.chat}>
+        {/* 桌面端顶部行:最近会话 chips + 新建/历史 */}
+        {!isMobile && (
+          <div className={styles.topBar}>
+            <div className={styles.chips}>
+              {convs.slice(0, 5).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`${styles.chip} ${activeId === c.id ? styles.chipActive : ''}`}
+                  onClick={() => setActiveId(c.id)}
+                  title={c.title || `#${c.id}`}
+                >
+                  {c.title || `#${c.id}`}
+                </button>
+              ))}
+            </div>
+            <div className={styles.topActions} ref={historyRef}>
+              <button
+                type="button"
+                className={styles.iconBtn}
+                title={t('agent.chat.new')}
+                onClick={() => void onCreate()}
+              >
+                <i className="iconfont icon-plus" />
+              </button>
+              <button
+                type="button"
+                className={styles.iconBtn}
+                title={t('agent.chat.history')}
+                onClick={() => setHistoryOpen((v) => !v)}
+              >
+                <i className="iconfont icon-time-circle" />
+              </button>
+              {historyOpen && (
+                <div className={styles.historyPanel}>
+                  {convs.length === 0 && (
+                    <div className={styles.historyEmpty}>{t('agent.chat.empty')}</div>
+                  )}
+                  {convs.map((c) => (
+                    <div
+                      key={c.id}
+                      className={`${styles.historyItem} ${activeId === c.id ? styles.historyItemActive : ''}`}
+                      onClick={() => { setActiveId(c.id); setHistoryOpen(false); }}
+                    >
+                      <div className={styles.historyTitle}>{c.title || `#${c.id}`}</div>
+                      <button
+                        type="button"
+                        className={styles.delBtn}
+                        onClick={(e) => { e.stopPropagation(); void onDelete(c.id); }}
+                        aria-label="delete"
+                      >
+                        <i className="iconfont icon-close" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeId == null
           ? <div className={styles.placeholder}>{t('agent.chat.pickOne')}</div>
           : (

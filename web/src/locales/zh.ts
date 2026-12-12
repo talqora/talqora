@@ -465,6 +465,7 @@ const zh = {
     chat: {
       list: '会话',
       new: '新建',
+      history: '历史会话',
       empty: '还没有会话',
       pickOne: '选一个会话开始,或新建一个',
       firstMsgHint: '问点什么试试——简单问题直接回答,复杂任务(总结/对比/整理)会自动调用工具完成',

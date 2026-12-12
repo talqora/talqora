@@ -92,6 +92,119 @@
   display: flex;
   flex-direction: column;
 }
+
+// ── 桌面端顶部行:最近会话 chips + 新建/历史 ──
+.topBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-4;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  overflow-x: auto;
+  overflow-y: hidden;
+  // 隐藏横向滚动条,保留可滚动(细条 hover 才现,跟随微信风格)
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+.chip {
+  flex-shrink: 0;
+  max-width: 12rem;
+  padding: $space-1 $space-3;
+  border: 1px solid var(--border);
+  border-radius: $radius-pill;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background $dur-base $ease-out, color $dur-base $ease-out, border-color $dur-base $ease-out;
+  &:hover { background: var(--hover); color: var(--text-1); }
+}
+.chipActive {
+  background: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #fff;
+  &:hover { background: var(--primary-color); color: #fff; }
+}
+.topActions {
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: $space-1;
+}
+.iconBtn {
+  width: 1.75rem;
+  height: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background $dur-base $ease-out, color $dur-base $ease-out;
+  &:hover { background: var(--hover); color: var(--primary-color); }
+}
+// 历史下拉面板:绝对定位在按钮下方,圆角阴影,与暗色主题协调
+.historyPanel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 15rem;
+  max-height: 20rem;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  box-shadow: $shadow-lg;
+  padding: $space-1;
+  z-index: $z-dropdown;
+  display: flex;
+  flex-direction: column;
+}
+.historyEmpty {
+  padding: $space-4;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  text-align: center;
+}
+.historyItem {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-2;
+  border-radius: $radius-sm;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  transition: background $dur-base $ease-out;
+  &:hover { background: var(--hover); }
+}
+.historyItemActive {
+  background: var(--hover);
+  font-weight: 500;
+}
+.historyTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .placeholder {
   flex: 1;
   display: flex;

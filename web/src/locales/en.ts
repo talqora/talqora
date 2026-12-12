@@ -454,6 +454,7 @@ const en: LocaleSchema = {
     chat: {
       list: 'Sessions',
       new: 'New',
+      history: 'History',
       empty: 'No sessions yet',
       pickOne: 'Pick a session to start, or create a new one',
       firstMsgHint: 'Ask anything — simple questions answer directly, complex tasks (summarize / compare / organize) auto-invoke tools',
