@@ -18,6 +18,7 @@ import (
 
 	"github.com/our-chat/biz/internal/config"
 	"github.com/our-chat/biz/internal/oauth"
+	"github.com/our-chat/biz/internal/repo"
 	"github.com/our-chat/biz/internal/service"
 )
 
@@ -33,6 +34,8 @@ func mountAgentRoutes(r *gin.Engine, cfg *config.Config) {
 	g.GET("/messages", handleAgentMessages(cfg))
 	// 会话列表(S3 聊天索引批量建索引用):用户态 agent-token 验签。
 	g.GET("/conversations", handleAgentConversations)
+	// 群资料(bot 模式):群助手应答上下文取群名与成员昵称。
+	g.GET("/group-info", requireAgentToken(cfg), handleAgentGroupInfo)
 }
 
 // requireAgentToken agent-server 共享令牌中间件(照 requireBillingToken 范式)。
@@ -203,6 +206,34 @@ func handleAgentConversations(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
+}
+
+// handleAgentGroupInfo 群资料查询(bot 模式):bot 必须属于该群,返回群名与成员简卡。
+func handleAgentGroupInfo(c *gin.Context) {
+	ctx := c.Request.Context()
+	gid, err := strconv.ParseInt(c.Query("groupId"), 10, 64)
+	if err != nil || gid <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "groupId 非法"})
+		return
+	}
+	botID, err := strconv.ParseInt(c.Query("botUserId"), 10, 64)
+	if err != nil || botID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "botUserId 非法"})
+		return
+	}
+	info, err := service.AgentGroupInfo(ctx, botID, gid)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该群"})
+		case errors.Is(err, repo.ErrNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "群不存在"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取群资料失败"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": info})
 }
 
 // writeAgentMessages 输出消息列表(升序最近一页,对齐 handleMessagesAsc 语义)。

@@ -35,6 +35,51 @@ func botUsername(groupID int64) string {
 	return fmt.Sprintf("agent_bot_%d", groupID)
 }
 
+// AgentGroupMember 群成员简卡(群助手应答上下文用,不含 bot 自己)。
+type AgentGroupMember struct {
+	UserID   int64  `json:"userId"`
+	Username string `json:"username"`
+	Nickname string `json:"nickname"` // 群昵称(空则回落到 username)
+}
+
+// AgentGroupInfoData 群助手可见的群资料:名称 + 成员(应答上下文进 prompt)。
+type AgentGroupInfoData struct {
+	GroupID int64              `json:"groupId"`
+	Name    string             `json:"name"`
+	Members []AgentGroupMember `json:"members"`
+}
+
+// AgentGroupInfo 群资料查询(bot 模式):bot 必须属于目标群,返回群名与成员简卡。
+// 供应答上下文(称呼成员昵称/知道群名),不泄露任何 bot 不可见的数据(成员本就是
+// 群内公开信息)。
+func AgentGroupInfo(ctx context.Context, botID, groupID int64) (*AgentGroupInfoData, error) {
+	bot, err := FindBotByID(ctx, botID)
+	if err != nil {
+		return nil, err
+	}
+	if bot == nil || bot.BotGroupID == nil || *bot.BotGroupID != groupID {
+		return nil, ErrForbidden
+	}
+	g, members, err := groupRepo.Info(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	out := &AgentGroupInfoData{GroupID: g.ID, Name: g.Name, Members: make([]AgentGroupMember, 0, len(members))}
+	for _, m := range members {
+		if m.UserID == botID {
+			continue // bot 自己不进上下文(应答者不需要自己的名卡)
+		}
+		nick := m.Username
+		if m.Nickname != nil && *m.Nickname != "" {
+			nick = *m.Nickname
+		}
+		out.Members = append(out.Members, AgentGroupMember{
+			UserID: m.UserID, Username: m.Username, Nickname: nick,
+		})
+	}
+	return out, nil
+}
+
 // FindBotByID 按 id 查存活 bot。不存在返回 (nil, nil)。
 func FindBotByID(ctx context.Context, id int64) (*BotUser, error) {
 	var b BotUser
