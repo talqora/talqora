@@ -57,6 +57,27 @@ func bearerToken(c *gin.Context) string {
 	return ""
 }
 
+// assistantPeer 从 single_<assistantID>_<peer> 解析出对方用户 id;
+// 非严格单聊形态返回 0(调用方据此拒绝)。
+func assistantPeer(convID string, assistantID int64) int64 {
+	parts := strings.Split(convID, "_")
+	if len(parts) != 3 || parts[0] != "single" {
+		return 0
+	}
+	a, errA := strconv.ParseInt(parts[1], 10, 64)
+	b, errB := strconv.ParseInt(parts[2], 10, 64)
+	if errA != nil || errB != nil {
+		return 0
+	}
+	if a == assistantID {
+		return b
+	}
+	if b == assistantID {
+		return a
+	}
+	return 0
+}
+
 // ==================== GET /api/internal/agent/messages ====================
 
 // handleAgentMessages 拉取会话消息(agent-server 调用),两种鉴权模式:
@@ -131,10 +152,21 @@ func handleAgentMessages(cfg *config.Config) gin.HandlerFunc {
 				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "bot 查询失败"})
 				return
 			}
-			gid, ok := service.ParseGroupConvID(convID)
-			if bot == nil || !ok || bot.BotGroupID == nil || *bot.BotGroupID != gid {
-				// bot 只能拉自己所属群的消息(「权限只局限于群聊」的数据层落点)。
-				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
+			if bot == nil {
+				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不存在"})
+				return
+			}
+			if bot.BotGroupID != nil {
+				// 群助手:只能拉自己所属群的消息(「权限只局限于群聊」的数据层落点)。
+				gid, ok := service.ParseGroupConvID(convID)
+				if !ok || *bot.BotGroupID != gid {
+					c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
+					return
+				}
+			} else if bot.ID != service.AgentAssistantID ||
+				convID != service.AssistantConvID(assistantPeer(convID, bot.ID)) {
+				// 全局 Agent 助手:只能拉「助手 ↔ 某用户」的单聊会话(S6 提醒上下文)
+				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "助手 bot 只能拉自己的单聊会话"})
 				return
 			}
 			writeAgentMessages(c, convID, beforeSeq, limit)
@@ -225,10 +257,24 @@ func handleAgentSendMessage(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "bot 查询失败"})
 		return
 	}
-	gid, ok := service.ParseGroupConvID(b.ConversationID)
-	if bot == nil || !ok || bot.BotGroupID == nil || *bot.BotGroupID != gid {
-		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
+	if bot == nil {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不存在"})
 		return
+	}
+	if bot.BotGroupID != nil {
+		// 群助手:只能发自己所属群
+		gid, ok := service.ParseGroupConvID(b.ConversationID)
+		if !ok || *bot.BotGroupID != gid {
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
+			return
+		}
+	} else {
+		// 全局 Agent 助手(S6 提醒通道):只能发「助手 ↔ 某用户」的单聊会话
+		if bot.ID != service.AgentAssistantID ||
+			b.ConversationID != service.AssistantConvID(assistantPeer(b.ConversationID, bot.ID)) {
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "助手 bot 只能向单聊会话发提醒"})
+			return
+		}
 	}
 
 	res, err := service.PersistAndBroadcastMessage(ctx, service.PersistMessageInput{

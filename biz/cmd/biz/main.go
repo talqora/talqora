@@ -127,6 +127,10 @@ func run(logger *slog.Logger) error {
 	if err := service.SeedAdminAccount(ctx, cfg.AdminUsername, cfg.AdminPassword); err != nil {
 		return err
 	}
+	// Agent 助手 bot seed(S6 主动引擎提醒通道,id 固定 10302;幂等)
+	if err := service.SeedAgentAssistant(ctx); err != nil {
+		return err
+	}
 
 	// OAuth IdP:seed 默认 client + 清理任务(密钥装载与端点挂载在 api 装配内完成)
 	if err := oauth.SeedDefaultClient(ctx, oauth.SeedClient{
