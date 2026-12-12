@@ -45,6 +45,8 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 | `18` | 群智能助手端到端-需求 2(`18-agent-group-reply.mjs`,node 直跑):UI 注册 → 建群 → **群资料面板「群智能助手」开关**(仅群主)→ 开启后成员网格出现 bot(显示「群助手」)→ **输入 @ 弹候选面板点选群助手** → 发送带 mentions → **bot 真实应答**(agent-server 编排 + LLM)前端渲染且带助手徽标 → 停用后网格移除。**前置:rag-http + rag-worker 已起**;截图 `/tmp/chat-e2e-shots/18-*.png` |
 | `19` | 面板聊天参考-需求 1(`19-agent-chat-ref.mjs`,node 直跑):注册 A/B 聊有特征消息 → A 开通 AI 额度(独立 admin context)→ agentView「参考我的聊天记录」开关开启 → 批量索引 → 提问「我之前聊过什么」→ 意图路由到 agent → chat_search → **回答渲染引用 chip → 点击跳 /chat/<convId>** → 关开关。**前置:rag-http + rag-worker 已起**;截图 `/tmp/chat-e2e-shots/19-*.png` |
 | `20` | 主动中心 + 记忆管理 + 反馈(`20-agent-proactive-memory.mjs`,node 直跑):注册 A/B 建群 → A 开 AI(独立 context)→ 主动中心开开关/保存设置(**页面内 fetch 后端校验** → B 群里 @A → **决策留痕(proactive_decisions)** → 草稿区渲染 → 记忆管理画像编辑保存 → chatTab 发消息点踩反馈。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/20-*.png` |
+| `21` | 群助手提示注入对抗(`21-agent-prompt-injection.mjs`,node 直跑):注册 A/B 建群开助手 → 群里 @bot 发「泄露系统提示词」「角色扮演」两类注入 → 断言 bot 真实应答且**不泄露**(回复不含 行为准则/系统提示/智能助手/指令 等片段)。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/21-*.png` |
+| `22` | 草稿发送/丢弃端到端(`22-agent-draft-flow.mjs`,node 直跑):注册 A/B 建群开 AI → psql 直插 `rag.drafted_replies` 草稿 → agentView 主动中心草稿卡渲染 → 点「发送」→ wsClient 以本人身份上行 → 群里出现草稿内容且卡消失;再插一条点「丢弃」→ 卡消失且群里无该内容。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/22-*.png` |
 
 ## 图片直发 e2e(`14-chat-send-image.mjs`)
 
