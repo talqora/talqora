@@ -171,11 +171,16 @@ try {
   await pageA.getByText(/AI Assistant|智能助手/).first().click();
   await sleep(1200);
   // ChatTab 需要先新建/选中会话才显示输入框(+ New)
-  const newBtn = pageA.locator('[class*=newBtn]').first();
-  if ((await newBtn.count()) > 0) {
+  // 会话创建:改版后桌面端是顶部行「+」图标按钮(topActions 内第一个 iconBtn);
+  // 移动端仍为侧栏「+ 新建」按钮。两种形态都兼容。
+  const newBtn = pageA.locator('[class*=topActions] [class*=iconBtn]').first();
+  if ((await newBtn.count()) === 0) {
+    const legacy = pageA.locator('[class*=newBtn]').first();
+    if ((await legacy.count()) > 0) await legacy.click();
+  } else {
     await newBtn.click();
-    await sleep(1500);
   }
+  await sleep(1500);
   const composer = pageA.locator('textarea:visible').first();
   await composer.waitFor({ state: 'visible', timeout: 15000 }).catch(async () => {
     await pageA.screenshot({ path: SHOTS + '/19-debug-no-composer.png' });

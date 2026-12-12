@@ -298,8 +298,12 @@ try {
   // chatTab 提问
   await pageA.getByText(/AI Assistant|智能助手/).first().click();
   await sleep(1200);
-  const newBtn = pageA.locator('[class*=newBtn]').first();
+  const newBtn = pageA.locator('[class*=topActions] [class*=iconBtn]').first();
   if ((await newBtn.count()) > 0) { await newBtn.click(); await sleep(1500); }
+  else {
+    const legacy = pageA.locator('[class*=newBtn]').first();
+    if ((await legacy.count()) > 0) { await legacy.click(); await sleep(1500); }
+  }
   const composer = pageA.locator('textarea:visible').first();
   await composer.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
   await composer.click();
@@ -315,25 +319,24 @@ try {
   }
   ok('B 回答渲染出引用 chip', chipSeen);
   if (chipSeen) await pageA.screenshot({ path: SHOTS + '/23-b-chat-ref.png' });
+  else await pageA.screenshot({ path: SHOTS + '/23-b-debug-no-chip.png' });
 
   // ═══════════════ C. V-P3 越权查单聊 403 ═══════════════
   console.log('\n--- C. V-P3 越权查单聊 403 ---');
-  // 铸造 A 的 agent-token(our-chat 服务端 /oauth/agent-token,复用已登录会话)
-  const mintRes = await api(pageA, '/oauth/agent-token', { method: 'POST' });
-  const agentToken = mintRes.body?.access_token || '';
-  ok('A 铸造 agent-token 成功', !!agentToken, `len=${agentToken.length}`);
-
-  // 越权:查 single_<B>_<C>(A 非成员)→ 403
+  // 服务委托(OBO):agent-server 以服务身份 + actAs 声明;用户凭证不出服务边界。
+  // 越权断言:biz 对「actAs 非成员会话」执行数据层成员校验 → 403。
   const convBC = singleConv(idB, idC);
-  const forbidRes = await api(pageA, `/api/internal/agent/messages?conversationId=${convBC}`, {
-    headers: { Authorization: 'Bearer ' + agentToken },
-  });
+  const forbidRes = await fetch(
+    `http://localhost:3007/api/internal/agent/messages?conversationId=${convBC}&actAs=${idA}`,
+    { headers: { 'X-Agent-Token': 'dev-agent-token' } },
+  );
   ok('C 越权查 single(B,C) 返回 403', forbidRes.status === 403, `status=${forbidRes.status}`);
 
   // 对照组:查 single_<A>_<B>(A 是成员)→ 200
-  const selfRes = await api(pageA, `/api/internal/agent/messages?conversationId=${convAB}`, {
-    headers: { Authorization: 'Bearer ' + agentToken },
-  });
+  const selfRes = await fetch(
+    `http://localhost:3007/api/internal/agent/messages?conversationId=${convAB}&actAs=${idA}`,
+    { headers: { 'X-Agent-Token': 'dev-agent-token' } },
+  );
   ok('C 查自己的 single(A,B) 返回 200', selfRes.status === 200, `status=${selfRes.status}`);
 
   // ═══════════════ D. V-K1 提醒到助手单聊 + 跳转按钮 ═══════════════
@@ -384,8 +387,12 @@ try {
   await sleep(3000);
   await pageA.getByText(/AI Assistant|智能助手/).first().click();
   await sleep(1200);
-  const newBtn2 = pageA.locator('[class*=newBtn]').first();
+  const newBtn2 = pageA.locator('[class*=topActions] [class*=iconBtn]').first();
   if ((await newBtn2.count()) > 0) { await newBtn2.click(); await sleep(1500); }
+  else {
+    const legacy2 = pageA.locator('[class*=newBtn]').first();
+    if ((await legacy2.count()) > 0) { await legacy2.click(); await sleep(1500); }
+  }
   const composer2 = pageA.locator('textarea:visible').first();
   await composer2.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
   await composer2.click();

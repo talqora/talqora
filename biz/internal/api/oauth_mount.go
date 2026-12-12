@@ -12,14 +12,11 @@ import (
 // mountOAuthRoutes 挂载 OAuth IdP 全部端点:
 // .well-known/openid-configuration、jwks.json + /oauth 下 6 个端点。
 // 密钥装载/seed client 在 main 启动时完成(fail-fast),此处只挂端点。
-// 装载出的验签环境同时写入 agentEnv,供 agent-server 内部端点的
-// agent-token(RS256,用户态)验签复用。
 func mountOAuthRoutes(r *gin.Engine, cfg *config.Config, logger *slog.Logger) {
 	env, ok := loadOAuthEnv(cfg, logger)
 	if !ok {
 		return
 	}
-	agentEnv = env
 	oauth.Mount(r, env, AuthenticateToken())
 	logger.Info("OAuth IdP 已挂载", "issuer", env.Issuer.Issuer, "active_kid", env.Store.Active.Kid)
 }

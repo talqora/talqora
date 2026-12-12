@@ -2,9 +2,13 @@
 //
 // 全部端点不对外发布(部署侧 nginx 只反代 /api/ 白名单,内部路径按
 // 《身份校验/agent-token RS256》约定由部署配置屏蔽),鉴权分两种:
-//   - 共享令牌(X-Agent-Token):bot 态发消息、开关同步;
-//   - 用户 agent-token(RS256,转发自 agent-server):用户态拉取,验签取 sub 后
-//     走既有 AuthorizeConversationMember 成员校验(D7 设计)。
+//   - 共享令牌(X-Agent-Token):bot 态发消息、开关同步、服务委托(OBO)拉取;
+//   - 服务委托(OBO):X-Agent-Token + actAs 声明被代理的用户,校验「actAs 是
+//     存活真人」后走既有 AuthorizeConversationMember 成员校验(数据层授权不变)。
+//
+// 设计见 agent-server 仓《17-Agent服务间授权与凭证边界设计》:用户凭证不出
+// agent-server HTTP 边界;worker 以服务身份调 biz 并显式声明代理用户,不转发
+// 用户 token(原「转发用户 RS256 token」模式已删除,不再接受 Bearer 用户 token)。
 package api
 
 import (
@@ -17,23 +21,19 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/our-chat/biz/internal/config"
-	"github.com/our-chat/biz/internal/oauth"
 	"github.com/our-chat/biz/internal/repo"
 	"github.com/our-chat/biz/internal/service"
 )
-
-// agentEnv 与 OAuth IdP 共享的验签环境(mountOAuthRoutes 装载后写入)。
-var agentEnv *oauth.HandlerEnv
 
 // mountAgentRoutes 挂载 agent-server 内部端点。
 func mountAgentRoutes(r *gin.Engine, cfg *config.Config) {
 	g := r.Group("/api/internal/agent")
 	g.POST("/send-message", requireAgentToken(cfg), handleAgentSendMessage)
 	g.POST("/settings", requireAgentToken(cfg), handleAgentSettings)
-	// messages 端点双模式鉴权(用户 agent-token / bot 共享令牌),在 handler 内判定。
+	// messages 端点双模式鉴权(bot 共享令牌 / 服务委托 actAs),在 handler 内判定。
 	g.GET("/messages", handleAgentMessages(cfg))
-	// 会话列表(S3 聊天索引批量建索引用):用户态 agent-token 验签。
-	g.GET("/conversations", handleAgentConversations)
+	// 会话列表(服务委托 actAs;S3 聊天索引批量建索引用)。
+	g.GET("/conversations", requireAgentToken(cfg), handleAgentConversations)
 	// 群资料(bot 模式):群助手应答上下文取群名与成员昵称。
 	g.GET("/group-info", requireAgentToken(cfg), handleAgentGroupInfo)
 }
@@ -49,15 +49,6 @@ func requireAgentToken(cfg *config.Config) gin.HandlerFunc {
 		}
 		c.Next()
 	}
-}
-
-// bearerToken 取 Authorization: Bearer 头。
-func bearerToken(c *gin.Context) string {
-	h := c.GetHeader("Authorization")
-	if len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") {
-		return strings.TrimSpace(h[7:])
-	}
-	return ""
 }
 
 // assistantPeer 从 single_<assistantID>_<peer> 解析出对方用户 id;
@@ -84,7 +75,8 @@ func assistantPeer(convID string, assistantID int64) int64 {
 // ==================== GET /api/internal/agent/messages ====================
 
 // handleAgentMessages 拉取会话消息(agent-server 调用),两种鉴权模式:
-//  1. 用户态:转发用户 agent-token(RS256)→ 验签取 sub → 成员校验(面板聊天参考);
+//  1. 服务委托(OBO):X-Agent-Token + actAs → 校验委托用户存活真人 → 成员校验
+//     (面板聊天参考 / chat_history 工具,worker 以服务身份声明代理用户);
 //  2. bot 态:X-Agent-Token + botUserId → 校验 bot 属于该群(群化身离线拉本群消息)。
 func handleAgentMessages(cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -113,24 +105,27 @@ func handleAgentMessages(cfg *config.Config) gin.HandlerFunc {
 			beforeSeq = n
 		}
 
-		// 模式 1:用户态(转发 agent-token,RS256 验签)。
-		if token := bearerToken(c); token != "" {
-			if agentEnv == nil {
-				c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 验签未就绪"})
+		// 模式 1:服务委托(X-Agent-Token + actAs)。
+		// agent-server worker 以服务身份调用,显式声明被代理的用户;用户凭证
+		// 不出 agent-server HTTP 边界(设计见 17 号文档),故本端点不再接受
+		// Bearer 用户 token。
+		if cfg.Agent.Token != "" && c.GetHeader("X-Agent-Token") == cfg.Agent.Token && c.Query("actAs") != "" {
+			actAs, err := strconv.ParseInt(c.Query("actAs"), 10, 64)
+			if err != nil || actAs <= 0 {
+				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "actAs 参数非法"})
 				return
 			}
-			claims, err := oauth.VerifyAccessToken(agentEnv.Store, agentEnv.Issuer, token)
+			// 委托目标必须是存活真人(bot 账号不可被委托;已删除/禁用即时拒绝)
+			user, err := service.FindActiveUser(ctx, actAs)
 			if err != nil {
-				c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 无效"})
+				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "委托用户查询失败"})
 				return
 			}
-			sub, _ := claims["sub"].(string)
-			userID, err := strconv.ParseInt(sub, 10, 64)
-			if err != nil || userID <= 0 {
-				c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 缺少有效 sub"})
+			if user == nil {
+				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "委托用户不存在或不可用"})
 				return
 			}
-			member, err := service.AuthorizeConversationMember(ctx, userID, convID)
+			member, err := service.AuthorizeConversationMember(ctx, actAs, convID)
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话消息失败"})
 				return
@@ -181,26 +176,25 @@ func handleAgentMessages(cfg *config.Config) gin.HandlerFunc {
 }
 
 // handleAgentConversations 返回用户的会话列表(agent-server 批量建聊天索引用)。
-// 鉴权:用户态 agent-token(RS256)验签取 sub,与 messages 模式 1 一致(D7)。
+// 鉴权:服务委托(X-Agent-Token + actAs),与 messages 模式 1 一致(OBO 设计)。
 func handleAgentConversations(c *gin.Context) {
 	ctx := c.Request.Context()
-	token := bearerToken(c)
-	if token == "" || agentEnv == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 缺失或验签未就绪"})
+	actAs, err := strconv.ParseInt(c.Query("actAs"), 10, 64)
+	if err != nil || actAs <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "actAs 参数非法"})
 		return
 	}
-	claims, err := oauth.VerifyAccessToken(agentEnv.Store, agentEnv.Issuer, token)
+	// 委托目标必须是存活真人(bot 账号不可被委托)
+	user, err := service.FindActiveUser(ctx, actAs)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 无效"})
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "委托用户查询失败"})
 		return
 	}
-	sub, _ := claims["sub"].(string)
-	userID, err := strconv.ParseInt(sub, 10, 64)
-	if err != nil || userID <= 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "agent-token 缺少有效 sub"})
+	if user == nil {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "委托用户不存在或不可用"})
 		return
 	}
-	list, err := service.ListAgentConversations(ctx, userID)
+	list, err := service.ListAgentConversations(ctx, actAs)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话列表失败"})
 		return
