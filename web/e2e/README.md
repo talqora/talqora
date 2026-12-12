@@ -42,6 +42,7 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 | `15` | 群成员变化实时同步(`15-group-membership-sync.mjs`):A 建群拉 B / 事后加 C,被拉方**不刷新**列表即出现新群且排第一;A 改群名后 B/C 标题同步;A 发群消息后 B/C 预览更新且群仍第一 |
 | `16` | 开放注册 + AI 额度开关:注册页邀请码标注「可不填」、留空即注册并登录;管理端 Token 页默认「未开通」→ 开通「可用」→ 禁用回「未开通」 |
 | `17` | Agent 深度融合 S1 底座(`17-agent-bridge.mjs`,node 直跑):UI 注册登录 → 建群 → 开群助手(成员列表出现 bot)→ bot 发消息前端实时渲染 → @bot 触发 `group_mention` 事件且 agent-server 落库并 worker 处理(经 docker psql 断言,恰好一行)→ 停用后 bot 发消息 403、面板即时移除。**前置:rag-http(:3101)已起且 `AGENT_INTERNAL_TOKEN=dev-agent-token`、biz 已配 `AGENT_SERVER_URL/TOKEN`**;截图 `/tmp/chat-e2e-shots/17-*.png` |
+| `18` | 群智能助手端到端-需求 2(`18-agent-group-reply.mjs`,node 直跑):UI 注册 → 建群 → **群资料面板「群智能助手」开关**(仅群主)→ 开启后成员网格出现 bot(显示「群助手」)→ **输入 @ 弹候选面板点选群助手** → 发送带 mentions → **bot 真实应答**(agent-server 编排 + LLM)前端渲染且带助手徽标 → 停用后网格移除。**前置:rag-http + rag-worker 已起**;截图 `/tmp/chat-e2e-shots/18-*.png` |
 
 ## 图片直发 e2e(`14-chat-send-image.mjs`)
 
