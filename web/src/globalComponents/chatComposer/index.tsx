@@ -70,6 +70,9 @@ const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function 
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // 输入法合成期间(中文/日文等按 Enter 确认候选词)不发送:isComposing 是
+    // 标准信号,keyCode 229 兜底部分浏览器在合成期 keydown 报 229 的情况。
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       send();
