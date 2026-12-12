@@ -191,6 +191,10 @@ func DispatchAgentEvents(ctx context.Context, msg *Message, mentioned, participa
 			enqueueAgentEvent(&AgentEvent{
 				Type: "user_mentioned", ServerMsgID: msg.ID, ConversationID: msg.ConversationID,
 				Seq: msg.Seq, SenderID: msg.SenderID, MentionedUserIDs: switched,
+				// 携带原文:主动引擎决策需要知道「@ 我的人说了什么」,
+				// 否则只能保守 remind(同 message_created 的截断约定)
+				Content:   truncateRunes(msg.Content, agentIndexMaxChars),
+				MsgType:   msg.Type,
 				Timestamp: time.Now().Unix(),
 			})
 		}
