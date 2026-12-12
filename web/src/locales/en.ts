@@ -204,6 +204,7 @@ const en: LocaleSchema = {
     noConversation: 'Pick a conversation to start',
     searchPlaceholder: 'Search',
     noSearchResult: 'No results found',
+    agentRemindJump: 'View message',
     iconLabels: {
       emoji: 'Emoji',
       image: 'Photo',

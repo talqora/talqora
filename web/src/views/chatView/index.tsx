@@ -512,6 +512,24 @@ function ChatView() {
             );
         }
         
+        // 主动提醒(助手 bot 发到「助手单聊」的 [主动提醒] 消息):带「查看原文」
+        // 跳转按钮,回到被 @ 的群消息(extra.agentRemind 由 agent-server 写入)
+        const agentRemind = ((msg.extra ?? {}) as {
+            agentRemind?: { conversationId?: string };
+        }).agentRemind;
+        if (msg.type === 'text' && agentRemind?.conversationId) {
+            return (
+                <div className={chatViewStyle.agent_remind}>
+                    <MessageBubble role={isSelf ? 'self' : 'other'} content={msg.content} />
+                    <button
+                        className={chatViewStyle.agent_remind_jump}
+                        onClick={() => navigate(`/chat/${agentRemind.conversationId}`)}
+                    >
+                        {t('chat.agentRemindJump')} →
+                    </button>
+                </div>
+            );
+        }
         // 文本消息:统一走共享 MessageBubble(微信式气泡本体)
         return (
             <MessageBubble role={isSelf ? 'self' : 'other'} content={msg.content} />

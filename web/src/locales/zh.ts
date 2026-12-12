@@ -215,6 +215,7 @@ const zh = {
     noConversation: '请选择一个会话',
     searchPlaceholder: '搜索',
     noSearchResult: '没有找到相关结果',
+    agentRemindJump: '查看原文',
     iconLabels: {
       emoji: '表情',
       image: '图片',

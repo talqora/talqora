@@ -229,6 +229,26 @@
     }
 
     // 图片消息:微信式只铺图片本体,无卡片底/文件名
+    .agent_remind {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        align-items: flex-start;
+
+        .agent_remind_jump {
+            background: none;
+            border: none;
+            padding: 0;
+            font-size: 12px;
+            color: #0a7cff;
+            cursor: pointer;
+
+            &:hover {
+                text-decoration: underline;
+            }
+        }
+    }
+
     .image_message {
         max-width: 220px;
         img {
