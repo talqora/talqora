@@ -11,19 +11,20 @@
 | 事实 | 证据 |
 |---|---|
 | 主登录态：HS256 JWT + HttpOnly cookie + CSRF 双提交 | `biz/internal/api/cookies.go`、`middleware_auth.go`、`README.md` §5 |
-| refresh token 幂等接口，豁免 CSRF | `biz/internal/api/auth_routes.go` |
-| gateway 握手时 `auth.Verify`，强制 HMAC（HS256 家族） | `gateway/internal/auth/jwt.go:20-44`、`gateway/internal/ws/server.go:86` |
-| 网关只在握手验一次；连接生命周期内无二次鉴权、无 token 过期回收 | `gateway/internal/hub/conn.go:105-127` |
+| refresh token 幂等接口，豁免 CSRF | `biz/internal/api/auth_routes.go:331-350` |
+| gateway 握手时 `auth.Verify`，强制 HMAC（HS256 家族） | `gateway/internal/auth/jwt.go:20-44`、`gateway/internal/ws/server.go:90` |
+| 网关只在握手验一次；连接生命周期内无二次鉴权、无 token 过期回收 | `gateway/internal/ws/server.go:77-100`、`hub/conn.go:157-180` |
 | 受保护请求每个都查一次活跃用户 | `biz/internal/api/middleware_auth.go:88`、`service/auth.go:133-146` |
-| 登录/注册限流是进程内 `ipLimiter` | `biz/internal/api/middleware.go:132-144,193-208` |
-| bcrypt cost 12（登录、注册、管理员 seed） | `service/auth.go:90-97` |
-| OAuth IdP：RS256 agent token，JWKS 公钥验签 | `internal/oauth/keys.go:104-124`、`api/oauth_mount.go:21` |
-| OAuth 私钥每进程从磁盘装载；`OAUTH_ACTIVE_KID` / `OAUTH_RETIRED_KIDS` | `internal/config/config.go`、`cmd/biz/main.go:83-104` |
-| OAuth 清理循环每副本跑（code 5min / RT 1h） | `internal/oauth/storage.go:183-208` |
+| 登录/注册限流是进程内 `ipLimiter` | `biz/internal/api/middleware.go:127-204` |
+| bcrypt cost 12（登录、注册、管理员 seed） | `service/auth.go:91` |
+| OAuth IdP：RS256 agent token，JWKS 公钥验签 | `internal/oauth/keys.go:43-92`、`api/oauth_mount.go:21` |
+| OAuth 私钥每进程从磁盘装载；`OAUTH_ACTIVE_KID` / `OAUTH_RETIRED_KIDS` | `internal/config/config.go`、`cmd/biz/main.go:97-135` |
+| OAuth 清理循环每副本跑（code 5min / RT 1h） | `internal/oauth/storage.go:169-208` |
 | agent 侧 JWKS 缓存 `PyJWKClient(cache_keys=True)` | `agent-core/auth.py:69` |
 | 管理员独立登录态 + `requireAdmin` | `README.md` §5、`api/admin_routes.go` |
-| 登录签发 token 默认 7d；`/auth/refresh` 先验签，仅过期时退化为不验签解析 payload 并**续签 1h** | `docker/docker-compose.prod.yml:82`、`api/auth_routes.go:360-394` |
+| 登录签发 token 默认 7d；`/auth/refresh` 先验签，仅过期时退化为不验签解析 payload 并**续签 1h** | `docker/docker-compose.prod.yml:82`、`api/auth_routes.go:331-389` |
 | OAuth agent refresh token 是独立体系（30d），与会话 refresh 不是一回事 | `docker/docker-compose.prod.yml:86`、`internal/oauth/storage.go` |
+| 注册已不校验/消费邀请码（2026-12 移除，字段仅兼容旧客户端） | `biz/internal/api/auth_routes.go:47,139` |
 
 ### 1.1 三条验签路径
 
@@ -166,6 +167,8 @@ OAuth 清理/seed：
 | 管理员 | 独立登录态 | 独立 audience + 角色 claim + MFA |
 | 多租户 | `(issuer, subject)` | 保持；token 里带 tenant/issuer |
 
+> 注：仓库存在未合并的 `agent` 分支，已实现「服务委托（OBO）」变体——worker 以服务身份 + `actAs` 声明代用户调 biz，替代转发用户 token。本文以 `main` 现状为准；该分支合并后本节需要同步改写。
+
 ---
 
 ## 4. 登录与验签全流程
@@ -230,15 +233,16 @@ sequenceDiagram
 
 | 事实 | 位置 |
 |---|---|
-| 网关 HMAC 验签 | `gateway/internal/auth/jwt.go:20-44`、`ws/server.go:86` |
-| 网关只在握手验一次 | `gateway/internal/hub/conn.go:105-127` |
+| 网关 HMAC 验签 | `gateway/internal/auth/jwt.go:20-44`、`ws/server.go:90` |
+| 网关只在握手验一次 | `gateway/internal/ws/server.go:77-100`、`hub/conn.go:157-180` |
 | 每请求查活跃用户 | `biz/internal/api/middleware_auth.go:88`、`service/auth.go:133-146` |
-| 进程内登录限流 | `biz/internal/api/middleware.go:132-144,193-208` |
-| bcrypt cost 12 | `service/auth.go:90-97` |
-| OAuth RS256 + JWKS | `internal/oauth/keys.go:104-124`、`api/oauth_mount.go:21` |
-| 清理循环每副本 | `internal/oauth/storage.go:183-208` |
+| 进程内登录限流 | `biz/internal/api/middleware.go:127-204` |
+| bcrypt cost 12 | `service/auth.go:91` |
+| OAuth RS256 + JWKS | `internal/oauth/keys.go:43-92`、`api/oauth_mount.go:21` |
+| 清理循环每副本 | `internal/oauth/storage.go:169-208` |
 | agent JWKS 缓存 | `agent-core/auth.py:69` |
 | token TTL 配置 | `docker/docker-compose.prod.yml:82-87` |
 | 管理员独立登录态 | `README.md` §5、`api/admin_routes.go` |
+| 邀请码已移除 | `biz/internal/api/auth_routes.go:47,139` |
 
 > 未验证项：ES256 在 Web/iOS/网关各端的库支持与 token 大小影响需做兼容性验证；本文给的是算法选型与迁移路径，不假设所有客户端已支持。

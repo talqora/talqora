@@ -10,24 +10,25 @@
 
 | 事实 | 证据 |
 |---|---|
-| 单容器 `our-chat-gateway`，只暴露 `/ws`、`/metrics`、`/healthz` | `docker/docker-compose.prod.yml:114-146`、`gateway/cmd/gateway/main.go:107-113` |
-| 连接上限 `GATEWAY_MAX_CONNS=50000` | `gateway/internal/config/config.go:62` |
-| 每连接发送缓冲 `GATEWAY_SEND_BUFFER=256` 条 | `gateway/internal/config/config.go:63` |
-| 心跳超时 60s；服务端协议 ping 每 24s | `gateway/internal/config/config.go:64`、`gateway/internal/hub/conn.go:295` |
-| 每连接固定 2 条 goroutine（readLoop + writeLoop） | `gateway/internal/hub/hub.go:192-195` |
+| 单容器 `our-chat-gateway`，只暴露 `/ws`、`/metrics`、`/healthz` | `docker/docker-compose.prod.yml:117-153`、`gateway/cmd/gateway/main.go:159-165` |
+| 连接上限 `GATEWAY_MAX_CONNS=50000` | `gateway/internal/config/config.go:65` |
+| 每连接发送缓冲 `GATEWAY_SEND_BUFFER=256` 条 | `gateway/internal/config/config.go:66` |
+| 心跳超时 60s；服务端协议 ping 每 24s | `gateway/internal/config/config.go:67`、`gateway/internal/hub/conn.go:417-419` |
+| 每连接固定 2 条 goroutine（readLoop + writeLoop） | `gateway/internal/hub/hub.go:192-194` |
 | 本地连接表 `map[userID]map[deviceID]*Conn` + 一把 RWMutex | `gateway/internal/hub/hub.go:36-38` |
-| 建连配额检查 `countLocked()` 遍历全部用户 | `gateway/internal/hub/hub.go:85-89,163-169` |
-| 上行：gRPC 双向流，每后端默认 4 条，按 `userId % streams` 分片 | `gateway/internal/upstream/grpc.go:80-82`、`config.go:60` |
-| 多后端：`userId % n` 选 biz，目标不健康则顺序降级 | `gateway/internal/upstream/multi.go:37-50` |
-| 上行每帧 1 条 goroutine，受 per-conn `inflightLimit=64` 约束，无进程级上限 | `gateway/internal/hub/conn.go:241-259`、`conn.go:44` |
-| 每帧 JSON 至少解析 2 次 | `gateway/internal/hub/conn.go:131,208/228` |
-| 下行主通道：biz 经 gRPC 流定向发送，gateway `RouteToUser` 投本地 hub | `gateway/cmd/gateway/main.go:145-155`、`hub.go:130-161` |
-| 下行兜底：Redis pub/sub `gw:downlink`，**每个 gateway 都订阅** | `gateway/internal/backplane/backplane.go:24,34-62` |
-| presence：`presence:{uid}` ZSET + `presence:{uid}:meta` HASH，TTL=心跳超时 60s | `gateway/internal/presence/presence.go:6-7,30-35` |
-| 邮箱：`gw:inbox:{uid}:{device}`，TTL 10min，最多 500 条 | `gateway/internal/mailbox/mailbox.go:19-26` |
-| 健康检查 `/healthz` 恒 200，不检查 Redis/上游 | `gateway/cmd/gateway/main.go:110-113` |
-| 优雅关闭只发 1012，不等待连接排空 | `gateway/internal/hub/hub.go:174-189`、`main.go:130-142` |
-| 客户端重连是指数退避，但**无抖动** | `web/src/ws/wsClient.ts:308-320` |
+| 建连配额检查 `countLocked()` 遍历全部用户 | `gateway/internal/hub/hub.go:86,163-170` |
+| 上行：gRPC 双向流，每后端默认 4 条，按 `userId % streams` 分片 | `gateway/internal/upstream/grpc.go:81-83`、`config.go:64` |
+| 多后端：`userId % n` 选 biz，目标不健康则顺序降级 | `gateway/internal/upstream/multi.go:45-60` |
+| 上行每帧 1 条 goroutine，受 per-conn `inflightLimit=64` 约束，无进程级上限 | `gateway/internal/hub/conn.go:208,296`、`conn.go:75` |
+| 每帧 JSON 至少解析 2 次 | `gateway/internal/hub/conn.go:182-230,258` |
+| 已接全链路 Trace：WS 握手与每帧 `traceparent` 透传 biz（2026-12-11） | `gateway/internal/observability/tracing.go`、`gateway/internal/hub/conn.go:84-96` |
+| 下行主通道：biz 经 gRPC 流定向发送，gateway `RouteToUser` 投本地 hub | `gateway/cmd/gateway/main.go:147-156`、`hub.go:130-161` |
+| 下行兜底：Redis pub/sub `gw:downlink`，**每个 gateway 都订阅** | `gateway/internal/backplane/backplane.go:27,38-62` |
+| presence：`presence:{uid}` ZSET + `presence:{uid}:meta` HASH，TTL=心跳超时 60s | `gateway/internal/presence/presence.go:31-50` |
+| 邮箱：`gw:inbox:{uid}:{device}`，TTL 10min，最多 500 条 | `gateway/internal/mailbox/mailbox.go:29-40` |
+| 健康检查 `/healthz` 恒 200，不检查 Redis/上游 | `gateway/cmd/gateway/main.go:161-164` |
+| 优雅关闭发 1012 后关闭（不等待排空） | `gateway/internal/hub/hub.go:174-190`、`main.go:183-200` |
+| 客户端重连是指数退避，但**无抖动** | `web/src/ws/wsClient.ts:323-324` |
 
 ### 1.1 当前下行路径
 
@@ -238,18 +239,19 @@ const delay = base * (0.5 + Math.random()); // 抖动，避免同刻重连
 
 | 事实 | 位置 |
 |---|---|
-| 单容器部署 | `docker/docker-compose.prod.yml:114-146` |
-| 连接/缓冲/心跳配置 | `gateway/internal/config/config.go:60-64` |
-| 每连接 2 goroutine | `gateway/internal/hub/hub.go:192-195` |
+| 单容器部署 | `docker/docker-compose.prod.yml:117-153` |
+| 连接/缓冲/心跳配置 | `gateway/internal/config/config.go:64-71` |
+| 每连接 2 goroutine | `gateway/internal/hub/hub.go:192-194` |
 | 本地连接表与锁 | `gateway/internal/hub/hub.go:36-38` |
-| 建连 O(用户数) 扫描 | `gateway/internal/hub/hub.go:85-89,163-169` |
-| 上行分片与多后端 | `gateway/internal/upstream/grpc.go:80-82`、`multi.go:37-50` |
-| 每帧一 goroutine | `gateway/internal/hub/conn.go:241-259` |
-| 每帧两次 JSON 解析 | `gateway/internal/hub/conn.go:131,208/228` |
-| 下行兜底广播 | `gateway/internal/backplane/backplane.go:24,34-62` |
-| presence 键与 TTL | `gateway/internal/presence/presence.go:6-7,30-35` |
-| 邮箱 TTL/上限 | `gateway/internal/mailbox/mailbox.go:19-26` |
-| 关闭只发 1012 | `gateway/internal/hub/hub.go:174-189` |
-| 客户端无抖动退避 | `web/src/ws/wsClient.ts:308-320` |
+| 建连 O(用户数) 扫描 | `gateway/internal/hub/hub.go:86,163-170` |
+| 上行分片与多后端 | `gateway/internal/upstream/grpc.go:81-83`、`multi.go:45-60` |
+| 每帧一 goroutine | `gateway/internal/hub/conn.go:208,296` |
+| 每帧两次 JSON 解析 | `gateway/internal/hub/conn.go:182-230,258` |
+| traceparent 透传 | `gateway/internal/hub/conn.go:84-96`、`observability/tracing.go` |
+| 下行兜底广播 | `gateway/internal/backplane/backplane.go:27,38-62` |
+| presence 键与 TTL | `gateway/internal/presence/presence.go:31-50` |
+| 邮箱 TTL/上限 | `gateway/internal/mailbox/mailbox.go:29-40` |
+| 关闭只发 1012 | `gateway/internal/hub/hub.go:174-190`、`main.go:183-200` |
+| 客户端无抖动退避 | `web/src/ws/wsClient.ts:323-324` |
 
 > 未验证项：单 pod 2 万连接的实际内存/CPU 需在目标机型压测确认；本文给的是基于 10k=291MB 的线性外推，未做 2 万连接实测。

@@ -10,14 +10,14 @@
 
 | 事实 | 证据 |
 |---|---|
-| LiveKit 单容器，镜像固定 `v1.13.11` | `docker/docker-compose.prod.yml:186-209` |
-| `--bind 0.0.0.0`、`--udp-port 7882`、`--node-ip ${LIVEKIT_EXTERNAL_IP}` | `docker/docker-compose.prod.yml:195-205` |
-| 只映射 `7881/tcp`（ICE-TCP）与 `7882/udp`（媒体） | `docker/docker-compose.prod.yml:206-208` |
-| 信令 7880 不对外，由 nginx `/livekit/` 反代并终结 TLS | `docker/nginx/conf.d/default.conf:85-103` |
-| LiveKit key 与 biz 的 `LIVEKIT_API_KEY/SECRET` 必须一致 | `docker/docker-compose.prod.yml:192-194` |
+| LiveKit 单容器，镜像固定 `v1.13.11` | `docker/docker-compose.prod.yml:195-227` |
+| `--bind 0.0.0.0`、`--udp-port 7882`、`--node-ip ${LIVEKIT_EXTERNAL_IP}` | `docker/docker-compose.prod.yml:203-213` |
+| 只映射 `7881/tcp`（ICE-TCP）与 `7882/udp`（媒体） | `docker/docker-compose.prod.yml:214-216` |
+| 信令 7880 不对外，由 nginx `/livekit/` 反代并终结 TLS | `docker/nginx/conf.d/default.conf:89-105` |
+| LiveKit key 与 biz 的 `LIVEKIT_API_KEY/SECRET` 必须一致 | `docker/docker-compose.prod.yml:201-203` |
 | biz 签发 15min 入场 JWT；控制面管房间/参与者/权限 | `biz/internal/service/livekit.go:18,50-72`、`conference.go:24-39` |
 | 会议人数上限：视频 16 / 语音 30 | `biz/internal/service/conference.go:24-39` |
-| coturn `network_mode: host`，复用 nginx 证书 | `docker/docker-compose.prod.yml:219-234` |
+| coturn `network_mode: host`，复用 nginx 证书 | `docker/docker-compose.prod.yml:228-245` |
 | STUN/TURN 3478，TURNS 5349，relay 49160-50159（1000 个端口） | `docker/coturn/turnserver.conf:8-25` |
 | `use-auth-secret` + `realm=tujiang.tech`，短期 HMAC 凭据 | `turnserver.conf:15-19` |
 | 配额 `user-quota=100`、`total-quota=500` | `turnserver.conf:51-56` |
@@ -223,12 +223,12 @@ sequenceDiagram
 
 | 事实 | 位置 |
 |---|---|
-| LiveKit 单容器与端口 | `docker/docker-compose.prod.yml:186-209` |
-| node-ip / udp-port | `docker/docker-compose.prod.yml:195-205` |
-| nginx 反代 LiveKit | `docker/nginx/conf.d/default.conf:85-103` |
+| LiveKit 单容器与端口 | `docker/docker-compose.prod.yml:195-227` |
+| node-ip / udp-port | `docker/docker-compose.prod.yml:203-213` |
+| nginx 反代 LiveKit | `docker/nginx/conf.d/default.conf:89-105` |
 | 15min JWT | `biz/internal/service/livekit.go:18,50-72` |
 | 会议人数上限 | `biz/internal/service/conference.go:24-39` |
-| coturn host 网络与证书 | `docker/docker-compose.prod.yml:219-234` |
+| coturn host 网络与证书 | `docker/docker-compose.prod.yml:228-245` |
 | relay 端口段 | `docker/coturn/turnserver.conf:21-25` |
 | 短期 HMAC 与 realm | `turnserver.conf:15-19` |
 | TURN 配额 | `turnserver.conf:51-56` |

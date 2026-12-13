@@ -10,18 +10,18 @@
 
 | 事实 | 证据 |
 |---|---|
-| `presence:{uid}` ZSET：member=deviceId，score=过期时刻 ms | `biz/internal/service/presence.go:14-21` |
-| `presence:{uid}:meta` HASH：field=deviceId，value=`{replica}:{socketId}` | `presence.go:17,21` |
-| gateway 注册：ZADD + HSET + `gw:devices` + EXPIRE；续约：ZADD + touchDevice | `gateway/internal/presence/presence.go:40-63` |
-| TTL = 心跳超时 60s；客户端 25s 一次心跳 | `gateway/cmd/gateway/main.go:61`、`web/src/ws/wsClient.ts:23-24` |
-| 断连摘除：ZREM + HDEL；崩溃时靠读侧惰性过期 | `presence.go:66-72`、`biz/internal/service/presence.go:63-108` |
-| biz 读侧：`FilterOnline` 一条 pipeline；`GetDevices` 先摘过期再 HMGET；`ReplicaOfBatch` 两段 pipeline | `biz/internal/service/presence.go:37-59,63-108,163-210` |
-| 群扇出：`FilterOnline` + `ReplicaOfBatch` + 逐用户 `PublishDownlink` | `biz/internal/realtime/handleUplink.go:172-210`、`biz/internal/service/downlink.go:270-316` |
-| 定向下行：按 `presence.meta` 找到 gateway，经 gRPC 流发送 | `biz/internal/service/downlink.go:105-118` |
-| 兜底：Redis `gw:downlink`，所有 gateway 订阅 | `downlink.go:24,131-134`、`gateway/internal/backplane/backplane.go:24` |
-| 瞬态帧邮箱：`gw:inbox:{uid}:{device}`，TTL 10min，最多 500 条；`gw:dseq` 每设备递增 | `biz/internal/service/mailbox.go:29-53`、`gateway/internal/mailbox/mailbox.go:19-26` |
-| 客户端重连按 `lastDseq` 发 `resume`，gateway 从邮箱重放 | `web/src/ws/wsClient.ts:222-225`、`gateway/internal/hub/conn.go:164-199` |
-| NACK 补投：pending 只保留 5s，且只在本副本 | `biz/internal/service/downlink.go:76,81-102` |
+| `presence:{uid}` ZSET：member=deviceId，score=过期时刻 ms | `biz/internal/service/presence.go:21` |
+| `presence:{uid}:meta` HASH：field=deviceId，value=`{replica}:{socketId}` | `presence.go:21`、`gateway/internal/presence/presence.go:31-32` |
+| gateway 注册：ZADD + HSET + `gw:devices` + EXPIRE；续约：ZADD + touchDevice | `gateway/internal/presence/presence.go:41-68` |
+| TTL = 心跳超时 60s；客户端 25s 一次心跳 | `gateway/cmd/gateway/main.go:112`、`web/src/ws/wsClient.ts:23-24` |
+| 断连摘除：ZREM + HDEL；崩溃时靠读侧惰性过期 | `gateway/internal/presence/presence.go:71-80`、`biz/internal/service/presence.go:70-83` |
+| biz 读侧：`FilterOnline` 一条 pipeline；`ReplicaOf` 先摘过期再 HMGET；`ReplicaOfBatch` 两段 pipeline | `biz/internal/service/presence.go:35-68,70-99,127-175` |
+| 群扇出：`FilterOnline` + `ReplicaOfBatch` + 逐用户 `PublishDownlink` | `biz/internal/realtime/handleUplink.go:196-243`、`biz/internal/service/downlink.go:172-260` |
+| 定向下行：按 `presence.meta` 找到 gateway，经 gRPC 流发送 | `biz/internal/service/downlink.go:112-147` |
+| 兜底：Redis `gw:downlink`，所有 gateway 订阅 | `downlink.go:29,162-196`、`gateway/internal/backplane/backplane.go:27` |
+| 瞬态帧邮箱：`gw:inbox:{uid}:{device}`，TTL 10min，最多 500 条；`gw:dseq` 每设备递增 | `biz/internal/service/mailbox.go:22-40`、`gateway/internal/mailbox/mailbox.go:29-40` |
+| 客户端重连按 `lastDseq` 发 `resume`，gateway 从邮箱重放 | `web/src/ws/wsClient.ts:42-86`、`gateway/internal/hub/conn.go:230-256` |
+| NACK 补投：pending 只保留 5s，且只在本副本 | `biz/internal/service/downlink.go:78-108` |
 
 > 记号说明：文中 `{uid}` / `{deviceId}` 是占位符；当前代码实际键为 `presence:123`、`gw:inbox:123:dev`，**没有 Redis hash tag 大括号**。迁 Redis Cluster 时的键改造见 06 §2.4。
 
@@ -222,16 +222,16 @@ type DownlinkBatch struct {
 
 | 事实 | 位置 |
 |---|---|
-| presence 键结构 | `biz/internal/service/presence.go:14-21` |
-| gateway 注册/续约/摘除 | `gateway/internal/presence/presence.go:40-72` |
-| TTL = 心跳超时 | `gateway/cmd/gateway/main.go:61` |
-| biz 读侧三条路径 | `biz/internal/service/presence.go:37-59,63-108,163-210` |
-| 群扇出 | `biz/internal/realtime/handleUplink.go:172-210`、`biz/internal/service/downlink.go:270-316` |
-| 定向投递 | `biz/internal/service/downlink.go:105-118` |
-| 广播兜底 | `biz/internal/service/downlink.go:24,131-134`、`gateway/internal/backplane/backplane.go:24` |
-| 邮箱与 dseq | `biz/internal/service/mailbox.go:29-53`、`gateway/internal/mailbox/mailbox.go:19-26` |
-| 客户端 resume | `web/src/ws/wsClient.ts:222-225` |
-| NACK pending 5s | `biz/internal/service/downlink.go:76,81-102` |
+| presence 键结构 | `biz/internal/service/presence.go:21`、`gateway/internal/presence/presence.go:31-32` |
+| gateway 注册/续约/摘除 | `gateway/internal/presence/presence.go:41-80` |
+| TTL = 心跳超时 | `gateway/cmd/gateway/main.go:112` |
+| biz 读侧三条路径 | `biz/internal/service/presence.go:35-68,70-99,127-175` |
+| 群扇出 | `biz/internal/realtime/handleUplink.go:196-243`、`biz/internal/service/downlink.go:172-260` |
+| 定向投递 | `biz/internal/service/downlink.go:112-147` |
+| 广播兜底 | `biz/internal/service/downlink.go:29,162-196`、`gateway/internal/backplane/backplane.go:27` |
+| 邮箱与 dseq | `biz/internal/service/mailbox.go:22-40`、`gateway/internal/mailbox/mailbox.go:29-40` |
+| 客户端 resume | `web/src/ws/wsClient.ts:42-86` |
+| NACK pending 5s | `biz/internal/service/downlink.go:78-108` |
 | 已读人数 COUNT | `biz/internal/service/read.go:124-131` |
 
 > 未验证项：百万在线 presence 的 Redis Cluster 分片收益需实测；本文的 ops 估算是按命令数线性外推，未计入 pipeline 合并与内核批处理的实际提升。

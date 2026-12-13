@@ -10,21 +10,21 @@
 
 | 事实 | 证据 |
 |---|---|
-| 单实例 `postgres:16-alpine`，`max_connections` 未显式调高（默认 100） | `docker/docker-compose.prod.yml:19-38` |
-| biz 写池 32、读池 16，全预热 | `biz/internal/db/db.go:96-119` |
-| 未配置 `PG_READONLY_URL` 时，读池连同一个库、只是独立池对象 | `db.go:39-60` |
-| 连接预算注释：单副本 48，两副本 96 ≈ 上限 | `db.go:112-113` |
+| 单实例 `postgres:16-alpine`，`max_connections` 未显式调高（默认 100） | `docker/docker-compose.prod.yml:19-39` |
+| biz 写池 32、读池 16，全预热 | `biz/internal/db/db.go:99-136` |
+| 未配置 `PG_READONLY_URL` 时，读池连同一个库、只是独立池对象 | `db.go:49-65` |
+| 连接预算注释：单副本 48，两副本 96 ≈ 上限 | `db.go:118-120` |
 | `messages` 按 `HASH(conversation_id)` 64 分区 | `biz/migrations/0007_messages_partition.up.sql:26-92` |
 | `messages` 每个分区 4 份索引：主键、`idx_messages_conv_seq`、`uq_messages_conv_seq`、`uniq_msg_idem` | `0007:102-105`、`0009:21-42` |
 | `idx_messages_conv_ts` / `idx_messages_sender_ts` 已删 | `0010_drop_unused_message_indexes.up.sql:10-11` |
 | `user_conversations` 只有 `(user_id, conversation_id)` 唯一索引，无 `(user_id,last_activity)` | `0001_initial.up.sql:261` |
-| 会话列表 `ORDER BY last_activity DESC` 无 LIMIT、无分页 | `biz/internal/repo/chat.go:26-46` |
-| `lastMessages` 用 `DISTINCT ON (conversation_id)` | `repo/chat.go:92-95` |
-| 好友搜索 `ILIKE '%kw%'` 前导通配符 | `repo/friend.go:110-119` |
+| 会话列表 `ORDER BY last_activity DESC` 无 LIMIT、无分页 | `biz/internal/repo/chat.go:25-45` |
+| `lastMessages` 用 `DISTINCT ON (conversation_id)` | `repo/chat.go:141-149` |
+| 好友搜索 `ILIKE '%kw%'` 前导通配符 | `repo/friend.go:113-118` |
 | 已读人数两个 `COUNT(*)` 子查询 | `service/read.go:124-131` |
-| 管理端用户列表全表 + 聚合 + 无分页 | `repo/admin.go:194-223` |
-| agent-server 有独立 PG（schema `rag` / `game`），同一宿主机 | `agent-server/docker/docker-compose.prod.yml:85-102` |
-| 既有吞吐结论：瓶颈是每条消息持有连接做 3 次往返，不是 CPU | `docs/技术方案/IM/消息链路/2026.11/00-...md` §2–§4 |
+| 管理端用户列表全表 + 聚合 + 无分页 | `repo/admin.go:186-217` |
+| agent-server 有独立 PG（schema `rag`；game 已下线，schema 保留），同一宿主机 | `agent-server/docker/docker-compose.prod.yml:88-106` |
+| 既有吞吐结论：瓶颈是每条消息持有连接做 3 次往返，不是 CPU | `docs/技术方案/IM/2026.11性能优化/00-消息吞吐上限分析与提升技术方案.md` §2–§4 |
 
 ### 1.1 连接预算
 
@@ -133,7 +133,7 @@ PG max_connections=200（留运维/复制/迁移余量）
 | 强一致读（权限、余额、计费） | ✅ | | 不能读旧值 |
 
 实现方式：
-- `store.RO()` 已经存在（`db.go:39-60`），配置 `PG_READONLY_URL` 即可指向副本。
+- `store.RO()` 已经存在（`db.go:49-65`），配置 `PG_READONLY_URL` 即可指向副本。
 - 增加“读后写一致性”保护：同一请求内刚写过，后续读强制走主库；或按 `user_id` 做短窗口粘性（Redis `stick:{uid}=primary EX 2`）。
 - 复制延迟监控：`pg_last_wal_receive_lsn` / `pg_last_wal_replay_lsn`；超过阈值自动把读切回主库（熔断）。
 
@@ -269,18 +269,18 @@ db        = partition_map[partition]   // 64 → 4 库，每库 16 分区
 
 | 事实 | 位置 |
 |---|---|
-| 单实例 PG | `docker/docker-compose.prod.yml:19-38` |
-| 写池 32 / 读池 16 | `biz/internal/db/db.go:96-119` |
-| 读池同库 | `biz/internal/db/db.go:39-60` |
-| 连接预算 | `biz/internal/db/db.go:112-113` |
+| 单实例 PG | `docker/docker-compose.prod.yml:19-39` |
+| 写池 32 / 读池 16 | `biz/internal/db/db.go:99-136` |
+| 读池同库 | `biz/internal/db/db.go:49-65` |
+| 连接预算 | `biz/internal/db/db.go:118-120` |
 | 64 分区 | `biz/migrations/0007_messages_partition.up.sql:26-92` |
 | 4 份索引 | `0007:102-105`、`0009:21-42`、`0010:10-11` |
 | `user_conversations` 索引 | `0001_initial.up.sql:261` |
-| 会话列表无分页 | `biz/internal/repo/chat.go:26-46` |
-| `lastMessages` DISTINCT ON | `biz/internal/repo/chat.go:92-95` |
-| 好友前导通配符 | `biz/internal/repo/friend.go:110-119` |
+| 会话列表无分页 | `biz/internal/repo/chat.go:25-45` |
+| `lastMessages` DISTINCT ON | `biz/internal/repo/chat.go:141-149` |
+| 好友前导通配符 | `biz/internal/repo/friend.go:113-118` |
 | 已读 COUNT | `biz/internal/service/read.go:124-131` |
-| 管理端全表 | `biz/internal/repo/admin.go:194-223` |
-| agent 独立 PG | `agent-server/docker/docker-compose.prod.yml:85-102` |
+| 管理端全表 | `biz/internal/repo/admin.go:186-217` |
+| agent 独立 PG | `agent-server/docker/docker-compose.prod.yml:88-106` |
 
 > 未验证项：PgBouncer 与 pgx 的 prepared statement 兼容性需在目标版本实测；Citus/NewSQL 的迁移成本未做 PoC，本文只给选型维度。

@@ -11,8 +11,8 @@
 | 事实 | 证据 |
 |---|---|
 | 单实例 `redis:7-alpine`，AOF `everysec`，关闭 RDB | `docker/docker-compose.prod.yml:40-55` |
-| 客户端只做 `ParseURL + NewClient`，未配置 PoolSize/超时/重试 | `biz/internal/db/db.go:130-144` |
-| agent-server 另有独立 Redis（SSE pub/sub + 分享限流） | `agent-server/docker/docker-compose.prod.yml:104-116` |
+| 客户端只做 `ParseURL + NewClient`，未配置 PoolSize/超时/重试 | `biz/internal/db/db.go:140-155` |
+| agent-server 另有独立 Redis（SSE pub/sub + 分享限流） | `agent-server/docker/docker-compose.prod.yml:107-121` |
 | 单实例承载的键族 | 见下表 |
 
 ### 1.1 键族清单
@@ -28,9 +28,9 @@
 | 通话 | `call:session:{id}` / `call:user:{uid}` / `call:missed:{uid}` | biz | biz | 通话状态机丢失，通话中断 | **不可丢**（有损） |
 | 会议 | `conf:room:{id}` / `conf:conv:{id}` / `conf:user:{uid}` | biz | biz | 会议控制态丢失 | **不可丢** |
 | 下行总线 | `gw:downlink`（pub/sub） | biz | gateway | 兜底帧丢失；正常路径不受影响 | 可丢 |
-| Agent SSE | `<prefix>:run:{runId}`（pub/sub） | worker | rag/game-http | SSE 实时事件丢失，可从 PG `run_events` 补 | 可丢 |
+| Agent SSE | `<prefix>:run:{runId}`（pub/sub） | worker | rag-http | SSE 实时事件丢失，可从 PG `run_events` 补 | 可丢 |
 
-证据：`biz/internal/service/seq.go:34-35`、`ratelimit.go:43`、`presence.go:21`、`mailbox.go:29-39`、`call.go:44-45`、`conference.go:70-74`、`downlink.go:24`、`agent-core/events.py:21-23`。
+证据：`biz/internal/service/seq.go:50-51`、`ratelimit.go:43`、`presence.go:21`、`mailbox.go:29-39`、`call.go:44-45`、`conference.go:70-74`、`downlink.go:29`、`agent-core/events.py:21-23`。
 
 ### 1.2 单实例的四个问题
 
@@ -62,7 +62,7 @@ flowchart TD
     subgraph APP["应用"]
         B["biz"]
         G["gateway"]
-        A["rag/game-http"]
+        A["rag-http"]
     end
     subgraph CRIT["Redis Critical（不可丢）"]
         C1[("seq / 幂等 / 限流")]
@@ -167,7 +167,7 @@ Redis Cluster 的硬约束：**一次 Lua / 一个事务 / 一次 pipeline 里�
 | 通话 | `call:session:<id>` + `call:user:<uid>` | **不能简单加 tag**：`tryCreateLua` 同时操作被叫索引、session、主叫索引三个键，跨两个用户维度 |
 | 会议 | `conf:room:<id>` + `conf:conv:<id>` + `conf:user:<uid>` | **不能简单加 tag**：`confJoinLua` 同时操作 room 与 user 索引，跨房间/用户两个维度 |
 
-> **必做审计**：把所有 `redis.NewScript`、`TxPipeline`、`MGet` 的 key 列出来，逐一确认同 slot。当前 `allocScript` 是三键（`seq.go:224-255`），三键都没有 hash tag，**迁 Cluster 前必须改键格式**；`GetDevices` 的 `TxPipeline` 是 `presence:<uid>` + `presence:<uid>:meta`（`presence.go:75-78`），同样需要统一 tag。
+> **必做审计**：把所有 `redis.NewScript`、`TxPipeline`、`MGet` 的 key 列出来，逐一确认同 slot。当前 `allocScript` 是三键（`seq.go:261-276`），三键都没有 hash tag，**迁 Cluster 前必须改键格式**；`ReplicaOfBatch` 的 pipeline 是 `presence:<uid>` + `presence:<uid>:meta`（`presence.go:127-175`），同样需要统一 tag。
 
 > **Cluster 的真正难点不在 seq，而在通话/会议**：`tryCreateLua`（`call.go:82-91`）三键是 `call:user:<callee>`、`call:session:<callID>`、`call:user:<caller>`；`confJoinLua`（`conference.go:195-218`）两键是 `conf:room:<roomID>`、`conf:user:<uid>`。它们天生跨两个用户/房间维度，**没有一种 hash tag 能同时保留“按用户查”和“按会话查”的能力**。迁 Cluster 前必须做状态模型改造，而不是改键名：
 > - 方案 A：把“用户 → 当前通话”索引从 Lua 里拆出去，允许极小概率的并发双接，用数据库唯一约束/后续校正兜底；
@@ -251,10 +251,10 @@ Redis Cluster 的硬约束：**一次 Lua / 一个事务 / 一次 pipeline 里�
 | 事实 | 位置 |
 |---|---|
 | 单实例与 AOF 配置 | `docker/docker-compose.prod.yml:40-55` |
-| 客户端未配置池/超时 | `biz/internal/db/db.go:130-144` |
-| 键族定义 | `biz/internal/service/seq.go:34-35`、`ratelimit.go:43`、`presence.go:21`、`mailbox.go:29-39`、`call.go:44-45`、`conference.go:70-74`、`downlink.go:24` |
-| 合并 Lua 三键 | `biz/internal/service/seq.go:224-255` |
-| presence 双键 TxPipeline | `biz/internal/service/presence.go:75-78` |
+| 客户端未配置池/超时 | `biz/internal/db/db.go:140-155` |
+| 键族定义 | `biz/internal/service/seq.go:50-51`、`ratelimit.go:43`、`presence.go:21`、`mailbox.go:29-39`、`call.go:44-45`、`conference.go:70-74`、`downlink.go:29` |
+| 合并 Lua 三键 | `biz/internal/service/seq.go:261-276` |
+| presence 双键 pipeline | `biz/internal/service/presence.go:134-150` |
 | agent SSE 频道 | `agent-server/packages/agent-core/src/agent_core/events.py:21-23` |
 | 唯一索引兜底 | `biz/migrations/0009_messages_conv_seq_unique.up.sql:21-42` |
 

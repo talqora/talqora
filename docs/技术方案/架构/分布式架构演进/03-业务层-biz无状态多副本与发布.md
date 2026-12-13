@@ -10,23 +10,24 @@
 
 | 事实 | 证据 |
 |---|---|
-| 单容器 `our-chat-biz`，HTTP :3007 + gRPC edge :3008 | `docker/docker-compose.prod.yml:57-112` |
+| 单容器 `our-chat-biz`，HTTP :3007 + gRPC edge :3008 | `docker/docker-compose.prod.yml:57-115` |
 | `REPLICA_ID` 默认取主机名；compose 固定为 `biz-1` | `biz/internal/config/config.go:125`、`docker-compose.prod.yml:79` |
-| 写池 32 + 读池 16，全预热；单副本占 48 条 PG 连接 | `biz/internal/db/db.go:96-119` |
-| PG `max_connections=100`，2 副本 96 条已接近上限 | `docker/docker-compose.prod.yml:19-38`、`db.go:112-113` |
-| 业务状态外置：seq/幂等/限流/presence/通话/会议/邮箱都在 Redis | `biz/internal/service/seq.go:34-35`、`presence.go:21`、`call.go:44-45`、`conference.go:70-74`、`mailbox.go:29-39` |
+| 写池 32 + 读池 16，全预热；单副本占 48 条 PG 连接 | `biz/internal/db/db.go:99-136` |
+| PG `max_connections=100`，2 副本 96 条已接近上限 | `docker/docker-compose.prod.yml:19-38`、`db.go:118-120` |
+| 业务状态外置：seq/幂等/限流/presence/通话/会议/邮箱都在 Redis | `biz/internal/service/seq.go:50-51`、`presence.go:21`、`call.go:44-45`、`conference.go:70-74`、`mailbox.go:29-39` |
 | gRPC edge 每帧 1 条 goroutine，无 worker pool | `biz/internal/realtime/edge.go:136-140` |
 | 定向下行：`replicaStreams` 本地 map，按副本轮询流；每副本一把互斥锁 | `biz/internal/realtime/directdownlink.go:15-21,57-70` |
-| 进程内缓存：`seqInitialized`、`idemLocal`、`knownConvs`、`convExistsCache`、`ucExistsCache`、`pendingDownlinks` | `seq.go:98,296-297,327-330`、`message.go:54-57`、`downlink.go:59-63` |
-| 登录/注册限流是进程内 `ipLimiter`（map + mutex） | `biz/internal/api/middleware.go:132-144,193-208` |
-| 启动即跑迁移、seq checkpoint、管理员 seed、OAuth 清理 | `biz/cmd/biz/main.go:69-104` |
+| 进程内缓存：`seqInitialized`、`idemLocal`、`knownConvs`、`convExistsCache`、`ucExistsCache`、`pendingDownlinks` | `seq.go:98,117-134,410-428`、`message.go:75-79`、`downlink.go:69-85` |
+| 登录/注册限流是进程内 `ipLimiter`（map + mutex） | `biz/internal/api/middleware.go:127-204` |
+| 启动即跑迁移、seq checkpoint、管理员 seed、OAuth 清理 | `biz/cmd/biz/main.go:97-135` |
 | 迁移用 embed + golang-migrate，启动时 `m.Up()` | `biz/internal/migrate/migrate.go:24-63` |
-| 管理员 seed 用 bcrypt cost 12 | `biz/internal/service/auth.go:90-97`、`main.go:89` |
-| 呼叫 ringing 超时用进程内 `time.Sleep` goroutine | `biz/internal/realtime/callRelay.go:68-87` |
-| 断连 grace 12s 同样用进程内定时器，靠 Redis `GraceEpoch` 校验跨副本失效 | `callRelay.go:251-271`、`service/call.go:22` |
-| HTTP Server 只设 `ReadHeaderTimeout`，无 `WriteTimeout`/`IdleTimeout` | `biz/cmd/biz/main.go:108-112` |
-| 群改名/加人先查两次 `Info`，再逐成员 `EmitToUser` | `biz/internal/service/group.go:74-95,101-140` |
-| 优雅关闭顺序：HTTP → gRPC → 终检 checkpoint → Redis | `biz/cmd/biz/main.go:143-157` |
+| 管理员 seed 用 bcrypt cost 12 | `biz/internal/service/auth.go:91`、`main.go:118` |
+| 呼叫 ringing 超时用进程内 `time.Sleep` goroutine | `biz/internal/realtime/callRelay.go:60-90` |
+| 断连 grace 12s 同样用进程内定时器，靠 Redis `GraceEpoch` 校验跨副本失效 | `callRelay.go:231-270`、`service/call.go:22` |
+| HTTP Server 只设 `ReadHeaderTimeout`，无 `WriteTimeout`/`IdleTimeout` | `biz/cmd/biz/main.go:137-141` |
+| 群改名/加人先查两次 `Info`，再逐成员 `EmitToUser` | `biz/internal/service/group.go:73-98,100-148` |
+| 优雅关闭顺序：HTTP → gRPC → 终检 checkpoint → Redis | `biz/cmd/biz/main.go:173-184` |
+| 已接全链路 Trace：HTTP middleware + WS 帧 traceparent + PG/Redis client span（2026-12-11） | `biz/internal/observability/tracing.go`、`biz/internal/metrics/metrics.go:14` |
 
 ### 1.1 单副本下的“隐形单点”
 
@@ -267,18 +268,19 @@ sequenceDiagram
 
 | 事实 | 位置 |
 |---|---|
-| 单容器与端口 | `docker/docker-compose.prod.yml:57-112` |
-| 写池 32 / 读池 16 / 全预热 | `biz/internal/db/db.go:96-119` |
-| PG 连接预算注释 | `biz/internal/db/db.go:112-113` |
+| 单容器与端口 | `docker/docker-compose.prod.yml:57-115` |
+| 写池 32 / 读池 16 / 全预热 | `biz/internal/db/db.go:99-136` |
+| PG 连接预算注释 | `biz/internal/db/db.go:118-120` |
 | 每帧一 goroutine | `biz/internal/realtime/edge.go:136-140` |
 | 定向下行本地流表与锁 | `biz/internal/realtime/directdownlink.go:15-21,57-70` |
-| 进程内缓存 | `biz/internal/service/seq.go:98,296-297,327-330`、`message.go:54-57`、`downlink.go:59-63` |
-| 进程内 IP 限流 | `biz/internal/api/middleware.go:132-144,193-208` |
-| 启动期迁移/seed/清理 | `biz/cmd/biz/main.go:69-104` |
+| 进程内缓存 | `biz/internal/service/seq.go:98,117-134,410-428`、`message.go:75-79`、`downlink.go:69-85` |
+| 进程内 IP 限流 | `biz/internal/api/middleware.go:127-204` |
+| 启动期迁移/seed/清理 | `biz/cmd/biz/main.go:97-135` |
 | 迁移 dirty force | `biz/internal/migrate/migrate.go:36-42` |
-| bcrypt cost 12 | `biz/internal/service/auth.go:90-97` |
-| ringing/grace 进程内定时器 | `biz/internal/realtime/callRelay.go:68-87,251-271` |
-| HTTP 超时缺失 | `biz/cmd/biz/main.go:108-112` |
-| 优雅关闭顺序 | `biz/cmd/biz/main.go:143-157` |
+| bcrypt cost 12 | `biz/internal/service/auth.go:91` |
+| ringing/grace 进程内定时器 | `biz/internal/realtime/callRelay.go:60-90,231-270` |
+| HTTP 超时缺失 | `biz/cmd/biz/main.go:137-141` |
+| 优雅关闭顺序 | `biz/cmd/biz/main.go:173-184` |
+| OTel 初始化 | `biz/internal/observability/tracing.go:30-60` |
 
 > 未验证项：PgBouncer 与 pgx 的 prepared statement 兼容性需按所选模式实测（transaction pooling 下需关闭 statement cache 或启用 PgBouncer 的 prepared statement 支持）；本文只给方案，不假设默认配置可用。
