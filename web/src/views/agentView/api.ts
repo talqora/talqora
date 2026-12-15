@@ -17,11 +17,7 @@
 
 import type {
   Agent,
-  AgentDocument,
-  AgentKnowledge,
-  AgentKnowledgeEvent,
-  AgentKnowledgeHistory,
-  AgentKnowledgeItem,
+  AgentKnowledgeBaseGrant,
   AgentUser,
   CreateAgentInput,
   UpdateAgentInput,
@@ -79,7 +75,7 @@ async function request<T>(
 }
 
 // 解包 { success, data } 信封;裸 payload(如 204/旧 /auth/me)原样返回。
-async function requestData<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function requestData<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body = await request<unknown>(path, init);
   if (body && typeof body === 'object' && 'success' in body) {
     const env = body as { success: boolean; data?: T; message?: string };
@@ -125,82 +121,29 @@ export async function disableAgent(id: number): Promise<Agent> {
   return requestData<Agent>(`/agents/${id}/disable`, { method: 'POST' });
 }
 
-// ── Agent 知识库 ────────────────────────────────────────────────────
-export async function getAgentKnowledge(agentId: number): Promise<AgentKnowledge> {
-  const data = await requestData<Partial<AgentKnowledge>>(`/agents/${agentId}/knowledge`);
-  return {
-    items: Array.isArray(data?.items) ? data.items : [],
-    documents: Array.isArray(data?.documents) ? data.documents : [],
-  };
-}
-
-export async function createKnowledgeItem(
+// ── Agent 知识库授权 ────────────────────────────────────────────────
+// Agent 不再直接拥有知识;仅可通过用户授权选择哪些知识库可被检索(query 只读)。
+export async function getAgentKnowledgeBases(
   agentId: number,
-  body: { title?: string; content: string },
-): Promise<AgentKnowledgeItem> {
-  return requestData<AgentKnowledgeItem>(`/agents/${agentId}/knowledge/items`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+): Promise<AgentKnowledgeBaseGrant[]> {
+  const data = await requestData<AgentKnowledgeBaseGrant[]>(
+    `/agents/${agentId}/knowledge-bases`,
+  );
+  return Array.isArray(data) ? data : [];
 }
 
-export async function updateKnowledgeItem(
+export async function updateAgentKnowledgeBases(
   agentId: number,
-  itemId: number,
-  body: { title?: string; content?: string },
-): Promise<AgentKnowledgeItem> {
-  return requestData<AgentKnowledgeItem>(`/agents/${agentId}/knowledge/items/${itemId}`, {
-    method: 'PUT',
-    body: JSON.stringify(body),
-  });
-}
-
-export async function deleteKnowledgeItem(agentId: number, itemId: number): Promise<void> {
-  await requestData<void>(`/agents/${agentId}/knowledge/items/${itemId}`, { method: 'DELETE' });
-}
-
-// 文档上传走 multipart file;兼容后端返回 {documentId} 或 {id}。
-export async function uploadAgentDocument(agentId: number, file: File): Promise<number> {
-  const form = new FormData();
-  form.append('file', file);
-  const data = await requestData<{ documentId?: number; id?: number }>(
-    `/agents/${agentId}/knowledge/documents`,
-    { method: 'POST', body: form },
+  kbIds: number[],
+): Promise<AgentKnowledgeBaseGrant[]> {
+  const data = await requestData<AgentKnowledgeBaseGrant[]>(
+    `/agents/${agentId}/knowledge-bases`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        items: kbIds.map((kbId) => ({ kbId, permission: 'query' })),
+      }),
+    },
   );
-  const docId = data?.documentId ?? data?.id;
-  if (typeof docId !== 'number') throw new Error('upload response missing documentId');
-  return docId;
-}
-
-export async function getAgentDocument(agentId: number, documentId: number): Promise<AgentDocument> {
-  return requestData<AgentDocument>(
-    `/agents/${agentId}/knowledge/documents/${documentId}`,
-  );
-}
-
-export async function deleteAgentDocument(agentId: number, documentId: number): Promise<void> {
-  await requestData<void>(`/agents/${agentId}/knowledge/documents/${documentId}`, {
-    method: 'DELETE',
-  });
-}
-
-export async function getKnowledgeHistory(
-  agentId: number,
-  options: { limit?: number; beforeId?: number } = {},
-): Promise<AgentKnowledgeHistory> {
-  const params = new URLSearchParams();
-  if (options.limit !== undefined) params.set('limit', String(options.limit));
-  if (options.beforeId !== undefined) params.set('beforeId', String(options.beforeId));
-  const query = params.toString();
-  const data = await requestData<Partial<AgentKnowledgeHistory>>(
-    `/agents/${agentId}/knowledge/history${query ? `?${query}` : ''}`,
-  );
-  return {
-    items: Array.isArray(data?.items)
-      ? (data.items as AgentKnowledgeEvent[])
-      : [],
-    hasMore: Boolean(data?.hasMore),
-    nextBeforeId:
-      typeof data?.nextBeforeId === 'number' ? data.nextBeforeId : null,
-  };
+  return Array.isArray(data) ? data : [];
 }

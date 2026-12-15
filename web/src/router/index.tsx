@@ -72,9 +72,14 @@ const router = createBrowserRouter([
                 lazy: lazyComponent(() => import("@/views/agentView/index.tsx")),
             },
             {
-                // Agent 知识管理子页面（从 Agent 编辑器内的知识库卡片进入）
+                // 知识库二级面板(知识库管理 + 对话)
+                path: "knowledge",
+                lazy: lazyComponent(() => import("@/views/knowledgeView/index.tsx")),
+            },
+            {
+                // 旧 Agent 知识管理路径已废弃，统一引导到知识库面板
                 path: "agent/:agentId/knowledge",
-                lazy: lazyComponent(() => import("@/views/agentView/KnowledgePage.tsx")),
+                element: <Navigate to="/knowledge" replace />,
             },
             {
                 // 互动 H5 小游戏模块已下线(2026-12):保留路径重定向,避免旧书签停在空页。

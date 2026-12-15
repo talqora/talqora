@@ -1261,3 +1261,712 @@
     min-height: 220px;
   }
 }
+
+// ── 知识库二级面板(左侧列表 + 右侧详情 + 对话) ─────────────────────
+.kbPage {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  background: var(--main-bg, #f5f5f5);
+  color: var(--text-1);
+}
+
+.kbSidebar {
+  width: 264px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-4 $space-3;
+  background: var(--surface);
+  border-right: 1px solid var(--divider);
+  overflow-y: auto;
+}
+
+.kbSidebarHead {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+
+  .primaryBtn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.kbSidebarTitle {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.kbSidebarSub {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.45;
+}
+
+.kbSidebarState {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-2;
+  padding: $space-5 $space-2;
+  text-align: center;
+}
+
+.kbList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kbItem {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: $radius-md;
+  padding: 10px 12px;
+  background: transparent;
+  color: var(--text-1);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background $dur-fast ease, border-color $dur-fast ease;
+
+  &:hover {
+    background: var(--hover);
+  }
+}
+
+.kbItemActive {
+  background: rgba($brand-wechat, 0.1);
+  border-color: rgba($brand-wechat, 0.35);
+}
+
+.kbItemName {
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kbItemDesc {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.kbItemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.kbMain {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .page {
+    background: transparent;
+    height: 100%;
+  }
+}
+
+.kbEmpty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-3;
+  padding: $space-8 $space-4;
+  text-align: center;
+}
+
+.kbTopbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 64px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: $space-3 $space-6;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+
+.kbTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  min-width: 0;
+}
+
+.kbTitleIcon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: $radius-md;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.12);
+  color: $brand-wechat;
+  font-size: 1.15rem;
+}
+
+.kbTitleText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kbTopbarActions {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-shrink: 0;
+}
+
+.kbDetailBody {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: $space-5 $space-6 $space-9;
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+  overflow-y: auto;
+}
+
+// ── 知识库对话子 tab ─────────────────────────────────────────────
+.chatScopeBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $space-2;
+}
+
+.chatScopeModes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: $radius-md;
+  background: var(--hover);
+}
+
+.chatScopeBtn {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.chatScopeBtnActive {
+  background: var(--surface);
+  color: var(--text-1);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.chatAgentSelect {
+  height: 34px;
+  min-width: 180px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+}
+
+.chatClearBtn {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text-1);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.chatHint {
+  margin-top: -4px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.chatMessages {
+  min-height: 260px;
+  max-height: 480px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-4;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+}
+
+.chatEmpty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: $space-4;
+}
+
+.chatEmptyIcon {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.12);
+  color: $brand-wechat;
+  font-size: 1.4rem;
+}
+
+.chatEmptyTitle {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.chatEmptyDesc {
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  max-width: 460px;
+  line-height: 1.55;
+}
+
+.chatExamples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.chatExampleBtn {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--main-bg);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: rgba($brand-wechat, 0.45);
+    color: var(--text-1);
+  }
+}
+
+.chatRow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.chatRowUser {
+  justify-content: flex-end;
+}
+
+.chatBubble {
+  max-width: min(78%, 680px);
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.chatBubbleUser {
+  background: $brand-wechat;
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.chatBubbleAssistant {
+  background: var(--main-bg);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.chatBubbleText {
+  white-space: pre-wrap;
+}
+
+.chatCitations {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--divider);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chatCitation {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.chatThinking {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.chatComposer {
+  display: flex;
+  align-items: flex-end;
+  gap: $space-2;
+}
+
+.chatInput {
+  flex: 1;
+  min-height: 44px;
+  max-height: 140px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  outline: none;
+
+  &:focus {
+    border-color: rgba($brand-wechat, 0.55);
+  }
+}
+
+// ── 移动端(≤768px):知识库列表收敛为顶部横向条,详情/对话在主区内部滚动,避免被底栏裁切 ──
+@media (max-width: 768px) {
+  .kbPage {
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .kbSidebar {
+    width: 100%;
+    flex-shrink: 0;
+    max-height: none;
+    padding: 10px 12px;
+    gap: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--divider);
+    overflow: visible;
+  }
+
+  .kbSidebarHead {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    .primaryBtn {
+      width: auto;
+      height: 32px;
+      padding: 0 10px;
+      font-size: 0.75rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+  }
+
+  .kbSidebarTitle {
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .kbSidebarSub {
+    display: none;
+  }
+
+  .kbList {
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .kbItem {
+    width: auto;
+    min-width: 148px;
+    max-width: 220px;
+    flex-shrink: 0;
+    padding: 8px 10px;
+    gap: 3px;
+  }
+
+  .kbItemName {
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .kbItemDesc {
+    display: none;
+  }
+
+  .kbItemMeta {
+    gap: 6px;
+    font-size: 0.625rem;
+  }
+
+  .kbSidebarState {
+    padding: 10px 8px;
+  }
+
+  .kbMain {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+
+    .page {
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+  }
+
+  .kbEmpty {
+    overflow-y: auto;
+    padding: $space-5 $space-4;
+  }
+
+  .kbDetailBody {
+    padding: $space-3 $space-3 20px;
+    gap: $space-3;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kbTopbar {
+    position: static;
+    min-height: 0;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .kbTitleWrap {
+    flex: 1;
+    gap: 8px;
+  }
+
+  .kbTitleIcon {
+    width: 32px;
+    height: 32px;
+    font-size: 1rem;
+  }
+
+  .kbTopbarActions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    .secondaryBtn {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 0.75rem;
+    }
+  }
+
+  // 子 tab 允许换行(窄屏 320px 也全部可见),避免「对话」被裁到屏幕外或藏在横向滚动里
+  .tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    row-gap: 0;
+  }
+
+  .tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 0 9px;
+    font-size: 0.8rem;
+    height: 36px;
+
+    &::after {
+      left: 9px;
+      right: 9px;
+    }
+  }
+
+  .panel {
+    gap: $space-2;
+  }
+
+  // 对话 tab:隐藏统计卡片,让对话面板填满主区、消息内部滚动、输入框常驻可见
+  .page[data-tab='chat'] {
+    .kbDetailBody {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .statsRow {
+      display: none;
+    }
+
+    .tabs {
+      flex-shrink: 0;
+    }
+
+    .panel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .chatScopeBar,
+    .chatHint,
+    .chatComposer {
+      flex-shrink: 0;
+    }
+
+    .chatMessages {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+    }
+
+    .chatClearBtn:disabled {
+      display: none;
+    }
+  }
+
+  .chatMessages {
+    min-height: 0;
+    padding: $space-3;
+  }
+
+  .chatBubble {
+    max-width: 90%;
+  }
+
+  .chatScopeBar {
+    gap: 6px;
+  }
+
+  .chatScopeModes {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .chatScopeBtn {
+    flex: 1 1 auto;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .chatAgentSelect {
+    flex: 1 1 100%;
+    min-width: 0;
+    height: 36px;
+  }
+
+  .chatComposer {
+    gap: 8px;
+
+    .primaryBtn {
+      height: 40px;
+      padding: 0 12px;
+      flex-shrink: 0;
+    }
+  }
+
+  // iOS 聚焦字号 <16px 会触发页面自动放大
+  .input,
+  .textarea,
+  .chatInput,
+  .chatAgentSelect {
+    font-size: 16px;
+  }
+
+  .chatInput {
+    min-height: 92px;
+    resize: none;
+  }
+}

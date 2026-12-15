@@ -13,30 +13,20 @@ import {
   BASE,
   agentMe,
   createAgent,
-  createKnowledgeItem,
   deleteAgent,
-  deleteAgentDocument,
-  deleteKnowledgeItem,
   disableAgent,
   enableAgent,
-  getAgentDocument,
-  getAgentKnowledge,
-  getKnowledgeHistory,
+  getAgentKnowledgeBases,
   getToken,
   listAgents,
   setToken,
   updateAgent,
-  updateKnowledgeItem,
-  uploadAgentDocument,
+  updateAgentKnowledgeBases,
 } from './api';
 import {
   agentFixture,
   agentPendingFixture,
   authMeFixture,
-  documentReadyFixture,
-  knowledgeFixture,
-  knowledgeHistoryFixture,
-  knowledgeItemReadyFixture,
 } from './__fixtures__/agentServer';
 
 const jsonResponse = (body: unknown, status = 200) =>
@@ -195,136 +185,40 @@ describe('agents API', () => {
   });
 });
 
-// ── Agent 知识库 ────────────────────────────────────────────────────
-describe('knowledge API', () => {
+// ── Agent 知识库授权 ────────────────────────────────────────────────
+describe('agent knowledge access API', () => {
   beforeEach(() => {
-    setToken('T');
+    setToken('TEST_TOKEN');
   });
 
-  it('getAgentKnowledge GET /agents/:id/knowledge 解包 items/documents', async () => {
-    const mock = vi.fn().mockResolvedValue(okEnvelope(knowledgeFixture));
+  it('getAgentKnowledgeBases GET /agents/:id/knowledge-bases', async () => {
+    const grants = [
+      {
+        kbId: 3,
+        name: '研发规范',
+        description: '团队规范',
+        permission: 'query',
+        updatedAt: '2026-12-15T08:00:00.000Z',
+      },
+    ];
+    const mock = vi.fn().mockResolvedValue(okEnvelope(grants));
     vi.stubGlobal('fetch', mock);
-
-    const res = await getAgentKnowledge(agentFixture.id);
-
-    expect(res).toEqual(knowledgeFixture);
-    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/${agentFixture.id}/knowledge`);
+    await expect(getAgentKnowledgeBases(11)).resolves.toEqual(grants);
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/11/knowledge-bases`);
   });
 
-  it('getAgentKnowledge 字段缺失时归一为空数组', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({})));
-    await expect(getAgentKnowledge(agentFixture.id)).resolves.toEqual({ items: [], documents: [] });
-  });
-
-  it('createKnowledgeItem POST /agents/:id/knowledge/items', async () => {
-    const mock = vi.fn().mockResolvedValue(okEnvelope(knowledgeItemReadyFixture));
+  it('updateAgentKnowledgeBases PUT /agents/:id/knowledge-bases items(permission=query)', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope([]));
     vi.stubGlobal('fetch', mock);
-
-    const item = await createKnowledgeItem(agentFixture.id, {
-      title: knowledgeItemReadyFixture.title,
-      content: knowledgeItemReadyFixture.content,
-    });
-
-    expect(item).toEqual(knowledgeItemReadyFixture);
+    await updateAgentKnowledgeBases(11, [3, 5]);
     const [url, init] = mock.mock.calls[0];
-    expect(url).toBe(`${BASE}/agents/${agentFixture.id}/knowledge/items`);
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body)).toEqual({
-      title: knowledgeItemReadyFixture.title,
-      content: knowledgeItemReadyFixture.content,
-    });
-  });
-
-  it('updateKnowledgeItem PUT /agents/:id/knowledge/items/:itemId', async () => {
-    const mock = vi.fn().mockResolvedValue(okEnvelope(knowledgeItemReadyFixture));
-    vi.stubGlobal('fetch', mock);
-
-    await updateKnowledgeItem(agentFixture.id, 101, { content: '新内容' });
-
-    const [url, init] = mock.mock.calls[0];
-    expect(url).toBe(`${BASE}/agents/${agentFixture.id}/knowledge/items/101`);
+    expect(url).toBe(`${BASE}/agents/11/knowledge-bases`);
     expect(init.method).toBe('PUT');
-    expect(JSON.parse(init.body)).toEqual({ content: '新内容' });
-  });
-
-  it('deleteKnowledgeItem DELETE /agents/:id/knowledge/items/:itemId', async () => {
-    const mock = vi.fn().mockResolvedValue(jsonResponse({ success: true }));
-    vi.stubGlobal('fetch', mock);
-
-    await deleteKnowledgeItem(agentFixture.id, 101);
-
-    const [url, init] = mock.mock.calls[0];
-    expect(url).toBe(`${BASE}/agents/${agentFixture.id}/knowledge/items/101`);
-    expect(init.method).toBe('DELETE');
-  });
-
-  it('uploadAgentDocument 用 multipart FormData 上传并返回 documentId', async () => {
-    const mock = vi.fn().mockResolvedValue(okEnvelope({ documentId: 7 }));
-    vi.stubGlobal('fetch', mock);
-
-    const file = new File(['hello'], 'spec.pdf', { type: 'application/pdf' });
-    const docId = await uploadAgentDocument(agentFixture.id, file);
-
-    expect(docId).toBe(7);
-    const [url, init] = mock.mock.calls[0];
-    expect(url).toBe(`${BASE}/agents/${agentFixture.id}/knowledge/documents`);
-    expect(init.method).toBe('POST');
-    expect(init.body).toBeInstanceOf(FormData);
-    // FormData 请求不强制注入 Content-Type(由浏览器带 boundary)
-    expect((init.headers as Headers).has('Content-Type')).toBe(false);
-  });
-
-  it('uploadAgentDocument 兼容 { id } 响应', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({ id: 9 })));
-    const file = new File(['x'], 'a.md', { type: 'text/markdown' });
-    await expect(uploadAgentDocument(agentFixture.id, file)).resolves.toBe(9);
-  });
-
-  it('uploadAgentDocument 响应缺 id 时抛错', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({})));
-    const file = new File(['x'], 'a.md', { type: 'text/markdown' });
-    await expect(uploadAgentDocument(agentFixture.id, file)).rejects.toThrow(/documentId/);
-  });
-
-  it('getAgentDocument GET /agents/:id/knowledge/documents/:docId', async () => {
-    const mock = vi.fn().mockResolvedValue(okEnvelope(documentReadyFixture));
-    vi.stubGlobal('fetch', mock);
-
-    await expect(getAgentDocument(agentFixture.id, 7)).resolves.toEqual(documentReadyFixture);
-    expect(mock.mock.calls[0][0]).toBe(
-      `${BASE}/agents/${agentFixture.id}/knowledge/documents/7`,
-    );
-  });
-
-  it('deleteAgentDocument DELETE /agents/:id/knowledge/documents/:docId', async () => {
-    const mock = vi.fn().mockResolvedValue(jsonResponse({ success: true }));
-    vi.stubGlobal('fetch', mock);
-
-    await deleteAgentDocument(agentFixture.id, 7);
-
-    const [url, init] = mock.mock.calls[0];
-    expect(url).toBe(`${BASE}/agents/${agentFixture.id}/knowledge/documents/7`);
-    expect(init.method).toBe('DELETE');
-  });
-
-  it('getKnowledgeHistory GET /agents/:id/knowledge/history 支持分页参数', async () => {
-    const mock = vi.fn().mockResolvedValue(okEnvelope(knowledgeHistoryFixture));
-    vi.stubGlobal('fetch', mock);
-
-    const res = await getKnowledgeHistory(agentFixture.id, { limit: 50, beforeId: 500 });
-
-    expect(res).toEqual(knowledgeHistoryFixture);
-    expect(mock.mock.calls[0][0]).toBe(
-      `${BASE}/agents/${agentFixture.id}/knowledge/history?limit=50&beforeId=500`,
-    );
-  });
-
-  it('getKnowledgeHistory 字段缺失时归一为空历史', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({})));
-    await expect(getKnowledgeHistory(agentFixture.id)).resolves.toEqual({
-      items: [],
-      hasMore: false,
-      nextBeforeId: null,
+    expect(JSON.parse(init.body as string)).toEqual({
+      items: [
+        { kbId: 3, permission: 'query' },
+        { kbId: 5, permission: 'query' },
+      ],
     });
   });
 });

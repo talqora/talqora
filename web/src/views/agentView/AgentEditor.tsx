@@ -11,7 +11,7 @@ import { uploadImg } from '@/globalApi/uploadApi';
 import { AGENT_AVATAR_FALLBACK, DEFAULT_AGENT_AVATAR_URL, resolveAgentAvatar } from '@/utils/agentAvatar';
 import { createAgent, deleteAgent, disableAgent, enableAgent, updateAgent } from './api';
 import type { Agent } from './type';
-import KnowledgeSummary from './KnowledgeSummary';
+import AgentKnowledgeCard from './AgentKnowledgeCard';
 import styles from './style.module.scss';
 
 const MAX_NAME = 32;
@@ -373,19 +373,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
             </label>
           </section>
 
-          {isCreate ? (
-            <section className={`${styles.editorCard} ${styles.knowledgeIntro}`} data-testid="agent-knowledge-card">
-              <div className={styles.summaryIcon}>
-                <i className="iconfont icon-folder" />
-              </div>
-              <div className={styles.knowledgeIntroText}>
-                <div className={styles.sectionTitle}>{t('agent.knowledge.title')}</div>
-                <div className={styles.sectionDesc}>{t('agent.knowledgeAfterCreate')}</div>
-              </div>
-            </section>
-          ) : (
-            <KnowledgeSummary agent={agent!} />
-          )}
+          <AgentKnowledgeCard agentId={isCreate ? null : (agent?.id ?? null)} />
         </div>
       </div>
 

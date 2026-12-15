@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { fireEvent } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { renderWithProviders, screen, waitFor } from '@/test/render';
 
 vi.mock('./agentAuth', () => ({
@@ -18,13 +18,24 @@ vi.mock('./api', () => ({
   deleteAgent: vi.fn(),
   enableAgent: vi.fn(),
   disableAgent: vi.fn(),
-  getAgentKnowledge: vi.fn(),
+  getAgentKnowledgeBases: vi.fn(),
+  updateAgentKnowledgeBases: vi.fn(),
+}));
+
+vi.mock('@/views/knowledgeView/api', () => ({
+  listKnowledgeBases: vi.fn(),
+  getKnowledgeOverview: vi.fn(),
   createKnowledgeItem: vi.fn(),
   updateKnowledgeItem: vi.fn(),
   deleteKnowledgeItem: vi.fn(),
-  uploadAgentDocument: vi.fn(),
-  getAgentDocument: vi.fn(),
-  deleteAgentDocument: vi.fn(),
+  uploadKnowledgeDocument: vi.fn(),
+  getKnowledgeDocument: vi.fn(),
+  deleteKnowledgeDocument: vi.fn(),
+  getKnowledgeHistory: vi.fn(),
+  createKnowledgeBase: vi.fn(),
+  updateKnowledgeBase: vi.fn(),
+  deleteKnowledgeBase: vi.fn(),
+  chatWithKnowledge: vi.fn(),
 }));
 
 vi.mock('@/globalApi/uploadApi', () => ({
@@ -50,10 +61,12 @@ import {
   deleteAgent,
   disableAgent,
   enableAgent,
-  getAgentKnowledge,
+  getAgentKnowledgeBases,
   listAgents,
   updateAgent,
+  updateAgentKnowledgeBases,
 } from './api';
+import { listKnowledgeBases } from '@/views/knowledgeView/api';
 import { ensureAgentToken } from './agentAuth';
 import { uploadImg } from '@/globalApi/uploadApi';
 import { DEFAULT_AGENT_AVATAR_URL } from '@/utils/agentAvatar';
@@ -61,7 +74,6 @@ import {
   agentFixture,
   agentPendingFixture,
   authMeFixture,
-  knowledgeFixture,
 } from './__fixtures__/agentServer';
 
 const mEnsure = vi.mocked(ensureAgentToken);
@@ -72,7 +84,9 @@ const mUpdate = vi.mocked(updateAgent);
 const mDelete = vi.mocked(deleteAgent);
 const mDisable = vi.mocked(disableAgent);
 const mEnable = vi.mocked(enableAgent);
-const mKnowledge = vi.mocked(getAgentKnowledge);
+const mGrants = vi.mocked(getAgentKnowledgeBases);
+const mListKb = vi.mocked(listKnowledgeBases);
+const mUpdateGrants = vi.mocked(updateAgentKnowledgeBases);
 const mUploadImg = vi.mocked(uploadImg);
 
 beforeEach(() => {
@@ -84,13 +98,28 @@ beforeEach(() => {
   mDelete.mockReset();
   mDisable.mockReset();
   mEnable.mockReset();
-  mKnowledge.mockReset();
+  mGrants.mockReset();
+  mListKb.mockReset();
+  mUpdateGrants.mockReset();
   mUploadImg.mockReset();
 
   mEnsure.mockResolvedValue('TOKEN');
   mMe.mockResolvedValue(authMeFixture);
   mList.mockResolvedValue([agentFixture]);
-  mKnowledge.mockResolvedValue(knowledgeFixture);
+  mGrants.mockResolvedValue([]);
+  mListKb.mockResolvedValue([
+    {
+      id: 3,
+      name: '研发规范',
+      description: '团队规范',
+      itemCount: 1,
+      docCount: 0,
+      chunkCount: 2,
+      createdAt: '2026-12-15T08:00:00.000Z',
+      updatedAt: '2026-12-15T08:00:00.000Z',
+    },
+  ]);
+  mUpdateGrants.mockResolvedValue([]);
   mUploadImg.mockResolvedValue({
     success: true,
     message: '',
@@ -107,28 +136,11 @@ describe('<AgentView>', () => {
     expect(screen.getByRole('button', { name: /新建 Agent/ })).toBeInTheDocument();
     // 列表中与编辑器标题各出现一次
     expect((await screen.findAllByText(agentFixture.name)).length).toBeGreaterThan(0);
-    // 知识库概览卡片（统计信息展示，点击进入独立子页面）
-    await waitFor(() => expect(mKnowledge).toHaveBeenCalledWith(agentFixture.id));
-    expect(await screen.findByTestId('knowledge-summary')).toBeInTheDocument();
-    expect(screen.getByTestId('open-knowledge-page-btn')).toHaveTextContent(/管理知识库/);
-    expect(await screen.findByTestId('summary-text-count')).toHaveTextContent('1');
-    expect(await screen.findByTestId('summary-doc-count')).toHaveTextContent('1');
-    expect(await screen.findByTestId('summary-chunk-count')).toHaveTextContent('8');
-  });
-
-  it('点击知识库卡片「管理知识库」→ 跳转独立知识管理子页面', async () => {
-    const user = userEvent.setup();
-    renderWithProviders(
-      <MemoryRouter initialEntries={['/agent']}>
-        <Routes>
-          <Route path="/agent" element={<AgentView />} />
-          <Route path="/agent/:agentId/knowledge" element={<div>KNOWLEDGE_SUBPAGE</div>} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    await screen.findByText(authMeFixture.displayName);
-    await user.click(await screen.findByTestId('open-knowledge-page-btn'));
-    expect(await screen.findByText('KNOWLEDGE_SUBPAGE')).toBeInTheDocument();
+    // Agent 面板只展示知识库授权卡片，不再提供文件上传入口
+    await waitFor(() => expect(mGrants).toHaveBeenCalledWith(agentFixture.id));
+    expect(await screen.findByTestId('agent-knowledge-auth-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('knowledge-doc-input')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('knowledge-upload-btn')).not.toBeInTheDocument();
   });
 
   it('铸 token 失败(our-chat 会话失效)→ 显示 authError,不调 agentMe', async () => {
@@ -249,7 +261,7 @@ describe('<AgentView>', () => {
 
     expect(await screen.findByTestId('agent-basic-card')).toBeInTheDocument();
     expect(screen.getByTestId('agent-behavior-card')).toBeInTheDocument();
-    expect(screen.getByTestId('knowledge-summary')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-knowledge-auth-card')).toBeInTheDocument();
     const previewImg = screen.getByTestId('agent-avatar-preview').querySelector('img');
     expect(previewImg?.getAttribute('src')).toBe(DEFAULT_AGENT_AVATAR_URL);
     expect(screen.getByTestId('agent-avatar-change-btn')).toBeInTheDocument();

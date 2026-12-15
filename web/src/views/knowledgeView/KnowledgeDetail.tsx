@@ -1,39 +1,37 @@
-// Agent 知识管理子页面：文本知识 / 知识文档 / 变更历史三视图。
-// - 从 Agent 面板进入（/agent/:agentId/knowledge），返回时带 ?agent=<id> 保持选中；
+// 知识库详情：文本知识 / 文档 / 变更历史 / 对话 四个子 tab。
+// - 由知识库二级面板（/knowledge）选中某个知识库后渲染；
 // - 文本知识：搜索、状态筛选、右侧抽屉新建/编辑、失败重试、删除确认；
-// - 知识文档：拖拽/多选上传、解析状态轮询、删除确认；
-// - 变更历史：结构化快照时间线（新增/修改/重试/删除/上传/解析成功/失败），游标加载更多。
+// - 文档：拖拽/多选上传、解析状态轮询、删除确认；
+// - 变更历史：结构化快照时间线，游标加载更多；
+// - 对话：默认对当前用户全部自有知识库问答，可切当前知识库或指定 Agent（授权范围受后端强制隔离）。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useLang } from '@/i18n';
 import { useToast } from '@/globalComponents/toast';
 import ConfirmDialog from '@/globalComponents/confirmDialog';
-import { ensureAgentToken } from './agentAuth';
-import AgentAvatar from './AgentAvatar';
 import KnowledgeItemModal from './KnowledgeItemModal';
+import KnowledgeChatPanel from './KnowledgeChatPanel';
 import {
   createKnowledgeItem,
-  deleteAgentDocument,
+  deleteKnowledgeDocument,
   deleteKnowledgeItem,
-  getAgent,
-  getAgentDocument,
-  getAgentKnowledge,
+  getKnowledgeDocument,
+  getKnowledgeOverview,
   getKnowledgeHistory,
   updateKnowledgeItem,
-  uploadAgentDocument,
+  uploadKnowledgeDocument,
 } from './api';
 import type {
-  Agent,
-  AgentDocument,
-  AgentKnowledge,
-  AgentKnowledgeEvent,
-  AgentKnowledgeItem,
+  KnowledgeDocument,
+  KnowledgeEvent,
+  KnowledgeItem,
+  KnowledgeOverview,
 } from './type';
 import { formatBytes, formatDateTime } from './format';
 import styles from './knowledgePage.module.scss';
 
-type TabKey = 'text' | 'docs' | 'history';
+type TabKey = 'text' | 'docs' | 'history' | 'chat';
 type ItemFilter = 'all' | 'ready' | 'progress' | 'failed';
 type DocFilter = 'all' | 'ready' | 'progress' | 'failed';
 
@@ -68,19 +66,24 @@ function historyTone(action: string): string {
   return 'warning';
 }
 
-function AgentKnowledgePage() {
+interface Props {
+  kbId: number;
+  kbName: string;
+  kbDescription: string;
+  onEditKb: () => void;
+  onDeleteKb: () => void;
+  onChanged?: () => void;
+}
+
+function KnowledgeDetail({ kbId, kbName, kbDescription, onEditKb, onDeleteKb, onChanged }: Props) {
   const { t } = useLang();
   const toast = useToast();
-  const navigate = useNavigate();
-  const { agentId: agentIdParam } = useParams();
-  const agentId = Number(agentIdParam);
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
-  const tab: TabKey = rawTab === 'docs' || rawTab === 'history' ? rawTab : 'text';
+  const tab: TabKey = rawTab === 'docs' || rawTab === 'history' || rawTab === 'chat' ? rawTab : 'text';
 
-  const [agent, setAgent] = useState<Agent | null>(null);
-  const [knowledge, setKnowledge] = useState<AgentKnowledge>({ items: [], documents: [] });
-  const knowledgeRef = useRef<AgentKnowledge>({ items: [], documents: [] });
+  const [knowledge, setKnowledge] = useState<KnowledgeOverview>({ items: [], documents: [] });
+  const knowledgeRef = useRef<KnowledgeOverview>({ items: [], documents: [] });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<'auth' | 'notFound' | 'load' | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -93,7 +96,7 @@ function AgentKnowledgePage() {
   const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
 
   const [itemModal, setItemModal] = useState<
-    { mode: 'create' } | { mode: 'edit'; item: AgentKnowledgeItem } | null
+    { mode: 'create' } | { mode: 'edit'; item: KnowledgeItem } | null
   >(null);
   const [itemSaving, setItemSaving] = useState(false);
   const [itemBusyId, setItemBusyId] = useState<number | null>(null);
@@ -105,11 +108,11 @@ function AgentKnowledgePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<
-    { kind: 'item'; item: AgentKnowledgeItem } | { kind: 'doc'; doc: AgentDocument } | null
+    { kind: 'item'; item: KnowledgeItem } | { kind: 'doc'; doc: KnowledgeDocument } | null
   >(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const [history, setHistory] = useState<AgentKnowledgeEvent[]>([]);
+  const [history, setHistory] = useState<KnowledgeEvent[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [historyHasMore, setHistoryHasMore] = useState(false);
@@ -117,7 +120,7 @@ function AgentKnowledgePage() {
   const [historyMoreLoading, setHistoryMoreLoading] = useState(false);
   const [expandedEvents, setExpandedEvents] = useState<Record<number, boolean>>({});
 
-  const applyKnowledge = useCallback((next: AgentKnowledge) => {
+  const applyKnowledge = useCallback((next: KnowledgeOverview) => {
     knowledgeRef.current = next;
     setKnowledge(next);
   }, []);
@@ -134,61 +137,48 @@ function AgentKnowledgePage() {
     );
   };
 
-  // 首次进入：一键鉴权 → 拉取 Agent 信息 + 知识概览
+  // 拉取知识库概览(父组件已完成鉴权与知识库元信息加载)
   useEffect(() => {
     let alive = true;
-    if (!Number.isInteger(agentId) || agentId <= 0) {
+    if (!Number.isInteger(kbId) || kbId <= 0) {
       setLoadError('notFound');
       setLoading(false);
       return;
     }
     setLoading(true);
     setLoadError(null);
-    void (async () => {
-      try {
-        await ensureAgentToken();
-      } catch {
-        if (alive) {
-          setLoadError('auth');
-          setLoading(false);
-        }
-        return;
-      }
-      try {
-        const [agentInfo, overview] = await Promise.all([
-          getAgent(agentId),
-          getAgentKnowledge(agentId),
-        ]);
-        if (!alive) return;
-        setAgent(agentInfo);
-        applyKnowledge(overview);
-      } catch (e) {
+    getKnowledgeOverview(kbId)
+      .then((overview) => {
+        if (alive) applyKnowledge(overview);
+      })
+      .catch((e) => {
         if (alive) {
           const msg = errorText(e);
           setLoadError(msg.includes('HTTP 404') ? 'notFound' : 'load');
         }
-      } finally {
+      })
+      .finally(() => {
         if (alive) setLoading(false);
-      }
-    })();
+      });
     return () => {
       alive = false;
     };
-  }, [agentId, applyKnowledge]);
+  }, [kbId, applyKnowledge]);
 
   const refreshKnowledge = useCallback(async () => {
-    if (!Number.isInteger(agentId) || agentId <= 0) return;
+    if (!Number.isInteger(kbId) || kbId <= 0) return;
     setRefreshing(true);
     try {
-      const next = await getAgentKnowledge(agentId);
+      const next = await getKnowledgeOverview(kbId);
       applyKnowledge(next);
       setDataVersion((v) => v + 1);
+      onChanged?.();
     } catch (e) {
       toast.err(`${t('agent.knowledge.loadFail')}: ${errorText(e)}`);
     } finally {
       setRefreshing(false);
     }
-  }, [agentId, applyKnowledge, t, toast]);
+  }, [kbId, applyKnowledge, onChanged, t, toast]);
 
   // 有 queued/processing 文档时每 2s 轮询状态，到达终态后自动刷新历史
   const pendingDocIds = knowledge.documents
@@ -202,7 +192,7 @@ function AgentKnowledgePage() {
     let alive = true;
     const poll = async () => {
       const updates = await Promise.all(
-        ids.map((id) => getAgentDocument(agentId, id).catch(() => null)),
+        ids.map((id) => getKnowledgeDocument(kbId, id).catch(() => null)),
       );
       if (!alive) return;
       const current = knowledgeRef.current;
@@ -232,7 +222,7 @@ function AgentKnowledgePage() {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [agentId, pendingDocKey, applyKnowledge]);
+  }, [kbId, pendingDocKey, applyKnowledge]);
 
   // 历史标签页加载：首次/数据变更时重新拉最新一页
   useEffect(() => {
@@ -240,7 +230,7 @@ function AgentKnowledgePage() {
     let alive = true;
     setHistoryLoading(true);
     setHistoryError(false);
-    getKnowledgeHistory(agentId, { limit: HISTORY_PAGE_SIZE })
+    getKnowledgeHistory(kbId, { limit: HISTORY_PAGE_SIZE })
       .then((res) => {
         if (!alive) return;
         setHistory(res.items);
@@ -256,13 +246,13 @@ function AgentKnowledgePage() {
     return () => {
       alive = false;
     };
-  }, [agentId, tab, dataVersion, loadError]);
+  }, [kbId, tab, dataVersion, loadError]);
 
   const loadMoreHistory = async () => {
     if (historyMoreLoading || !historyHasMore || historyCursor === null) return;
     setHistoryMoreLoading(true);
     try {
-      const res = await getKnowledgeHistory(agentId, {
+      const res = await getKnowledgeHistory(kbId, {
         limit: HISTORY_PAGE_SIZE,
         beforeId: historyCursor,
       });
@@ -281,17 +271,17 @@ function AgentKnowledgePage() {
 
   // ── 文本知识操作 ──
   const openCreateItem = () => setItemModal({ mode: 'create' });
-  const openEditItem = (item: AgentKnowledgeItem) => setItemModal({ mode: 'edit', item });
+  const openEditItem = (item: KnowledgeItem) => setItemModal({ mode: 'edit', item });
 
   const handleSaveItem = async (title: string, content: string) => {
     if (!itemModal || itemSaving) return;
     setItemSaving(true);
     try {
       if (itemModal.mode === 'create') {
-        await createKnowledgeItem(agentId, { title, content });
+        await createKnowledgeItem(kbId, { title, content });
         toast.ok(t('agent.knowledge.itemAdded'));
       } else {
-        await updateKnowledgeItem(agentId, itemModal.item.id, { title, content });
+        await updateKnowledgeItem(kbId, itemModal.item.id, { title, content });
         toast.ok(t('agent.knowledge.itemUpdated'));
         setExpandedItems((prev) => ({ ...prev, [itemModal.item.id]: false }));
       }
@@ -310,11 +300,11 @@ function AgentKnowledgePage() {
     }
   };
 
-  const retryItem = async (item: AgentKnowledgeItem) => {
+  const retryItem = async (item: KnowledgeItem) => {
     if (itemBusyId !== null) return;
     setItemBusyId(item.id);
     try {
-      await updateKnowledgeItem(agentId, item.id, { title: item.title, content: item.content });
+      await updateKnowledgeItem(kbId, item.id, { title: item.title, content: item.content });
       toast.ok(t('agent.knowledge.itemRetried'));
       await refreshKnowledge();
     } catch (e) {
@@ -337,7 +327,7 @@ function AgentKnowledgePage() {
     for (let i = 0; i < files.length; i += 1) {
       setUploading({ done: i, total: files.length, name: files[i].name });
       try {
-        await uploadAgentDocument(agentId, files[i]);
+        await uploadKnowledgeDocument(kbId, files[i]);
         okCount += 1;
       } catch (e) {
         toast.err(`${files[i].name}: ${errorText(e)}`);
@@ -368,10 +358,10 @@ function AgentKnowledgePage() {
     setDeleteBusy(true);
     try {
       if (deleteTarget.kind === 'item') {
-        await deleteKnowledgeItem(agentId, deleteTarget.item.id);
+        await deleteKnowledgeItem(kbId, deleteTarget.item.id);
         toast.ok(t('agent.knowledge.itemDeleted'));
       } else {
-        await deleteAgentDocument(agentId, deleteTarget.doc.id);
+        await deleteKnowledgeDocument(kbId, deleteTarget.doc.id);
         toast.ok(t('agent.knowledge.documentDeleted'));
       }
       setDeleteTarget(null);
@@ -459,13 +449,9 @@ function AgentKnowledgePage() {
     });
   }, [sortedDocs, docQuery, docFilter]);
 
-  const goBack = () => {
-    navigate(Number.isInteger(agentId) && agentId > 0 ? `/agent?agent=${agentId}` : '/agent');
-  };
-
   if (loading) {
     return (
-      <div className={styles.page} data-testid="agent-knowledge-page">
+      <div className={styles.page} data-testid="knowledge-base-page">
         <div className={styles.pageState}>
           <span className={styles.spinner} />
           <span>{t('common.loading')}</span>
@@ -476,48 +462,46 @@ function AgentKnowledgePage() {
 
   if (loadError) {
     return (
-      <div className={styles.page} data-testid="agent-knowledge-page">
+      <div className={styles.page} data-testid="knowledge-base-page">
         <div className={styles.pageState}>
           <div className={styles.stateIcon}>
             <i className="iconfont icon-folder" />
           </div>
           <div className={styles.stateTitle}>
-            {t(
-              loadError === 'auth'
-                ? 'agent.authError'
-                : loadError === 'notFound'
-                  ? 'agent.knowledge.notFound'
-                  : 'agent.knowledge.loadFail',
-            )}
+            {t(loadError === 'notFound' ? 'agent.knowledge.notFound' : 'agent.knowledge.loadFail')}
           </div>
-          <div className={styles.stateActions}>
-            <button type="button" className={styles.secondaryBtn} onClick={goBack}>
-              {t('agent.knowledge.backToAgent')}
-            </button>
-            {loadError === 'load' && (
+          {loadError === 'load' && (
+            <div className={styles.stateActions}>
               <button
                 type="button"
                 className={styles.primaryBtn}
-                onClick={() => navigate(0)}
+                onClick={() => {
+                  setLoadError(null);
+                  setLoading(true);
+                  getKnowledgeOverview(kbId)
+                    .then(applyKnowledge)
+                    .catch(() => setLoadError('load'))
+                    .finally(() => setLoading(false));
+                }}
               >
                 {t('common.retry')}
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  const itemStatusText = (status: AgentKnowledgeItem['status']) =>
+  const itemStatusText = (status: KnowledgeItem['status']) =>
     t(`agent.knowledge.itemStatus.${status}`);
-  const docStatusText = (status: AgentDocument['status']) =>
+  const docStatusText = (status: KnowledgeDocument['status']) =>
     t(`agent.knowledge.docStatus.${status}`);
 
   const historyActionLabel = (action: string) =>
     t(`agent.knowledge.history.action.${action}`, { defaultValue: action });
 
-  const historySummary = (ev: AgentKnowledgeEvent): string => {
+  const historySummary = (ev: KnowledgeEvent): string => {
     const data = ev.data || {};
     if (ev.action === 'item_created') {
       const chars = asNumber(data.charCount);
@@ -571,7 +555,7 @@ function AgentKnowledgePage() {
     return ev.detail || '';
   };
 
-  const renderItemSnapshot = (ev: AgentKnowledgeEvent) => {
+  const renderItemSnapshot = (ev: KnowledgeEvent) => {
     const data = ev.data || {};
     const content = asString(data.content);
     const title = asString(data.title) || ev.title;
@@ -607,7 +591,7 @@ function AgentKnowledgePage() {
     );
   };
 
-  const renderDocSnapshot = (ev: AgentKnowledgeEvent) => {
+  const renderDocSnapshot = (ev: KnowledgeEvent) => {
     const data = ev.data || {};
     return (
       <div className={styles.snapshot} data-testid="knowledge-history-snapshot">
@@ -655,27 +639,36 @@ function AgentKnowledgePage() {
         : '';
 
   return (
-    <div className={styles.page} data-testid="agent-knowledge-page">
-      <header className={styles.topbar}>
-        <button
-          type="button"
-          className={styles.backBtn}
-          onClick={goBack}
-          data-testid="knowledge-back-btn"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.backIcon}>
-            <path
-              d="M14.5 5.5 8 12l6.5 6.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span>{t('agent.knowledge.backToAgent')}</span>
-        </button>
-        <div className={styles.topbarRight}>
+    <div className={styles.page} data-testid="knowledge-base-page" data-tab={tab}>
+      <header className={styles.kbTopbar}>
+        <div className={styles.kbTitleWrap}>
+          <div className={styles.kbTitleIcon}>
+            <i className="iconfont icon-book-fill" />
+          </div>
+          <div className={styles.kbTitleText}>
+            <h1 className={styles.pageTitle} data-testid="kb-detail-name">
+              {kbName}
+            </h1>
+            <p className={styles.pageDesc}>{kbDescription || t('knowledge.descEmpty')}</p>
+          </div>
+        </div>
+        <div className={styles.kbTopbarActions}>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={onEditKb}
+            data-testid="kb-edit-btn"
+          >
+            {t('knowledge.edit')}
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={onDeleteKb}
+            data-testid="kb-delete-btn"
+          >
+            {t('knowledge.delete')}
+          </button>
           <button
             type="button"
             className={styles.secondaryBtn}
@@ -689,34 +682,7 @@ function AgentKnowledgePage() {
         </div>
       </header>
 
-      <div className={styles.content}>
-        <section className={styles.hero}>
-          <div className={styles.heroLeft}>
-            <AgentAvatar avatar={agent?.avatar} size="lg" />
-            <div className={styles.heroText}>
-              <div className={styles.breadcrumb}>
-                <span>{t('agent.brand')}</span>
-                <span className={styles.breadcrumbSep}>/</span>
-                <span>{agent?.name || t('agent.untitled')}</span>
-                <span className={styles.breadcrumbSep}>/</span>
-                <span className={styles.breadcrumbCurrent}>{t('agent.knowledge.pageTitle')}</span>
-              </div>
-              <h1 className={styles.pageTitle}>
-                {agent?.name || t('agent.untitled')}
-                <span className={styles.pageTitleSuffix}> · {t('agent.knowledge.pageTitle')}</span>
-              </h1>
-              <p className={styles.pageDesc}>{t('agent.knowledge.pageDesc')}</p>
-            </div>
-          </div>
-          <div className={styles.heroBadge}>
-            <span className={`${styles.statusPill} ${styles.status_active}`}>
-              {t(`agent.status.${agent?.status ?? 'active'}`, {
-                defaultValue: agent?.status ?? '',
-              })}
-            </span>
-          </div>
-        </section>
-
+      <div className={styles.kbDetailBody}>
         <section className={styles.statsRow}>
           <div className={styles.statCard} data-testid="knowledge-stat-items">
             <div className={styles.statCardLabel}>{t('agent.knowledge.textItems')}</div>
@@ -822,6 +788,16 @@ function AgentKnowledgePage() {
             data-testid="knowledge-tab-history"
           >
             {t('agent.knowledge.history.tab')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'chat'}
+            className={`${styles.tab} ${tab === 'chat' ? styles.tabActive : ''}`}
+            onClick={() => setTab('chat')}
+            data-testid="knowledge-tab-chat"
+          >
+            {t('knowledge.chat.tab')}
           </button>
         </div>
 
@@ -1286,6 +1262,7 @@ function AgentKnowledgePage() {
             )}
           </section>
         )}
+        {tab === 'chat' && <KnowledgeChatPanel kbId={kbId} kbName={kbName} />}
       </div>
 
       <KnowledgeItemModal
@@ -1317,4 +1294,4 @@ function AgentKnowledgePage() {
   );
 }
 
-export default AgentKnowledgePage;
+export default KnowledgeDetail;

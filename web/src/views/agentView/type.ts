@@ -20,8 +20,16 @@ export interface Agent {
   instructions: string;
   bizUserId?: number | null;
   status: AgentStatus;
-  knowledgeCount?: number;
+  knowledgeBaseCount?: number;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentKnowledgeBaseGrant {
+  kbId: number;
+  name: string;
+  description: string;
+  permission: 'query' | string;
   updatedAt: string;
 }
 
@@ -37,55 +45,4 @@ export interface UpdateAgentInput {
   avatar?: string;
   description?: string;
   instructions?: string;
-}
-
-// ── Agent 知识库 ────────────────────────────────────────────────────
-export type KnowledgeItemStatus = 'pending' | 'ready' | 'failed';
-
-export interface AgentKnowledgeItem {
-  id: number;
-  title: string;
-  content: string;
-  status: KnowledgeItemStatus;
-  errorMsg?: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type AgentDocumentStatus = 'queued' | 'processing' | 'ready' | 'failed';
-
-export interface AgentDocument {
-  id: number;
-  filename: string;
-  mimeType: string;
-  sizeBytes: number;
-  status: AgentDocumentStatus;
-  errorMsg?: string | null;
-  chunkCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AgentKnowledge {
-  items: AgentKnowledgeItem[];
-  documents: AgentDocument[];
-}
-
-// ── 知识变更历史 ────────────────────────────────────────────────────
-export interface AgentKnowledgeEvent {
-  id: number;
-  agentId: number;
-  action: string;
-  targetType: 'text' | 'document' | string;
-  targetId?: number | null;
-  title: string;
-  detail?: string | null;
-  data: Record<string, unknown>;
-  createdAt: string;
-}
-
-export interface AgentKnowledgeHistory {
-  items: AgentKnowledgeEvent[];
-  hasMore: boolean;
-  nextBeforeId?: number | null;
 }
