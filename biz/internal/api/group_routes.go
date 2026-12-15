@@ -157,7 +157,11 @@ type groupAgentInviteBody struct {
 	AgentID int64 `json:"agentId"`
 }
 
-// handleGroupAgentInvite 邀请自己创建的 Agent 进群(调用者必须是群成员且是 Agent 所有者)。
+// 【AG-23】用户 HTTP 入口:邀请自己创建的 Agent 进群。
+//
+// 【执行流程】解析 JSON 的 groupId/agentId 后调 service.InviteAgentToGroup(见 AG-24),
+// 按错误回 400(参数非法)、403(无权限:非群成员或不是 Agent 所有者)、
+// 404(Agent 不存在/身份已注销)或 500,成功返回 botUserId 与 conversationId。
 func handleGroupAgentInvite(c *gin.Context) {
 	var body groupAgentInviteBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -196,7 +200,10 @@ type groupAgentRemoveBody struct {
 	BotUserID int64 `json:"botUserId"`
 }
 
-// handleGroupAgentRemove 将 Agent 移出群:群主可移除任意 Agent,Agent 所有者可移除自己的 Agent。
+// 【AG-25】用户 HTTP 入口:把 Agent 移出群。
+//
+// 【执行流程】解析 JSON 的 groupId 与 agentId/botUserId(二选一),调 service.RemoveAgentFromGroup(见 AG-26);
+// 按错误回 400(参数非法)、403(无权移除)、404(Agent 或群不存在)或 500,成功回 {success:true}。
 func handleGroupAgentRemove(c *gin.Context) {
 	var body groupAgentRemoveBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -223,7 +230,10 @@ func handleGroupAgentRemove(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-// handleGroupAgentsList 列出群内 Agent 成员(仅群成员可查)。
+// 【AG-28】用户 HTTP 入口:列出群内的 Agent 成员。
+//
+// 【执行流程】从 query 取 groupId(非正回 400),调 service.ListGroupAgents(见 AG-29);
+// 非群成员回 403,其它错误回 500,成功把列表放在 data 返回。
 func handleGroupAgentsList(c *gin.Context) {
 	gid, _ := strconv.ParseInt(c.Query("groupId"), 10, 64)
 	if gid <= 0 {

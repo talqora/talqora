@@ -47,9 +47,11 @@ type AgentGroupInfoData struct {
 	Members []AgentGroupMember `json:"members"`
 }
 
-// AgentGroupInfo 群资料查询(bot 模式):bot 必须存活且属于目标群,返回群名与成员简卡。
-// 供应答上下文(称呼成员昵称/知道群名),不泄露任何 bot 不可见的数据(成员本就是
-// 群内公开信息)。
+// 【AG-38】组装群内应答上下文用的群资料:群 id、群名、除 bot 自己外的成员简卡。
+//
+// 【执行流程】先调 RequireBotGroupAccess(见 AG-39)确认 bot 存活且是群成员;
+// 再查 groupRepo.Info(见 AG-43)拿群信息与成员;遍历成员跳过 bot 自己,昵称为空回落用户名、
+// 类型为空默认 user;成员信息本就是群内公开数据,不返回任何 bot 不可见的内容。
 func AgentGroupInfo(ctx context.Context, botID, groupID int64) (*AgentGroupInfoData, error) {
 	if err := RequireBotGroupAccess(ctx, botID, groupID); err != nil {
 		return nil, err
@@ -79,7 +81,10 @@ func AgentGroupInfo(ctx context.Context, botID, groupID int64) (*AgentGroupInfoD
 	return out, nil
 }
 
-// FindBotByID 按 id 查存活 bot(users.type='bot' 且未删除)。不存在返回 (nil, nil)。
+// 【AG-40】按用户 id 查询存活 bot(未注销的 type='bot' 用户)。
+//
+// 【执行流程】从只读副本查 users 表,条件 id 匹配、type='bot' 且 status 不等于 'deleted';
+// 查无行返回 (nil, nil),查询失败返回错误,成功返回 BotUser{ID}。
 func FindBotByID(ctx context.Context, id int64) (*BotUser, error) {
 	var b BotUser
 	err := db.RO().QueryRow(ctx, `
@@ -95,8 +100,11 @@ func FindBotByID(ctx context.Context, id int64) (*BotUser, error) {
 	return &b, nil
 }
 
-// RequireBotGroupAccess 校验 bot 存活且 group_members 存在 (groupID, botID)。
-// 不满足返回 ErrBotNotFound / ErrForbidden。
+// 【AG-39】校验 bot 存活且存在于目标群的成员表。
+//
+// 【执行流程】先调 FindBotByID(见 AG-40),查不到返回 ErrBotNotFound;
+// 再用 groupRepo.IsMember 查 (groupID, botID) 是否在 group_members 里,不是返回 ErrForbidden;
+// 两步都通过返回 nil。
 func RequireBotGroupAccess(ctx context.Context, botID, groupID int64) error {
 	bot, err := FindBotByID(ctx, botID)
 	if err != nil {
@@ -115,12 +123,19 @@ func RequireBotGroupAccess(ctx context.Context, botID, groupID int64) error {
 	return nil
 }
 
-// canRemoveAgent 移除权限判定:群主可移除任意 Agent,Agent 所有者可移除自己的 Agent。
+// 【AG-42】判断调用者是否有权移除指定 Agent。
+//
+// 【执行流程】调用者是群主(等于 groupOwnerID)或是该 Agent 的所有者(等于 agentOwnerID)
+// 就返回 true,否则返回 false。
 func canRemoveAgent(callerID, groupOwnerID, agentOwnerID int64) bool {
 	return callerID == groupOwnerID || callerID == agentOwnerID
 }
 
-// notifyGroupMembersChanged 向群内所有真人成员推送成员列表变化(best-effort)。
+// 【AG-41】向群内所有真人成员推送成员列表变化事件(尽力而为)。
+//
+// 【执行流程】查 groupRepo.Info 取成员列表(失败直接返回不报错);逐个跳过 type='bot'
+// (bot 没有在线连接),给其余真人调 EmitToUser 推送 groupMembersChanged,
+// 载荷带 groupId、conversationId(group_<id>)和群名。
 func notifyGroupMembersChanged(ctx context.Context, groupID int64) {
 	g, members, err := groupRepo.Info(ctx, groupID)
 	if err != nil {

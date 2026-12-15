@@ -62,13 +62,19 @@ type GroupAgentItem struct {
 	OwnerName   string  `json:"ownerName,omitempty"`
 }
 
-// isUniqueConstraintViolation 判断 PG 唯一约束冲突(23505)。
+// 【AG-17】判断数据库错误是否为 PostgreSQL 唯一约束冲突。
+//
+// 【执行流程】用 errors.As 把 err 转成 *pgconn.PgError,能转且错误码为 23505
+// 就返回 true,其余情况返回 false。
 func isUniqueConstraintViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-// agentUsername 生成 bot 用户名(固定约定,不接受外部传入)。
+// 【AG-14】按固定约定生成 bot 用户名:agent_user_<agentId>(不接受外部传入)。
+//
+// 【执行流程】agentId 小于等于 0 返回 ErrInvalidAgentInput;拼出用户名后
+// 检查总长度不超过 users.username 列宽 50,超过也返回 ErrInvalidAgentInput。
 func agentUsername(agentID int64) (string, error) {
 	if agentID <= 0 {
 		return "", fmt.Errorf("%w: agentId 非法", ErrInvalidAgentInput)
@@ -80,7 +86,10 @@ func agentUsername(agentID int64) (string, error) {
 	return u, nil
 }
 
-// normalizeAgentName 校验并规整 Agent 名称(非空且不超过列宽)。
+// 【AG-15】校验并规整 Agent 名称。
+//
+// 【执行流程】先去掉首尾空白;为空返回 ErrInvalidAgentInput;
+// 再按 rune(一个 unicode 字符,中文也算 1 个)数长度,超过 50 返回 ErrInvalidAgentInput。
 func normalizeAgentName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -92,7 +101,10 @@ func normalizeAgentName(name string) (string, error) {
 	return name, nil
 }
 
-// normalizeAgentAvatar 校验头像地址;空串规整为 nil(清空)。
+// 【AG-16】校验头像地址,把空串规整为 nil(表示清空头像)。
+//
+// 【执行流程】入参为 nil 直接返回 nil;去掉首尾空白后为空也返回 nil;
+// 长度超过 255 返回 ErrInvalidAgentInput,否则返回指向新字符串的指针。
 func normalizeAgentAvatar(avatar *string) (*string, error) {
 	if avatar == nil {
 		return nil, nil
@@ -107,7 +119,10 @@ func normalizeAgentAvatar(avatar *string) (*string, error) {
 	return &v, nil
 }
 
-// findAgentAccount 按 agent_id 查映射;不存在返回 (nil, nil)。走主库避免读写延迟。
+// 【AG-18】按 agent_id 查 Agent 映射(agent_accounts 一行)。
+//
+// 【执行流程】直接用主库 SQL 查 agent_id/user_id/owner_user_id(主库避开从库延迟);
+// 查无行(pgx.ErrNoRows)返回 (nil, nil),其它查询错误原样返回。
 func findAgentAccount(ctx context.Context, agentID int64) (*AgentAccount, error) {
 	var a AgentAccount
 	err := db.PG().QueryRow(ctx, `
@@ -122,7 +137,10 @@ func findAgentAccount(ctx context.Context, agentID int64) (*AgentAccount, error)
 	return &a, nil
 }
 
-// findAgentAccountByUserID 按 bot 用户 id 反查映射;不存在返回 (nil, nil)。
+// 【AG-27】按 bot 用户 id 反查 Agent 映射。
+//
+// 【执行流程】查 agent_accounts 里 user_id 对应的一行并扫描成 AgentAccount;
+// 没有记录返回 (nil, nil),其它错误原样返回。
 func findAgentAccountByUserID(ctx context.Context, botUserID int64) (*AgentAccount, error) {
 	var a AgentAccount
 	err := db.PG().QueryRow(ctx, `
@@ -137,9 +155,12 @@ func findAgentAccountByUserID(ctx context.Context, botUserID int64) (*AgentAccou
 	return &a, nil
 }
 
-// ProvisionAgent 为 Agent 开通/更新 biz bot 身份(agent-server 内部端点调用)。
-// 幂等:按 agent_accounts.agent_id upsert;username 固定 agent_user_<agentId>。
-// 校验 owner 是存活真人;bot 密码为随机 bcrypt 占位(登录/搜索已按 type 过滤)。
+// 【AG-13】为 Agent 幂等开通或更新 biz 侧 bot 身份(agent-server 内部端点调用)。
+//
+// 【执行流程】先校验 agentId、name、avatar 并确认 ownerUserID 是存活真人;
+// 开事务(要么全部成功要么全部回滚)后拿 pg_advisory_xact_lock(按 agentId 串行化,事务结束自动释放);
+// 已有映射就只同步 users 昵称/头像/type='bot' 与 owner_user_id 后提交;
+// 没有则用随机 bcrypt 密码占位插 users(username 固定 agent_user_<agentId>)并 upsert agent_accounts,返回 bot 用户 id。
 func ProvisionAgent(ctx context.Context, agentID, ownerUserID int64, name string, avatar *string) (*AgentProvisionResult, error) {
 	username, err := agentUsername(agentID)
 	if err != nil {
@@ -240,8 +261,11 @@ func ProvisionAgent(ctx context.Context, agentID, ownerUserID int64, name string
 	return &AgentProvisionResult{BotUserID: botID, Username: username}, nil
 }
 
-// UpdateAgentProfile 更新 Agent bot 资料:users.nickname/avatar + 该 bot 所在所有群的
-// group_members.nickname,并推送 groupMembersChanged 给相应群成员。
+// 【AG-20】更新 Agent 的名称/头像,并同步它在所有群的成员昵称和成员列表通知。
+//
+// 【执行流程】name 和 avatar 都没传返回参数错误;校验规整后按 agentId 查映射(找不到回 ErrAgentNotFound);
+// 开事务:传了 name 就更新 users.nickname 和该 bot 在所有群的 group_members.nickname,
+// 传了 avatar 就更新 users.avatar,然后提交;最后查 bot 所在群逐个推 groupMembersChanged(失败只告警)。
 func UpdateAgentProfile(ctx context.Context, agentID int64, patch AgentProfilePatch) error {
 	if patch.Name == nil && patch.Avatar == nil {
 		return fmt.Errorf("%w: 至少提供 name 或 avatar", ErrInvalidAgentInput)
@@ -324,8 +348,11 @@ func UpdateAgentProfile(ctx context.Context, agentID int64, patch AgentProfilePa
 	return nil
 }
 
-// RevokeAgent 注销 Agent 的 biz bot 身份:校验归属后 bot 置 deleted、删除所有
-// group_members 行并推送 groupMembersChanged;消息历史保留。
+// 【AG-22】注销 Agent 的 biz bot 身份:校验归属后移出所有群并把 bot 标记为已删除。
+//
+// 【执行流程】按 agentId 查映射(不存在回 ErrAgentNotFound),owner_user_id 不等于调用者回 ErrForbidden;
+// 先查出 bot 加入的全部群 id;开事务删 group_members、把 users.status 置 'deleted'(仅 type='bot')、
+// 更新 agent_accounts 时间戳后提交;最后给这些群逐个推 groupMembersChanged,历史消息保留不删。
 func RevokeAgent(ctx context.Context, agentID, ownerUserID int64) error {
 	acct, err := findAgentAccount(ctx, agentID)
 	if err != nil {
@@ -384,9 +411,12 @@ func RevokeAgent(ctx context.Context, agentID, ownerUserID int64) error {
 	return nil
 }
 
-// InviteAgentToGroup 邀请 Agent 进群(用户态):
-// 校验调用者是群成员、Agent 属于调用者、bot 存活;幂等写入 group_members
-// (nickname=Agent 名)并推送 groupMembersChanged。
+// 【AG-24】把 Agent 邀请进群(用户态):校验权限与 bot 存活后幂等写入群成员和会话关系。
+//
+// 【执行流程】先校验 groupId/agentId,查调用者是否群成员(否则 ErrForbidden),按 agentId 查映射
+// 并要求是调用者自己的 Agent,再查 bot 是否存活(FindBotByID,见 AG-40);
+// 取 Agent 昵称(空则回落到用户名),upsert group_members(nickname=该名称)并幂等补 user_conversations 行,
+// 最后推 groupMembersChanged 并返回 botUserId 与 group_<id>。
 func InviteAgentToGroup(ctx context.Context, callerID, groupID, agentID int64) (*InviteAgentResult, error) {
 	if groupID <= 0 || agentID <= 0 {
 		return nil, fmt.Errorf("%w: groupId/agentId 非法", ErrInvalidAgentInput)
@@ -444,8 +474,12 @@ func InviteAgentToGroup(ctx context.Context, callerID, groupID, agentID int64) (
 	}, nil
 }
 
-// RemoveAgentFromGroup 将 Agent 移出群(幂等):群主可移除任意 Agent,
-// Agent 所有者可移除自己的 Agent;仅删 group_members 行,消息历史保留。
+// 【AG-26】按群主或 Agent 所有者权限把 Agent 移出群(幂等,历史消息保留)。
+//
+// 【执行流程】校验 groupId 以及 agentId/botUserId 至少给一个;按 agentId 查映射,没给 agentId 时
+// 按 botUserId 反查(findAgentAccountByUserID,见 AG-27);两个都传时必须匹配;
+// 再查群资料(AG-43)判断调用者是否群主或 Agent 所有者(canRemoveAgent,见 AG-42);
+// 最后删 group_members 行,删掉了(影响行数>0)才推 groupMembersChanged。
 func RemoveAgentFromGroup(ctx context.Context, callerID, groupID, agentID, botUserID int64) error {
 	if groupID <= 0 {
 		return fmt.Errorf("%w: groupId 非法", ErrInvalidAgentInput)
@@ -493,7 +527,11 @@ func RemoveAgentFromGroup(ctx context.Context, callerID, groupID, agentID, botUs
 	return nil
 }
 
-// ListGroupAgents 列出群内 Agent 成员(仅群成员可查)。
+// 【AG-29】列出群内所有存活 Agent 成员(仅群成员可查)。
+//
+// 【执行流程】先用 IsMember 校验调用者是群成员(否则 ErrForbidden);再一条 SQL 从 group_members 出发
+// JOIN users(type='bot' 且未删除)、agent_accounts 和所有者 users,按入群时间排序;
+// 名称优先取群昵称,其次用户昵称,再退到用户名,结果装配成 GroupAgentItem 列表返回。
 func ListGroupAgents(ctx context.Context, callerID, groupID int64) ([]GroupAgentItem, error) {
 	ok, err := groupRepo.IsMember(ctx, groupID, callerID)
 	if err != nil {

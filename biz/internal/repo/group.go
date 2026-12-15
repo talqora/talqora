@@ -94,6 +94,11 @@ func (groupRepo) Create(ctx context.Context, name string, ownerID int64, memberI
 // GroupConvID 会话 id 约定:group_<id>。
 func GroupConvID(groupID int64) string { return "group_" + itoa64(groupID) }
 
+// 【AG-43】查询群基本信息和完整成员列表(带 bot 类型与所属 Agent id)。
+//
+// 【执行流程】先从 user_groups 查群名/头像/群主,查不到返回 ErrNotFound;再从 group_members
+// 出发 JOIN users(取用户名/昵称/头像/类型),LEFT JOIN agent_accounts 取 bot 对应的 agent_id,
+// 按入群时间排序扫描成 GroupMember 列表,并把成员数填回 Group.MemberCount。
 func (groupRepo) Info(ctx context.Context, groupID int64) (Group, []GroupMember, error) {
 	var g Group
 	err := db.RO().QueryRow(ctx,

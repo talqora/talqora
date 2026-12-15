@@ -91,11 +91,12 @@ func agentConfig() (url, token string) {
 
 // ---- 事件判定与入队 ----
 
-// DispatchAgentEvents 消息落库成功且非幂等命中后调用(handleUplink 与
-// PersistAndBroadcastMessage 两处调用点,覆盖用户上行与机器发消息两条链路)。
+// 【AG-01】消息落库成功且非幂等(重复消息不重复处理)命中后,判定是否要通知 agent-server 并生成 group_mention 事件入队。
 //
-// mentioned 必须是 ParseMentionIDs 的产物(已确认是会话成员);participants 为
-// 会话成员全集(保留参数以兼容调用点,判定不再使用)。推送全异步,本函数永不返回错误。
+// 【执行流程】在 handleUplink(用户上行)和 PersistAndBroadcastMessage(机器发消息)两处调用点进入;
+// 没配置 agent-server 地址、没有 mentioned(ParseMentionIDs 过滤后的被 @ 会话成员 id)或不是群会话直接返回;
+// 发送者是 bot 也直接返回(防 Agent 互触发死循环);再用 findBotsAmong(见 AG-03)筛出被 @ 的 bot,
+// 筛到才调 enqueueAgentEvent(见 AG-04)入队。推送全异步,本函数永不返回错误;participants 已不参与判定。
 func DispatchAgentEvents(ctx context.Context, msg *Message, mentioned, participants []int64) {
 	url, _ := agentConfig()
 	if url == "" {
@@ -142,7 +143,10 @@ func findBotsAmong(ctx context.Context, ids []int64) []int64 {
 	return agentBotsFinder(ctx, ids)
 }
 
-// dbFindBotsAmong 默认实现:直查 users 表(排除已注销 bot)。
+// 【AG-03】从被 @ 的用户 id 列表里筛出仍然存活的 bot 用户。
+//
+// 【执行流程】直接查只读副本 users 表,条件是 id 在传入数组里、type='bot' 且 status 不等于 'deleted'
+// (已注销 bot 不再触发 Agent 应答);查询失败只记告警日志并返回空列表,因为 @ 是低频路径就不做缓存。
 func dbFindBotsAmong(ctx context.Context, ids []int64) []int64 {
 	rows, err := db.RO().Query(ctx,
 		"SELECT id FROM users WHERE id = ANY($1::bigint[]) AND type = 'bot' AND status <> 'deleted'", ids)
@@ -162,8 +166,10 @@ func dbFindBotsAmong(ctx context.Context, ids []int64) []int64 {
 	return out
 }
 
-// dbSenderIsBot 判断发送者是否为 bot;查询失败时保守返回 true(不派发),
-// 避免 bot 互相触发形成环路。
+// 【AG-02】判断消息发送者是不是 bot 用户。
+//
+// 【执行流程】从只读副本查 users 表判断 type 是否等于 'bot';查不到该用户按真人(false)处理;
+// 查询本身报错时保守返回 true(当作 bot 不派发),避免 bot 之间形成触发环路。
 func dbSenderIsBot(ctx context.Context, userID int64) bool {
 	var isBot bool
 	err := db.RO().QueryRow(ctx,
@@ -184,7 +190,11 @@ const agentEventQueueSize = 4096
 
 var agentEventQueue = make(chan *AgentEvent, agentEventQueueSize)
 
-// enqueueAgentEvent 非阻塞入队;队列满即丢弃(事件是叫醒信号,可丢)。
+// 【AG-04】把事件非阻塞地放进内存事件队列。
+//
+// 【执行流程】用 select(Go 的多路选择语句)同时等"队列可写"和 default(立即执行)两个分支:
+// 写进去就返回;走到 default 说明容量 4096 的 channel(缓冲队列,可在 goroutine 间传值)已满,
+// 直接丢弃事件,累加丢弃计数并打告警日志 —— 事件只是叫醒信号,丢一两条不影响数据。
 func enqueueAgentEvent(ev *AgentEvent) {
 	select {
 	case agentEventQueue <- ev:
@@ -202,7 +212,11 @@ const (
 // agentPushBackoffBase 重试退避基数(1s);单测缩短避免慢用例。
 var agentPushBackoffBase = time.Second
 
-// StartAgentEventPusher 启动后台推送 worker。ctx 取消即退出(进程退出前不再推送)。
+// 【AG-05】启动后台 worker 从事件队列里消费事件。
+//
+// 【执行流程】workers 小于等于 0 时默认取 2;循环启动 workers 个 goroutine
+// (Go 的轻量并发任务,用 go 关键字启动),每个都跑 agentEventWorker(见 AG-06);
+// 传入的 ctx(带取消信号的上下文对象)一取消,worker 就退出。
 func StartAgentEventPusher(ctx context.Context, workers int, logger *slog.Logger) {
 	if workers <= 0 {
 		workers = 2
@@ -212,6 +226,10 @@ func StartAgentEventPusher(ctx context.Context, workers int, logger *slog.Logger
 	}
 }
 
+// 【AG-06】循环从事件队列取事件并调用推送函数。
+//
+// 【执行流程】用 select 等两个分支:ctx.Done() 触发(进程退出)就 return 结束 worker;
+// 否则从 agentEventQueue 读一条事件交给 pushAgentEvent(见 AG-07)推送,推完继续下一轮。
 func agentEventWorker(ctx context.Context, logger *slog.Logger) {
 	for {
 		select {
@@ -223,7 +241,12 @@ func agentEventWorker(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-// pushAgentEvent 指数退避重试推送(1s/2s,超时 5s);失败仅记日志,不影响主链路。
+// 【AG-07】带超时和指数退避地把一条事件推给 agent-server。
+//
+// 【执行流程】先取注入的发送器(单测用),没注入就用 httpSendAgentEvent(见 AG-08);
+// 最多尝试 3 次,每次用 context.WithTimeout 开一个 5 秒超时的子 ctx 调发送器;
+// 失败后等 1s、2s(1<<(attempt-1) 秒)再重试,ctx 被取消则立刻结束;
+// 3 次全失败只累加失败计数,不影响消息主链路。
 func pushAgentEvent(ctx context.Context, ev *AgentEvent, logger *slog.Logger) {
 	agentSenderMu.RLock()
 	sender := agentEventSender
@@ -250,7 +273,11 @@ func pushAgentEvent(ctx context.Context, ev *AgentEvent, logger *slog.Logger) {
 	metrics.AgentEventsFailedTotal.Inc()
 }
 
-// httpSendAgentEvent 默认发送器:POST {agent_server}/api/internal/agent/events。
+// 【AG-08】用 HTTP POST 把事件发给 agent-server 的 /api/internal/agent/events。
+//
+// 【执行流程】先把事件结构序列化成 JSON,构造带超时 ctx 的 POST 请求,
+// 带上 Content-Type 和共享令牌请求头 X-Agent-Token,用默认 HTTP 客户端发送;
+// 响应状态码不在 200~299 就返回错误(交给 AG-07 重试),正常则关闭响应体返回 nil。
 func httpSendAgentEvent(ctx context.Context, ev *AgentEvent) error {
 	url, token := agentConfig()
 	body, err := json.Marshal(ev)

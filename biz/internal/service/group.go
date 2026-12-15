@@ -45,6 +45,10 @@ func (s *GroupService) CreateGroup(ctx context.Context, ownerID int64, memberIDs
 	if len(ids)+1 > groupMaxMembers {
 		return 0, "", ErrGroupTooMany
 	}
+	// 【AG-30】建群前拦截直接拉入 bot 用户(使用 Agent 需走邀请接口)。
+	//
+	// 【执行流程】把去重后的成员 id 交给 rejectBotMembers(见 AG-32)查 users 表,
+	// 命中 type='bot' 就返回 ErrBotNotAllowed,handler 会回 400 提示改用 Agent 邀请接口。
 	if err := rejectBotMembers(ctx, ids); err != nil {
 		return 0, "", err
 	}
@@ -116,6 +120,10 @@ func (s *GroupService) AddMembers(ctx context.Context, callerID, groupID int64, 
 	if g.MemberCount+len(ids) > groupMaxMembers {
 		return ErrGroupTooMany
 	}
+	// 【AG-31】加人前拦截直接拉入 bot 用户(使用 Agent 需走邀请接口)。
+	//
+	// 【执行流程】把待加成员 id 交给 rejectBotMembers(见 AG-32)查 users 表,
+	// 命中 type='bot' 直接返回 ErrBotNotAllowed,不写任何群成员行。
 	if err := rejectBotMembers(ctx, ids); err != nil {
 		return err
 	}
@@ -152,8 +160,11 @@ func (s *GroupService) AddMembers(ctx context.Context, callerID, groupID int64, 
 	return nil
 }
 
-// rejectBotMembers 拒绝通过普通加人/建群接口直接拉入 bot 用户
-// (bot 只能走 Agent 邀请接口,设计 05 §7)。
+// 【AG-32】检查待加入的 id 列表里是否有 bot 用户,有就拒绝。
+//
+// 【执行流程】ids 为空直接返回 nil;查只读副本 users 表,用 ANY($1::bigint[]) 匹配任意一个
+// id 且 type='bot',LIMIT 1 只拿一条;查无行返回 nil,查到返回 ErrBotNotAllowed,查询出错原样返回。
+// bot 只能通过 Agent 邀请接口进群(设计 05 §7)。
 func rejectBotMembers(ctx context.Context, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
