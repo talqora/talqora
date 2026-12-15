@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
+import { fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { renderWithProviders, screen, waitFor } from '@/test/render';
 
@@ -26,6 +27,22 @@ vi.mock('./api', () => ({
   deleteAgentDocument: vi.fn(),
 }));
 
+vi.mock('@/globalApi/uploadApi', () => ({
+  uploadImg: vi.fn(),
+}));
+
+vi.mock('@/globalComponents/cropperModal/cropperModal', () => ({
+  default: ({ open, onCancel, onOk }: { open: boolean; image: string; onCancel: () => void; onOk: (blob: Blob) => void }) =>
+    open ? (
+      <div data-testid="mock-cropper">
+        <button type="button" onClick={() => onOk(new Blob(['cropped'], { type: 'image/jpeg' }))}>
+          mock-crop-ok
+        </button>
+        <button type="button" onClick={onCancel}>mock-crop-cancel</button>
+      </div>
+    ) : null,
+}));
+
 import AgentView from './index';
 import {
   agentMe,
@@ -35,8 +52,11 @@ import {
   enableAgent,
   getAgentKnowledge,
   listAgents,
+  updateAgent,
 } from './api';
 import { ensureAgentToken } from './agentAuth';
+import { uploadImg } from '@/globalApi/uploadApi';
+import { DEFAULT_AGENT_AVATAR_URL } from '@/utils/agentAvatar';
 import {
   agentFixture,
   agentPendingFixture,
@@ -48,25 +68,34 @@ const mEnsure = vi.mocked(ensureAgentToken);
 const mMe = vi.mocked(agentMe);
 const mList = vi.mocked(listAgents);
 const mCreate = vi.mocked(createAgent);
+const mUpdate = vi.mocked(updateAgent);
 const mDelete = vi.mocked(deleteAgent);
 const mDisable = vi.mocked(disableAgent);
 const mEnable = vi.mocked(enableAgent);
 const mKnowledge = vi.mocked(getAgentKnowledge);
+const mUploadImg = vi.mocked(uploadImg);
 
 beforeEach(() => {
   mEnsure.mockReset();
   mMe.mockReset();
   mList.mockReset();
   mCreate.mockReset();
+  mUpdate.mockReset();
   mDelete.mockReset();
   mDisable.mockReset();
   mEnable.mockReset();
   mKnowledge.mockReset();
+  mUploadImg.mockReset();
 
   mEnsure.mockResolvedValue('TOKEN');
   mMe.mockResolvedValue(authMeFixture);
   mList.mockResolvedValue([agentFixture]);
   mKnowledge.mockResolvedValue(knowledgeFixture);
+  mUploadImg.mockResolvedValue({
+    success: true,
+    message: '',
+    data: { url: 'https://cos.example.com/uploads/202612/custom-avatar.jpg' },
+  });
 });
 
 describe('<AgentView>', () => {
@@ -212,5 +241,57 @@ describe('<AgentView>', () => {
     expect(await screen.findByTestId('delete-agent-confirm')).toBeInTheDocument();
     await user.click(screen.getByTestId('confirm-dialog-cancel'));
     expect(mDelete).not.toHaveBeenCalled();
+  });
+
+  it('卡片式布局展示基础资料/行为要求/知识库，旧 emoji 头像回退默认头像', async () => {
+    renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
+    await screen.findByText(authMeFixture.displayName);
+
+    expect(await screen.findByTestId('agent-basic-card')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-behavior-card')).toBeInTheDocument();
+    expect(screen.getByTestId('knowledge-summary')).toBeInTheDocument();
+    const previewImg = screen.getByTestId('agent-avatar-preview').querySelector('img');
+    expect(previewImg?.getAttribute('src')).toBe(DEFAULT_AGENT_AVATAR_URL);
+    expect(screen.getByTestId('agent-avatar-change-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-avatar-input')).not.toBeInTheDocument();
+  });
+
+  it('更换头像：选图→裁剪→上传 COS→保存提交新头像 URL 并支持恢复默认', async () => {
+    const customUrl = 'https://cos.example.com/uploads/202612/custom-avatar.jpg';
+    mUpdate.mockResolvedValue({ ...agentFixture, avatar: customUrl });
+    const user = userEvent.setup();
+
+    renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
+    await screen.findByText(authMeFixture.displayName);
+
+    const input = await screen.findByTestId('agent-avatar-file-input');
+    fireEvent.change(input, {
+      target: { files: [new File(['fake-png'], 'avatar.png', { type: 'image/png' })] },
+    });
+    expect(await screen.findByTestId('mock-cropper')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'mock-crop-ok' }));
+    await waitFor(() => expect(mUploadImg).toHaveBeenCalledTimes(1));
+    expect(mUploadImg.mock.calls[0][0].get('file')).toBeInstanceOf(Blob);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('agent-avatar-preview').querySelector('img')?.getAttribute('src')).toBe(customUrl);
+    });
+    expect(screen.getByTestId('agent-avatar-reset-btn')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => {
+      expect(mUpdate).toHaveBeenCalledWith(
+        agentFixture.id,
+        expect.objectContaining({ avatar: customUrl }),
+      );
+    });
+
+    await user.click(screen.getByTestId('agent-avatar-reset-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('agent-avatar-preview').querySelector('img')?.getAttribute('src')).toBe(
+        DEFAULT_AGENT_AVATAR_URL,
+      );
+    });
+    expect(screen.queryByTestId('agent-avatar-reset-btn')).not.toBeInTheDocument();
   });
 });

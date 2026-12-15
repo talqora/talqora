@@ -1,6 +1,6 @@
 import { useSelector } from 'react-redux';
 import layoutStyle from './style.module.scss';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
 import SettingView from '@/views/settingView';
 import type { RootState } from '@/store/rootStore';
@@ -12,7 +12,6 @@ import ConferenceModal from '@/globalComponents/conferenceModal';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
 import { useLang } from '@/i18n';
-import ProfileCard from '@/globalComponents/profileCard';
 import PopoverMenu from '@/globalComponents/popoverMenu';
 
 function Layout() {
@@ -20,8 +19,9 @@ function Layout() {
     const { t } = useLang();
     const handleLogout = useLogout();
     const { pathname } = useLocation();
-    // 进入具体会话(/chat/:id)时,移动端隐藏底部 Tab 栏,聊天页全屏(微信交互)
-    const inChatDetail = /^\/chat\/.+/.test(pathname);
+    const navigate = useNavigate();
+    // 进入具体会话(/chat/:id)或用户详情页(/profile/:id)时,移动端隐藏底部 Tab 栏,全屏展示
+    const inChatDetail = /^\/(chat\/.+|profile\/.+)/.test(pathname);
     useGlobalMessageListener(); // 全局消息监听
     useAppResync(); // 回前台重同步:后台挂起后消息/来电的恢复(探测→重连+Resume→resync)
     // 导航栏选项列表(桌面竖栏 / 移动底栏共用)
@@ -61,9 +61,6 @@ function Layout() {
     const menuRef = useRef<HTMLDivElement>(null);
     // 设置中心
     const [settingVisible, setSettingVisible] = useState(false);
-    // 个人信息浮层(点头像弹出)
-    const [profileVisible, setProfileVisible] = useState(false);
-    const profileRef = useRef<HTMLDivElement>(null);
     // 点击外部关闭
     useEffect(() => {
         if (!menuVisible) return;
@@ -78,18 +75,6 @@ function Layout() {
         };
     }, [menuVisible]);
 
-    // 点击外部关闭个人信息浮层
-    useEffect(() => {
-        if (!profileVisible) return;
-        const handleClickOutside = (event: MouseEvent) => {
-            if (profileRef.current && !profileRef.current.contains(event.target as Node)) setProfileVisible(false);
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-        };
-    }, [profileVisible]);
-
     // 关闭设置中心(给子组件)
     const handleCloseSetting = () => {
         setSettingVisible(false);
@@ -103,9 +88,21 @@ function Layout() {
     const handleMenu = () => {
         setMenuVisible(!menuVisible);
     };
-    // 点击头像 → 弹出个人信息浮层
+    // 点击头像 → 进入本人详情页
     const handleProfile = () => {
-        setProfileVisible(!profileVisible);
+        setMenuVisible(false);
+        navigate(`/profile/${user.id}`, {
+            state: {
+                userId: user.id,
+                username: user.username,
+                nickname: user.nickname || null,
+                avatar: user.avatar || null,
+                gender: user.gender || null,
+                bio: user.bio || null,
+                type: 'user',
+                fromPath: pathname,
+            },
+        });
     };
     // 菜单选项
     const menuItems = [
@@ -130,20 +127,6 @@ function Layout() {
                 <div className={layoutStyle.left_nav_item_avatar} onClick={handleProfile}>
                         <img src={user.avatar ? buildServerUrl(user.avatar) : defaultAvatar} alt="" />
                 </div>
-                {/* 个人信息浮层:自己的资料卡(只读;设置/退出走左下角菜单) */}
-                {profileVisible && (
-                    <div className={layoutStyle.profile_anchor} ref={profileRef}>
-                        <ProfileCard
-                            avatar={user.avatar ? buildServerUrl(user.avatar) : ''}
-                            name={user.nickname || user.username}
-                            rows={[
-                                { label: t('profile.wxid'), value: String(user.id) },
-                                ...(user.email ? [{ label: t('profile.email'), value: user.email }] : []),
-                            ]}
-                            actions={[]}
-                        />
-                    </div>
-                )}
                 {/* 选项 */}
                 {
                     itemList.map(item => {

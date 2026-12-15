@@ -2,7 +2,7 @@
 //
 // 覆盖:
 //   1) UI 注册 A / API 注册 B 并登录,API 建群(指定 memberIds);
-//   2) /agent 面板 UI 创建 Agent(名称 + 要求命令里带唯一敏感标记),等待状态 active;
+//   2) /agent 面板 UI 创建 Agent(卡片式布局 + COS 默认头像 + 选图裁剪上传;名称/要求带唯一敏感标记),等待状态 active;
 //   3) 添加文本知识(含独特事实)等待就绪;上传临时 txt 知识文档并等待 ready;
 //   4) 群聊打开群资料面板 → 「邀请 Agent」弹窗邀请 → 成员网格出现 Agent;
 //   5) 群内 @Agent 提问文本知识 → 收到真实回复且包含独特事实;
@@ -18,6 +18,7 @@
 // 截图 /tmp/chat-e2e-shots/17-*.png
 import { execSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -275,10 +276,55 @@ try {
 
   await pageA.locator('[data-testid="agent-new-btn"]').first().click();
   await pageA.locator('[data-testid="agent-editor"]').waitFor({ state: 'visible', timeout: 8000 });
+  // 布局与默认头像：基础资料/行为要求卡片 + COS 默认头像
+  const defaultAvatarSrc = await pageA
+    .locator('[data-testid="agent-avatar-preview"] img')
+    .first()
+    .getAttribute('src')
+    .catch(() => '');
+  const layoutReady =
+    (await pageA.locator('[data-testid="agent-basic-card"]').isVisible().catch(() => false))
+    && (await pageA.locator('[data-testid="agent-behavior-card"]').isVisible().catch(() => false))
+    && (await pageA.locator('[data-testid="agent-avatar-change-btn"]').isVisible().catch(() => false));
+  ok(
+    'Agent 面板采用卡片式布局且新 Agent 默认展示 COS 生成头像',
+    layoutReady && Boolean(defaultAvatarSrc) && defaultAvatarSrc.includes('/static/agent/default-avatar.jpg'),
+    `layout=${layoutReady}, src=${defaultAvatarSrc}`,
+  );
+
+  // 头像配置：与设置中心一致，本地选图 → 裁剪 → 上传 COS
+  const avatarUploadFile = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../src/assets/images/agentDefaultAvatar.jpg',
+  );
+  await pageA.locator('[data-testid="agent-avatar-file-input"]').setInputFiles(avatarUploadFile);
+  await pageA.locator('.ant-modal').waitFor({ state: 'visible', timeout: 8000 });
+  await sleep(900);
+  await pageA.locator('.ant-modal .ant-btn-primary').last().click();
+  let uploadedAvatarUrl = '';
+  for (let i = 0; i < 20; i++) {
+    const src = await pageA
+      .locator('[data-testid="agent-avatar-preview"] img')
+      .first()
+      .getAttribute('src')
+      .catch(() => '');
+    if (src && src.includes('/uploads/')) {
+      uploadedAvatarUrl = src;
+      break;
+    }
+    await sleep(500);
+  }
+  ok(
+    '头像选择后打开裁剪弹窗并上传到 COS（预览切换为上传地址）',
+    Boolean(uploadedAvatarUrl) && uploadedAvatarUrl !== defaultAvatarSrc,
+    uploadedAvatarUrl,
+  );
+  await pageA.locator('[data-testid="agent-avatar-reset-btn"]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+
   await pageA.locator('[data-testid="agent-name-input"]').fill(agentName);
-  await pageA.locator('[data-testid="agent-avatar-input"]').fill('🤖');
   await pageA.locator('[data-testid="agent-description-input"]').fill('群内知识问答助手');
   await pageA.locator('[data-testid="agent-instructions-input"]').fill(instructions);
+  await pageA.screenshot({ path: SHOTS + '/17-agent-editor-layout.png' });
   await pageA.locator('[data-testid="agent-save-btn"]').click();
   await sleep(2500);
 
@@ -442,6 +488,18 @@ try {
     await sleep(1000);
   }
   ok('邀请后群成员网格出现 Agent', memberSeen);
+  const groupBotAvatar = await pageA
+    .locator('[data-testid="group-member-cell"][data-type="bot"]')
+    .filter({ hasText: agentName })
+    .locator('img')
+    .first()
+    .getAttribute('src')
+    .catch(() => '');
+  ok(
+    '群成员网格中的 Agent 使用上传后的自定义头像',
+    Boolean(uploadedAvatarUrl) && groupBotAvatar === uploadedAvatarUrl,
+    `group=${groupBotAvatar || 'none'}`,
+  );
 
   const gaRes = await api(pageA, `/group/agents?groupId=${gid}`);
   const gaList = Array.isArray(gaRes.body?.data) ? gaRes.body.data : [];

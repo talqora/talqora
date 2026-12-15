@@ -117,6 +117,15 @@
 .cell {
   position: relative;
 }
+.memberClickable {
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background $dur-fast ease;
+
+  &:hover {
+    background: var(--hover);
+  }
+}
 .emojiAvatar {
   width: 44px;
   height: 44px;

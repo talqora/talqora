@@ -25,11 +25,6 @@
     }
 }
 
-.friend_card {
-    position: fixed;
-    z-index: 1100;
-}
-
 // 左侧
 .chat_view_left {
     width: $wc-list-w;
@@ -202,14 +197,6 @@
         }
         .self_msg { flex-direction: row-reverse; }
         .other_msg { flex-direction: row; }
-        .msg_avatar {
-            width: $wc-avatar-msg;
-            height: $wc-avatar-msg;
-            border-radius: 4px;
-            object-fit: cover;
-            flex-shrink: 0;
-            cursor: pointer;
-        }
         // 气泡本体已统一到共享 MessageBubble(globalComponents/messageBubble),
         // 此处不再自写气泡样式,避免两处漂移。
 
@@ -372,12 +359,6 @@
     // 移动端微信头部只有一个 ⋯,语音/视频通话收进 ＋ 面板
     .header_icon {
         display: none;
-    }
-    // 好友资料卡:JS 按头像位置内联定位,移动端窄屏改为水平居中避免溢出
-    .friend_card {
-        left: 50% !important;
-        right: auto;
-        transform: translateX(-50%);
     }
 }
 

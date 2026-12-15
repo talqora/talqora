@@ -1,20 +1,23 @@
-// Agent 编辑器:基础信息(名称/头像/简介)+ 要求(instructions 多行 + 字数)
-// + 状态展示(含 pending 刷新)+ 知识库面板 + 保存/删除。
+// Agent 编辑器：基础资料（头像上传/裁剪、名称、简介）+ 行为要求 + 知识库概览 + 保存/启停/删除。
+// 头像配置复用设置中心链路：选择本地图片 → CropperModal 1:1 裁剪 → /user/uploads/uploadImg 上传 COS。
 
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { Image as AntdImage } from 'antd';
 import { useLang } from '@/i18n';
 import { useToast } from '@/globalComponents/toast';
+import CropperModal from '@/globalComponents/cropperModal/cropperModal';
+import ConfirmDialog from '@/globalComponents/confirmDialog';
+import { uploadImg } from '@/globalApi/uploadApi';
+import { AGENT_AVATAR_FALLBACK, DEFAULT_AGENT_AVATAR_URL, resolveAgentAvatar } from '@/utils/agentAvatar';
 import { createAgent, deleteAgent, disableAgent, enableAgent, updateAgent } from './api';
 import type { Agent } from './type';
-import AgentAvatar from './AgentAvatar';
 import KnowledgeSummary from './KnowledgeSummary';
-import ConfirmDialog from '@/globalComponents/confirmDialog';
 import styles from './style.module.scss';
 
 const MAX_NAME = 32;
 const MAX_DESCRIPTION = 500;
-const MAX_AVATAR = 255;
 const MAX_INSTRUCTIONS = 4000;
+const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 
 interface Props {
   agent?: Agent;
@@ -39,15 +42,72 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
   const isCreate = !agent;
 
   const [name, setName] = useState(agent?.name ?? '');
-  const [avatar, setAvatar] = useState(agent?.avatar ?? '');
+  const [avatar, setAvatar] = useState(() => resolveAgentAvatar(agent?.avatar));
   const [description, setDescription] = useState(agent?.description ?? '');
   const [instructions, setInstructions] = useState(agent?.instructions ?? '');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [confirmAction, setConfirmAction] = useState<'delete' | 'disable' | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [rawImage, setRawImage] = useState('');
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  const openAvatarPicker = () => {
+    if (avatarUploading || saving || deleting) return;
+    avatarInputRef.current?.click();
+  };
+
+  const handleAvatarFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // 允许连续选择同一个文件（重置 input 值）
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|jpg)$/i.test(file.type)) {
+      toast.err(t('agent.basicInfo.avatarTypeInvalid'));
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      toast.err(t('agent.basicInfo.avatarSizeExceeded'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setRawImage(String(ev.target?.result ?? ''));
+      setCropOpen(true);
+    };
+    reader.onerror = () => toast.err(t('agent.basicInfo.avatarReadFail'));
+    reader.readAsDataURL(file);
+  };
+
+  const handleAvatarCropOk = async (croppedBlob: Blob) => {
+    setCropOpen(false);
+    setAvatarUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', croppedBlob, 'agent-avatar.jpg');
+      const res = await uploadImg(formData);
+      const url = res.data?.url?.trim();
+      if (!url) {
+        toast.err(t('agent.basicInfo.avatarUploadMissingUrl'));
+        return;
+      }
+      setAvatar(url);
+      toast.ok(t('agent.basicInfo.avatarUploaded'));
+    } catch (e) {
+      toast.err(`${t('agent.basicInfo.avatarUploadFail')}: ${errText(e)}`);
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const handleResetAvatar = () => {
+    if (avatarUploading) return;
+    setAvatar(DEFAULT_AGENT_AVATAR_URL);
+  };
 
   const handleSave = async () => {
     if (saving) return;
@@ -61,7 +121,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
       const trimmedInstructions = instructions.trim();
       const payload = {
         name: trimmedName,
-        avatar: avatar.trim(),
+        avatar: resolveAgentAvatar(avatar),
         description: description.trim(),
         instructions: trimmedInstructions,
       };
@@ -69,7 +129,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
         ? await createAgent(payload)
         : await updateAgent(agent!.id, payload);
       setName(saved.name ?? trimmedName);
-      setAvatar(saved.avatar ?? '');
+      setAvatar(resolveAgentAvatar(saved.avatar));
       setDescription(saved.description ?? '');
       setInstructions(saved.instructions ?? trimmedInstructions);
       onSaved(saved);
@@ -122,27 +182,32 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
   };
 
   const status = agent?.status ?? '';
+  const title = isCreate
+    ? (name.trim() || t('agent.newAgent'))
+    : (name.trim() || agent?.name || t('agent.untitled'));
+  const isDefaultAvatar = avatar === DEFAULT_AGENT_AVATAR_URL;
 
   return (
     <div className={styles.editor} data-testid="agent-editor">
-      <div className={styles.editorHeader}>
-        <div className={styles.editorTitleRow}>
-          <AgentAvatar avatar={avatar || agent?.avatar} size="lg" />
-          <div className={styles.editorTitleWrap}>
-            <div className={styles.editorTitle}>
-              {isCreate ? t('agent.newAgent') : (agent?.name || t('agent.untitled'))}
-            </div>
+      <header className={styles.editorHeader}>
+        <div className={styles.editorHeaderMain}>
+          <div className={styles.editorTitleRow}>
+            <span className={styles.editorTitle}>{title}</span>
             {!isCreate && (
-              <div className={styles.editorMeta}>
-                <span className={`${styles.statusPill} ${styles[`status_${status}`] ?? ''}`}>
-                  {t(statusLabelKey(status))}
-                </span>
-                {agent?.bizUserId ? (
-                  <span className={styles.metaText}>
-                    {t('agent.bizUserId')}: {agent.bizUserId}
-                  </span>
-                ) : null}
-              </div>
+              <span className={`${styles.statusPill} ${styles[`status_${status}`] ?? ''}`}>
+                {t(statusLabelKey(status))}
+              </span>
+            )}
+          </div>
+          <div className={styles.editorMeta}>
+            {!isCreate && agent?.bizUserId ? (
+              <span className={styles.metaText}>
+                {t('agent.bizUserId')}: {agent.bizUserId}
+              </span>
+            ) : (
+              <span className={styles.metaText}>
+                {t(isCreate ? 'agent.createSubtitle' : 'agent.editorSubtitle')}
+              </span>
             )}
           </div>
         </div>
@@ -175,98 +240,163 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
             type="button"
             className={styles.primaryBtn}
             onClick={() => void handleSave()}
-            disabled={saving || deleting || toggling}
+            disabled={saving || deleting || toggling || avatarUploading}
             data-testid="agent-save-btn"
           >
             {saving ? t('common.submitting') : t(isCreate ? 'agent.create' : 'agent.save')}
           </button>
         </div>
-      </div>
-
-      {!isCreate && status === 'pending' && (
-        <div className={styles.notice}>
-          <span>{t('agent.pendingHint')}</span>
-          {onRefresh && (
-            <button
-              type="button"
-              className={styles.linkBtn}
-              onClick={onRefresh}
-              data-testid="agent-refresh-btn"
-            >
-              {t('agent.refresh')}
-            </button>
-          )}
-        </div>
-      )}
-
-      {!isCreate && status === 'disabled' && (
-        <div className={styles.notice}>{t('agent.disabledHint')}</div>
-      )}
+      </header>
 
       <div className={styles.editorBody}>
-        <div className={styles.formGrid}>
-          <label className={styles.field}>
-            <span className={styles.label}>
-              {t('agent.name')} <em className={styles.required}>*</em>
-            </span>
-            <input
-              className={styles.input}
-              value={name}
-              maxLength={MAX_NAME}
-              placeholder={t('agent.namePlaceholder')}
-              onChange={(e) => setName(e.target.value)}
-              data-testid="agent-name-input"
-            />
-            <span className={styles.charCount}>{name.length}/{MAX_NAME}</span>
-          </label>
+        <div className={styles.editorContent}>
+          {!isCreate && status === 'pending' && (
+            <div className={styles.notice}>
+              <span>{t('agent.pendingHint')}</span>
+              {onRefresh && (
+                <button
+                  type="button"
+                  className={styles.linkBtn}
+                  onClick={onRefresh}
+                  data-testid="agent-refresh-btn"
+                >
+                  {t('agent.refresh')}
+                </button>
+              )}
+            </div>
+          )}
 
-          <label className={styles.field}>
-            <span className={styles.label}>{t('agent.avatar')}</span>
-            <input
-              className={styles.input}
-              value={avatar}
-              maxLength={MAX_AVATAR}
-              placeholder={t('agent.avatarPlaceholder')}
-              onChange={(e) => setAvatar(e.target.value)}
-              data-testid="agent-avatar-input"
-            />
-          </label>
+          {!isCreate && status === 'disabled' && (
+            <div className={styles.notice}>{t('agent.disabledHint')}</div>
+          )}
 
-          <label className={styles.field}>
-            <span className={styles.label}>{t('agent.description')}</span>
-            <input
-              className={styles.input}
-              value={description}
-              maxLength={MAX_DESCRIPTION}
-              placeholder={t('agent.descriptionPlaceholder')}
-              onChange={(e) => setDescription(e.target.value)}
-              data-testid="agent-description-input"
-            />
-          </label>
+          <section className={styles.editorCard} data-testid="agent-basic-card">
+            <div className={styles.cardHead}>
+              <div className={styles.sectionTitle}>{t('agent.basicInfo.title')}</div>
+              <div className={styles.sectionDesc}>{t('agent.basicInfo.desc')}</div>
+            </div>
+            <div className={styles.profileBody}>
+              <div className={styles.avatarEditor}>
+                <div
+                  className={`${styles.avatarPreviewWrap} ${avatarUploading ? styles.avatarUploading : ''}`}
+                  data-testid="agent-avatar-preview"
+                >
+                  <AntdImage
+                    width={88}
+                    height={88}
+                    src={avatar}
+                    fallback={AGENT_AVATAR_FALLBACK}
+                    preview={{ mask: <span>{t('agent.basicInfo.preview')}</span> }}
+                    className={styles.avatarPreview}
+                  />
+                </div>
+                <input
+                  ref={avatarInputRef}
+                  className={styles.hiddenInput}
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  onChange={handleAvatarFileChange}
+                  data-testid="agent-avatar-file-input"
+                />
+                <button
+                  type="button"
+                  className={styles.avatarChangeBtn}
+                  onClick={openAvatarPicker}
+                  disabled={avatarUploading || saving || deleting}
+                  data-testid="agent-avatar-change-btn"
+                >
+                  {avatarUploading ? t('agent.basicInfo.uploading') : t('agent.basicInfo.change')}
+                </button>
+                {!isDefaultAvatar && (
+                  <button
+                    type="button"
+                    className={styles.avatarResetBtn}
+                    onClick={handleResetAvatar}
+                    disabled={avatarUploading}
+                    data-testid="agent-avatar-reset-btn"
+                  >
+                    {t('agent.basicInfo.reset')}
+                  </button>
+                )}
+                <div className={styles.avatarHint}>{t('agent.basicInfo.hint')}</div>
+              </div>
+              <div className={styles.profileFields}>
+                <label className={styles.field}>
+                  <span className={styles.label}>
+                    {t('agent.name')} <em className={styles.required}>*</em>
+                  </span>
+                  <input
+                    className={styles.input}
+                    value={name}
+                    maxLength={MAX_NAME}
+                    placeholder={t('agent.namePlaceholder')}
+                    onChange={(e) => setName(e.target.value)}
+                    data-testid="agent-name-input"
+                  />
+                  <span className={styles.charCount}>{name.length}/{MAX_NAME}</span>
+                </label>
+                <label className={styles.field}>
+                  <span className={styles.label}>{t('agent.description')}</span>
+                  <input
+                    className={styles.input}
+                    value={description}
+                    maxLength={MAX_DESCRIPTION}
+                    placeholder={t('agent.descriptionPlaceholder')}
+                    onChange={(e) => setDescription(e.target.value)}
+                    data-testid="agent-description-input"
+                  />
+                  <span className={styles.charCount}>{description.length}/{MAX_DESCRIPTION}</span>
+                </label>
+              </div>
+            </div>
+          </section>
 
-          <label className={styles.field}>
-            <span className={styles.label}>{t('agent.instructions')}</span>
-            <textarea
-              className={styles.textarea}
-              value={instructions}
-              maxLength={MAX_INSTRUCTIONS}
-              rows={6}
-              placeholder={t('agent.instructionsPlaceholder')}
-              onChange={(e) => setInstructions(e.target.value)}
-              data-testid="agent-instructions-input"
-            />
-            <span className={styles.charCount}>
-              {instructions.length}/{MAX_INSTRUCTIONS}
-            </span>
-          </label>
+          <section className={styles.editorCard} data-testid="agent-behavior-card">
+            <div className={styles.cardHead}>
+              <div className={styles.sectionTitle}>{t('agent.behavior.title')}</div>
+              <div className={styles.sectionDesc}>{t('agent.behavior.desc')}</div>
+            </div>
+            <label className={styles.field}>
+              <span className={styles.label}>{t('agent.instructions')}</span>
+              <textarea
+                className={styles.textarea}
+                value={instructions}
+                maxLength={MAX_INSTRUCTIONS}
+                rows={7}
+                placeholder={t('agent.instructionsPlaceholder')}
+                onChange={(e) => setInstructions(e.target.value)}
+                data-testid="agent-instructions-input"
+              />
+              <span className={styles.charCount}>
+                {instructions.length}/{MAX_INSTRUCTIONS}
+              </span>
+            </label>
+          </section>
+
+          {isCreate ? (
+            <section className={`${styles.editorCard} ${styles.knowledgeIntro}`} data-testid="agent-knowledge-card">
+              <div className={styles.summaryIcon}>
+                <i className="iconfont icon-folder" />
+              </div>
+              <div className={styles.knowledgeIntroText}>
+                <div className={styles.sectionTitle}>{t('agent.knowledge.title')}</div>
+                <div className={styles.sectionDesc}>{t('agent.knowledgeAfterCreate')}</div>
+              </div>
+            </section>
+          ) : (
+            <KnowledgeSummary agent={agent!} />
+          )}
         </div>
-
-        {isCreate ? (
-          <div className={styles.mutedText}>{t('agent.knowledgeAfterCreate')}</div>
-        ) : (
-          <KnowledgeSummary agent={agent!} />
-        )}
       </div>
+
+      <CropperModal
+        open={cropOpen}
+        image={rawImage}
+        onCancel={() => {
+          if (!avatarUploading) setCropOpen(false);
+        }}
+        onOk={(blob) => void handleAvatarCropOk(blob)}
+      />
 
       <ConfirmDialog
         open={confirmAction === 'delete'}

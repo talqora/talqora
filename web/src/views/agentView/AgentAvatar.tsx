@@ -1,27 +1,27 @@
-import { buildServerUrl } from '@/utils/runtime';
+import { useState } from 'react';
+import { AGENT_AVATAR_FALLBACK, resolveAgentAvatar } from '@/utils/agentAvatar';
 import styles from './style.module.scss';
 
 interface Props {
   avatar?: string | null;
   size?: 'sm' | 'lg';
+  className?: string;
 }
 
-const URL_PATTERN = /^(https?:\/\/|\/|data:)/i;
-
-// Agent 头像:支持 emoji 文本或图片 URL/路径;空值回退机器人图标。
-function AgentAvatar({ avatar, size = 'sm' }: Props) {
-  const text = (avatar ?? '').trim();
-  const cls = `${styles.avatar} ${size === 'lg' ? styles.avatarLg : styles.avatarSm}`;
-  if (text && URL_PATTERN.test(text)) {
-    const src = /^https?:\/\//i.test(text) ? text : buildServerUrl(text);
-    return <img className={`${cls} ${styles.avatarImg}`} src={src} alt="" />;
-  }
-  if (text) {
-    return <span className={cls}>{text}</span>;
-  }
+// Agent 头像：统一使用图片头像；未配置或旧 emoji 数据回退到 COS 默认头像，加载失败回退本地打包图。
+function AgentAvatar({ avatar, size = 'sm', className = '' }: Props) {
+  const resolved = resolveAgentAvatar(avatar);
+  const [failedSrc, setFailedSrc] = useState('');
+  const src = failedSrc === resolved ? AGENT_AVATAR_FALLBACK : resolved;
+  const cls = `${styles.avatar} ${size === 'lg' ? styles.avatarLg : styles.avatarSm} ${className}`.trim();
   return (
     <span className={cls}>
-      <i className="iconfont icon-robot-fill" />
+      <img
+        className={`${styles.avatarImg} ${styles.avatarPhoto}`}
+        src={src}
+        alt=""
+        onError={() => setFailedSrc(resolved)}
+      />
     </span>
   );
 }

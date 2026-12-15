@@ -7,10 +7,16 @@ interface FriendListResponse {
     friendInfo: Record<number, FriendInfo>;
 }
 
-interface SearchUserResponse {
+export interface SearchedUserInfo extends FriendInfo {
+    id: number;
+    nickname?: string | null;
+    bio?: string | null;
+}
+
+export interface SearchUserResponse {
     exist: boolean;
     isFriend: boolean;
-    friendInfo: FriendInfo & { id: number };
+    friendInfo: SearchedUserInfo;
 }
 
 // 获取好友列表

@@ -60,6 +60,10 @@ const router = createBrowserRouter([
                 lazy: lazyComponent(() => import("@/views/chatView/index.tsx")),
             },
             {
+                path: "profile/:userId",
+                lazy: lazyComponent(() => import("@/views/userDetailView/index.tsx")),
+            },
+            {
                 path: "directory",
                 lazy: lazyComponent(() => import("@/views/directoryView/index.tsx")),
             },

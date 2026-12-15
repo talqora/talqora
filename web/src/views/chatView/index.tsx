@@ -19,6 +19,7 @@ import type { CallUser, CallType } from '@/globalType/call';
 import type { ConfMediaType } from '@/globalType/conference';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
+import { resolveAgentAvatar } from '@/utils/agentAvatar';
 import { compressImage, pickFiles, uploadFile } from '@/utils/upload';
 import ChatComposer, { type ComposerAction, type ChatComposerHandle } from '@/globalComponents/chatComposer';
 import MobileComposer, { type PanelAction } from '@/globalComponents/mobileComposer';
@@ -34,7 +35,7 @@ import {
 } from '@/utils/mention';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n';
-import ProfileCard from '@/globalComponents/profileCard';
+import ChatAvatar, { type ChatAvatarUser } from '@/globalComponents/chatAvatar';
 import { getGroupInfo, type GroupInfo } from '@/globalApi/groupApi';
 import GroupInfoPanel from '@/globalComponents/groupInfoPanel';
 
@@ -55,6 +56,8 @@ function ChatView() {
     const messages = useSelector((state: RootState) => state.chat.globalMessages); //消息列表 注：数据结构为 { [conversationId: string]: Message[] , ... }
     const userId= useSelector((state: RootState) => state.user.id) as number; // 从redux中获取用户id
     const userAvatar = useSelector((state: RootState) => state.user.avatar); // 自己头像(渲染自己消息气泡用)
+    const meUsername = useSelector((state: RootState) => state.user.username);
+    const meNickname = useSelector((state: RootState) => state.user.nickname);
     // 注： RootState 类型是通过 ReturnType<typeof rootStore.getState> 推导出来的。
     // 但 redux-persist 的 persistReducer 会在 state 外层加上一些持久化相关的属性（如 _persist），
     // 导致类型变成 PersistPartial<RootState>，类型推断不再直接有 chat 属性(实际上能获取正确值，但类型推断报错)
@@ -77,9 +80,6 @@ function ChatView() {
     const [callSheetOpen, setCallSheetOpen] = useState(false); // 视频/语音通话选择弹层(移动端)
     const [confSheetOpen, setConfSheetOpen] = useState(false); // 群聊多人会议类型选择弹层
     const chatBodyRef = useRef<HTMLDivElement>(null); // 消息列表的ref，用来实现滚动
-    // 点他人头像弹出的好友资料卡(fixed 定位 + 点击外部关闭)
-    const [friendCard, setFriendCard] = useState<{ friendId: number; top: number; left: number } | null>(null);
-    const friendCardRef = useRef<HTMLDivElement>(null);
     // const inputRef = useRef<HTMLTextAreaElement>(null); // 输入框的ref，用来实现滚动，注：antd组件已实现
     // 从localStorage（应用启动时已从后端中获取最新的会话列表和全局消息存到本地）中获取
     // useEffect(() => {
@@ -225,16 +225,6 @@ function ChatView() {
             if (box) box.scrollTop = box.scrollHeight;
         });
     }, [messages, activeConversation]);
-
-    // 点击外部关闭好友资料卡
-    useEffect(() => {
-        if (!friendCard) return;
-        const onDown = (e: MouseEvent) => {
-            if (friendCardRef.current && !friendCardRef.current.contains(e.target as Node)) setFriendCard(null);
-        };
-        document.addEventListener('mousedown', onDown);
-        return () => document.removeEventListener('mousedown', onDown);
-    }, [friendCard]);
 
     // 发送消息（文本由输入组件传入，草稿态不再驻留本组件）
     const sendMessage = (text: string) => {
@@ -576,22 +566,27 @@ function ChatView() {
         startGroupConference(mediaType);
     };
 
-    // 给指定好友发起通话(语音/视频)
-    const callFriend = (friendId: number, callType: CallType) => {
-        const info = globalFriendInfoList[friendId];
-        if (!info) return;
-        const target: CallUser = {
-            id: friendId,
-            username: info.username,
-            nickname: friendDisplayName(friendId) || info.username,
-            avatar: info.avatar ? buildServerUrl(info.avatar) : defaultAvatar,
-        };
-        initiateCall(target, callType);
-    };
-    // 点他人头像 → 在头像右侧弹出其资料卡
-    const openFriendCard = (friendId: number, e: React.MouseEvent) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        setFriendCard({ friendId, top: Math.min(r.top, window.innerHeight - 280), left: r.right + 8 });
+    // 点击消息头像 → 进入对应用户详情页（私聊/群聊/本人统一入口）
+    const openUserDetail = (
+        user: ChatAvatarUser,
+        extra?: { groupNickname?: string | null },
+    ) => {
+        const inGroup = Boolean(activeConversation && isGroupConv(activeConversation));
+        const friendInfo = !inGroup ? globalFriendInfoList[user.userId] : undefined;
+        navigate(`/profile/${user.userId}`, {
+            state: {
+                userId: user.userId,
+                username: user.username ?? friendInfo?.username,
+                nickname: user.nickname ?? null,
+                avatar: user.avatar ?? friendInfo?.avatar ?? null,
+                gender: friendInfo?.gender ?? null,
+                type: user.type ?? 'user',
+                agentId: user.agentId ?? null,
+                fromConversationId: activeConversation ?? undefined,
+                fromGroupName: inGroup ? groupInfo?.name : undefined,
+                groupNickname: extra?.groupNickname ?? null,
+            },
+        });
     };
 
     // ── 群聊 @ 补全(桌面端) ─────────────────────────────────────────
@@ -795,15 +790,36 @@ function ChatView() {
                                 const isSelf = msg.senderId === userId;
                                 const inGroup = isGroupConv(activeConversation!);
                                 const friendId = parseConversationId(activeConversation!);
-                                // 群聊:头像取「发送者」的(优先群成员信息,非好友也能显示);单聊取会话对方
-                                const peerId = inGroup ? msg.senderId : friendId;
-                                const memberAvatar = inGroup
-                                    ? groupInfo?.members.find((m) => m.userId === msg.senderId)?.avatar
+                                // 群聊取发送者群成员信息；单聊取会话对方；本人取当前登录资料
+                                const senderMember = inGroup
+                                    ? groupInfo?.members.find((m) => m.userId === msg.senderId)
                                     : undefined;
-                                const avatarPath = isSelf
-                                    ? userAvatar
-                                    : (memberAvatar || globalFriendInfoList[peerId]?.avatar);
-                                const avatarSrc = avatarPath ? buildServerUrl(avatarPath) : defaultAvatar;
+                                const senderFriend = !inGroup ? globalFriendInfoList[friendId] : undefined;
+                                const senderIsBot = Boolean(senderMember && isBot(senderMember));
+                                const avatarUser: ChatAvatarUser = isSelf
+                                    ? {
+                                        userId,
+                                        username: meUsername,
+                                        nickname: meNickname,
+                                        avatar: userAvatar,
+                                        type: 'user',
+                                    }
+                                    : senderIsBot
+                                        ? {
+                                            userId: msg.senderId,
+                                            username: senderMember?.username,
+                                            nickname: senderMember?.nickname,
+                                            avatar: senderMember?.avatar,
+                                            type: 'bot',
+                                            agentId: senderMember?.agentId ?? null,
+                                        }
+                                        : {
+                                            userId: msg.senderId,
+                                            username: senderMember?.username ?? senderFriend?.username,
+                                            nickname: senderMember?.nickname ?? null,
+                                            avatar: senderMember?.avatar ?? senderFriend?.avatar ?? null,
+                                            type: 'user',
+                                        };
                                 return (
                                     <div
                                         className={chatViewStyle.msg_item}
@@ -815,11 +831,14 @@ function ChatView() {
                                             <div className={chatViewStyle.time_sep}>{formatMsgTime(msg)}</div>
                                         )}
                                         <div className={isSelf ? chatViewStyle.self_msg : chatViewStyle.other_msg}>
-                                            <img
-                                                className={chatViewStyle.msg_avatar}
-                                                src={avatarSrc}
-                                                alt=""
-                                                onClick={isSelf || inGroup ? undefined : (e) => openFriendCard(friendId, e)}
+                                            <ChatAvatar
+                                                user={avatarUser}
+                                                isSelf={isSelf}
+                                                onClick={(u) =>
+                                                    openUserDetail(u, {
+                                                        groupNickname: senderMember?.nickname ?? null,
+                                                    })
+                                                }
                                             />
                                             <div className={chatViewStyle.msg_main}>
                                                 {isGroupConv(activeConversation!) && !isSelf && (() => {
@@ -914,7 +933,9 @@ function ChatView() {
                                             >
                                                 <img
                                                     className={chatViewStyle.mention_avatar}
-                                                    src={m.avatar ? buildServerUrl(m.avatar) : defaultAvatar}
+                                                    src={isBot(m)
+                                                        ? resolveAgentAvatar(m.avatar)
+                                                        : (m.avatar ? buildServerUrl(m.avatar) : defaultAvatar)}
                                                     alt=""
                                                 />
                                                 <span className={chatViewStyle.mention_name}>
@@ -971,25 +992,6 @@ function ChatView() {
                     { label: t('conference.voiceMeeting'), icon: 'icon-phone', onClick: () => startGroupConference('voice') },
                 ]}
             />
-            {/* 点他人头像弹出的好友资料卡 */}
-            {friendCard && (
-                <div
-                    className={chatViewStyle.friend_card}
-                    style={{ top: friendCard.top, left: friendCard.left }}
-                    ref={friendCardRef}
-                >
-                    <ProfileCard
-                        avatar={globalFriendInfoList[friendCard.friendId]?.avatar ? buildServerUrl(globalFriendInfoList[friendCard.friendId].avatar ?? '') : ''}
-                        name={globalFriendInfoList[friendCard.friendId]?.username || ''}
-                        rows={[{ label: t('profile.wxid'), value: String(friendCard.friendId) }]}
-                        actions={[
-                            { key: 'msg', icon: 'icon-message', label: t('profile.sendMsg'), onClick: () => setFriendCard(null) },
-                            { key: 'voice', icon: 'icon-phone', label: t('profile.voiceCall'), onClick: () => { callFriend(friendCard.friendId, 'voice'); setFriendCard(null); } },
-                            { key: 'video', icon: 'icon-video', label: t('profile.videoCall'), onClick: () => { callFriend(friendCard.friendId, 'video'); setFriendCard(null); } },
-                        ]}
-                    />
-                </div>
-            )}
         </div>
     );
 }

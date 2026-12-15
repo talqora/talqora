@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     getGroupInfo,
     renameGroup,
@@ -8,6 +9,7 @@ import {
     removeGroupAgent,
     type GroupInfo,
     type GroupAgent,
+    type GroupMember,
 } from '@/globalApi/groupApi';
 import { listAgents } from '@/views/agentView/api';
 import { ensureAgentToken } from '@/views/agentView/agentAuth';
@@ -15,6 +17,7 @@ import type { Agent } from '@/views/agentView/type';
 import AddMembersModal from '@/globalComponents/addMembersModal';
 import ConfirmDialog from '@/globalComponents/confirmDialog';
 import { buildServerUrl } from '@/utils/runtime';
+import { resolveAgentAvatar } from '@/utils/agentAvatar';
 import { defaultAvatar } from '@/assets/images';
 import { wsClient } from '@/ws/wsClient';
 import { useLang } from '@/i18n';
@@ -32,6 +35,7 @@ interface Props {
 function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
     const { t } = useLang();
     const toast = useToast();
+    const navigate = useNavigate();
     const [info, setInfo] = useState<GroupInfo | null>(null);
     const [keyword, setKeyword] = useState('');
     const [editing, setEditing] = useState(false);
@@ -92,12 +96,6 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
     const myAgentIds = new Set(myAgents.map((a) => a.id));
     const groupAgentIds = new Set(groupAgents.map((a) => a.agentId));
 
-    const agentAvatarSrc = (avatar?: string | null): string | null => {
-        const text = (avatar ?? '').trim();
-        if (!/^(https?:\/\/|\/|data:)/i.test(text)) return null;
-        return /^https?:\/\//i.test(text) ? text : buildServerUrl(text);
-    };
-
     const openInvite = () => {
         setInviteOpen(true);
         reloadMyAgents();
@@ -144,7 +142,27 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
         return myAgentIds.has(agent.agentId);
     };
 
-    const renderMemberAvatar = (avatar?: string | null) => {
+    const openMemberDetail = (m: GroupMember) => {
+        const conversationId = `group_${groupId}`;
+        navigate(`/profile/${m.userId}`, {
+            state: {
+                userId: m.userId,
+                username: m.username,
+                nickname: m.nickname ?? null,
+                avatar: m.avatar ?? null,
+                type: m.type ?? 'user',
+                agentId: m.agentId ?? null,
+                fromConversationId: conversationId,
+                fromGroupName: info?.name,
+                groupNickname: m.nickname ?? null,
+            },
+        });
+    };
+
+    const renderMemberAvatar = (avatar?: string | null, isBotMember = false) => {
+        if (isBotMember) {
+            return <img src={resolveAgentAvatar(avatar)} alt="" />;
+        }
         const text = (avatar ?? '').trim();
         if (text && /^(https?:\/\/|\/|data:)/i.test(text)) {
             const src = /^https?:\/\//i.test(text) ? text : buildServerUrl(text);
@@ -205,13 +223,14 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
             <div className={styles.grid}>
                 {members.map((m) => (
                     <div
-                        className={styles.cell}
+                        className={`${styles.cell} ${styles.memberClickable}`}
                         key={m.userId}
                         title={m.nickname || m.username}
                         data-testid="group-member-cell"
                         data-type={m.type ?? 'user'}
+                        onClick={() => openMemberDetail(m)}
                     >
-                        {renderMemberAvatar(m.avatar)}
+                        {renderMemberAvatar(m.avatar, m.type === 'bot')}
                         <span>{m.nickname || m.username}</span>
                         {m.type === 'bot' && <em className={styles.botTag}>{t('group.agent.badge')}</em>}
                     </div>
@@ -311,7 +330,7 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
                             >
                                 <img
                                     className={styles.agentAvatar}
-                                    src={agentAvatarSrc(a.avatar) ?? defaultAvatar}
+                                    src={resolveAgentAvatar(a.avatar)}
                                     alt=""
                                 />
                                 <div className={styles.agentInfo}>
@@ -358,8 +377,6 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
                             <div className={styles.agentList}>
                                 {myAgents.map((a) => {
                                     const inGroup = groupAgentIds.has(a.id);
-                                    const src = agentAvatarSrc(a.avatar);
-                                    const emoji = (a.avatar ?? '').trim();
                                     return (
                                         <div
                                             className={styles.agentItem}
@@ -367,13 +384,11 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
                                             data-testid="agent-invite-row"
                                             data-agent-id={a.id}
                                         >
-                                            {src ? (
-                                                <img className={styles.agentAvatar} src={src} alt="" />
-                                            ) : (
-                                                <div className={styles.agentAvatarFallback}>
-                                                    {emoji ? emoji : <i className="iconfont icon-robot-fill" />}
-                                                </div>
-                                            )}
+                                            <img
+                                                className={styles.agentAvatar}
+                                                src={resolveAgentAvatar(a.avatar)}
+                                                alt=""
+                                            />
                                             <div className={styles.agentInfo}>
                                                 <div className={styles.agentName}>{a.name}</div>
                                                 {a.description ? (

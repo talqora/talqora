@@ -1,14 +1,13 @@
 import directoryViewStyle from './style.module.scss';
 import { useEffect, useRef, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import FriendModal from '@/globalComponents/friendModal';
 import type { RootState } from '@/store/rootStore';
 import DisplayItem from '@/globalComponents/displayItem';
 import SearchHeader from '@/globalComponents/searchHeader';
 import DropdownMenu from '@/globalComponents/dropdownMenu';
 import { searchUser, replyFriendReq, getFriendListPage, getFriendReqsPage, searchFriends, type FriendPage } from '@/globalApi/friendApi';
 import CreateGroupModal from '@/globalComponents/createGroupModal';
-import AddFriendModal from '@/globalComponents/addFriendModal';
+import UserDetailPanel, { type UserDetailSeed } from '@/globalComponents/userDetail';
 import { setFriendReqStatus } from '@/store/friendStore';
 import { wsClient } from '@/ws/wsClient';
 import { addGlobalFriend, addGlobalFriendInfo } from '@/store/chatStore';
@@ -42,8 +41,8 @@ const mapFriendRows = (d?: FriendPage): ContactRow[] => {
 function DirectoryView() {
     const { t } = useLang();
     const [activeFriend, setActiveFriend] = useState<{ friendId: number, remark: string | null } | null>(null);
-    // 新朋友里选中的请求:已同意 → 走好友面板;未同意 → 走「陌生人」面板
-    const [activeReq, setActiveReq] = useState<{ key: number; id?: number; status: string; username?: string; avatar?: string } | null>(null);
+    // 新朋友里选中的请求/搜索到的用户：统一交给详情面板按好友关系渲染
+    const [activeReq, setActiveReq] = useState<{ key: number; id?: number; status: string; username?: string; avatar?: string; gender?: string } | null>(null);
     const globalFriendList = useSelector((state: RootState) => state.chat.globalFriendList);
     const globalFriendInfoList = useSelector((state: RootState) => state.chat.globalFriendInfoList);
     const globalFriendReqList = useSelector((state: RootState) => state.friendReq);
@@ -56,8 +55,8 @@ function DirectoryView() {
         setActiveReq(null);
         setActiveFriend(friend);
     }
-    // 点击「新朋友」里的某条请求:已是好友就复用好友面板,否则展示陌生人资料 + 添加到通讯录
-    const handleReqClick = (r: { key: number; status: string; username?: string; avatar?: string }) => {
+    // 点击「新朋友」里的某条请求:详情页会按好友关系显示通过验证/拒绝/好友操作
+    const handleReqClick = (r: { key: number; status: string; username?: string; avatar?: string; gender?: string }) => {
         // 无论哪种状态都记 activeReq:高亮落在「新朋友」这一行,不要串到下面联系人里的同名项
         setActiveReq(r);
         setIsCheckingFriendReq(false);
@@ -80,9 +79,6 @@ function DirectoryView() {
         setIsAddingFriend(!isAddingFriend);
     }
     // 点击展示卡片搜索
-    const [showAddFriendModal, setShowAddFriendModal] = useState(false);
-    const addFriendModalRef = useRef<HTMLDivElement>(null); // 绑定组件 
-    const [friendInfo, setFriendInfo] = useState<{id: number, username: string, avatar: string, gender: string}>();
     const [hasResult, setHasResult] = useState(true);
     const handleClickSearchFriend = async () => {
         if(isCheckingFriendReq) setIsCheckingFriendReq(false);
@@ -91,20 +87,21 @@ function DirectoryView() {
         const searchResult = res.data;
         if (!searchResult) return;
         if(searchResult.exist) {
+            const info = searchResult.friendInfo;
             if(searchResult.isFriend) {
                 // 用户存在且是好友
-                setActiveFriend({ friendId: searchResult.friendInfo.id, remark: globalFriendList[searchResult.friendInfo.id] || null });
+                setActiveReq(null);
+                setActiveFriend({ friendId: info.id, remark: globalFriendList[info.id] || null });
             } else {
-                // 用户存在且不是好友
-                setShowAddFriendModal(true);
-                if (searchResult.friendInfo) {
-                    setFriendInfo({
-                        id: searchResult.friendInfo.id,
-                        username: searchResult.friendInfo.username,
-                        avatar: searchResult.friendInfo.avatar ?? '',
-                        gender: searchResult.friendInfo.gender ?? '',
-                    });
-                }
+                // 用户存在且不是好友：打开统一详情页展示「添加到通讯录」
+                setActiveFriend(null);
+                setActiveReq({
+                    key: info.id,
+                    username: info.username,
+                    avatar: info.avatar ?? '',
+                    gender: info.gender ?? undefined,
+                    status: 'stranger',
+                });
             }
         } else {
             // 用户不存在
@@ -144,20 +141,6 @@ function DirectoryView() {
             }
         })
     }
-    // 监听全局点击事件
-    useEffect(() => {
-        if (!showAddFriendModal) return;
-        function handleClick(event: MouseEvent) {
-          if (
-            addFriendModalRef.current &&
-            !addFriendModalRef.current.contains(event.target as Node)
-          ) {
-            setShowAddFriendModal(false);
-          }
-        }
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [showAddFriendModal]);
     // 监听搜索值（为零时修改hasResult）
     useEffect(() => {
         if(searchValue.length < 1) {
@@ -348,17 +331,6 @@ function DirectoryView() {
                                     content={searchValue}
                                     handleClick={handleClickSearchFriend}
                                 />
-                                {/* 添加好友弹窗 */}
-                                {showAddFriendModal && (
-                                    <AddFriendModal
-                                        ref={addFriendModalRef}
-                                        avatar={friendInfo?.avatar ? buildServerUrl(friendInfo.avatar) : defaultAvatar}
-                                        username={friendInfo?.username as string}
-                                        wxid={friendInfo?.id.toString() as string}
-                                        region={t('directory.region')}
-                                        gender={friendInfo?.gender as string}
-                                    />
-                                )}
                             </div>
                         ) 
                         : (
@@ -450,43 +422,47 @@ function DirectoryView() {
                     }
                 </div>
             </div>
-            {/* 右侧 */}
+            {/* 右侧：统一用户详情面板（好友/陌生人/新朋友请求按关系展示） */}
             <div className={directoryViewStyle.right}>
                 {/* 移动端返回按钮:回到通讯录列表(桌面端 CSS 隐藏) */}
                 <i
                     className={directoryViewStyle.back_btn}
-                    onClick={() => { setActiveFriend(null); setIsCheckingFriendReq(false); }}
+                    onClick={() => { setActiveFriend(null); setActiveReq(null); setIsCheckingFriendReq(false); }}
                 />
-                {/* 新朋友里选中的「非好友」:陌生人资料 + 添加到通讯录 */}
-                {activeReq && !activeFriend && (
-                    <AddFriendModal
-                        inline
-                        avatar={activeReq.avatar ? buildServerUrl(activeReq.avatar) : defaultAvatar}
-                        username={activeReq.username ?? ''}
-                        wxid={String(activeReq.key)}
-                        region={t('directory.region')}
-                        gender={(globalFriendInfoList[activeReq.key]?.gender as string) ?? ''}
-                    />
-                )}
                 {/* 空态:微信右侧是淡色 Logo 水印,而不是一片空白 */}
                 {!activeFriend && !activeReq && !isCheckingFriendReq && (
                     <div className={directoryViewStyle.empty_state}>
                         <i className="iconfont icon-message-fill" />
                     </div>
                 )}
-                {/* 好友信息 */}
-                {activeFriend && (
-                    <FriendModal
-                        avatar={globalFriendInfoList[activeFriend?.friendId as number]?.avatar
-                            ? buildServerUrl(globalFriendInfoList[activeFriend?.friendId as number].avatar ?? '')
-                            : defaultAvatar}
-                        username={globalFriendInfoList[activeFriend?.friendId as number]?.username}
-                        wxid={activeFriend?.friendId.toString() as string}
-                        region={t('directory.region')}
-                        remark={activeFriend?.remark as string | null}
-                        gender={globalFriendInfoList[activeFriend?.friendId as number].gender as string}
-                    />
-                )}
+                {(() => {
+                    const detailUserId = activeFriend?.friendId ?? activeReq?.key ?? null;
+                    if (!detailUserId) return null;
+                    const friendInfo = globalFriendInfoList[detailUserId];
+                    const seed: UserDetailSeed = activeFriend
+                        ? {
+                            userId: detailUserId,
+                            username: friendInfo?.username,
+                            avatar: friendInfo?.avatar ?? null,
+                            gender: friendInfo?.gender ?? null,
+                            type: 'user',
+                        }
+                        : {
+                            userId: detailUserId,
+                            username: activeReq?.username ?? friendInfo?.username,
+                            avatar: activeReq?.avatar || friendInfo?.avatar || null,
+                            gender: activeReq?.gender ?? friendInfo?.gender ?? null,
+                            type: 'user',
+                        };
+                    return (
+                        <UserDetailPanel
+                            key={detailUserId}
+                            userId={detailUserId}
+                            seed={seed}
+                            variant="panel"
+                        />
+                    );
+                })()}
                 {/* 检查新朋友 */}
                 {isCheckingFriendReq && (
                     <div className={directoryViewStyle.friendReqBox}>
