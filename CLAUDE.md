@@ -1,7 +1,7 @@
 # our-chat — AI 工作入口
 
 > 全局行为约束见 `~/.claude/CLAUDE.md`。本文件只给：定位 + 服务地图 + 跨服务约束 + Git 规范 + 文档规范 + 各服务入口。
-> 重构计划与跨服务鉴权方案文档在 **agent-server 仓库** `docs/项目重构方案/`、`docs/跨服务鉴权方案/`。
+> 跨服务设计/方案与 Agent 架构文档在 **agent-server 仓库** `apps/rag-server/docs/`（索引 `apps/rag-server/docs/README.md`）；当前用户自建 Agent 见 `架构/05-用户自建Agent与群聊交互架构设计.md` 与 `技术方案/18-用户自建Agent实施记录与验收.md`。
 
 ## 这是什么
 实时 IM + WebRTC 音视频通话。**本项目横跨两个仓库，同属一个项目**：
@@ -23,7 +23,7 @@
 
 ## 跨服务约束
 - **鉴权走 JWKS**：our-chat 自身是 IdP（签发 JWT），下游（agent-server 等）用 JWKS 公钥验签。改鉴权先读 `跨服务鉴权方案/方案D-非对称密钥JWKS.md`。
-- **重构分阶段推进，不砍既有功能**；长连接统一走 Go `gateway/`。
+- **重构分阶段推进**；2026-12 用户自建 Agent 为 clean-slate 改造，旧单助手/群助手/主动引擎相关代码、表、UI 已删除（见 agent-server docs 05/18）；长连接统一走 Go `gateway/`。
 - 实时层：客户端经 `gateway/` 原生 WebSocket 接入，上行经 gRPC 双向流到 `biz`，下行经 gRPC 流定向投递、失败回退 Redis pub/sub。
 - 消息可靠性/时序见 `docs/架构/消息同步架构分析-为什么不用消息队列-三段式同步与队列边界.md`。
 
