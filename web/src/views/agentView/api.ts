@@ -19,6 +19,8 @@ import type {
   Agent,
   AgentDocument,
   AgentKnowledge,
+  AgentKnowledgeEvent,
+  AgentKnowledgeHistory,
   AgentKnowledgeItem,
   AgentUser,
   CreateAgentInput,
@@ -180,4 +182,25 @@ export async function deleteAgentDocument(agentId: number, documentId: number): 
   await requestData<void>(`/agents/${agentId}/knowledge/documents/${documentId}`, {
     method: 'DELETE',
   });
+}
+
+export async function getKnowledgeHistory(
+  agentId: number,
+  options: { limit?: number; beforeId?: number } = {},
+): Promise<AgentKnowledgeHistory> {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.beforeId !== undefined) params.set('beforeId', String(options.beforeId));
+  const query = params.toString();
+  const data = await requestData<Partial<AgentKnowledgeHistory>>(
+    `/agents/${agentId}/knowledge/history${query ? `?${query}` : ''}`,
+  );
+  return {
+    items: Array.isArray(data?.items)
+      ? (data.items as AgentKnowledgeEvent[])
+      : [],
+    hasMore: Boolean(data?.hasMore),
+    nextBeforeId:
+      typeof data?.nextBeforeId === 'number' ? data.nextBeforeId : null,
+  };
 }

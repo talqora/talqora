@@ -629,3 +629,144 @@
     padding: $space-3;
   }
 }
+
+// ── 知识库概览卡片（Agent 编辑器内 → 跳转独立知识管理子页面）──
+.knowledgeSummary {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-4;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: linear-gradient(135deg, rgba($brand-wechat, 0.06), transparent 58%), var(--surface-2);
+  overflow: hidden;
+}
+.summaryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+}
+.summaryTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  min-width: 0;
+}
+.summaryIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.12);
+  color: var(--primary-color);
+
+  i {
+    font-size: 19px;
+  }
+}
+.summaryTitleText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.summaryAction {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba($brand-wechat, 0.35);
+  border-radius: $radius-sm;
+  background: var(--surface);
+  color: var(--primary-color);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background $dur-fast ease, border-color $dur-fast ease;
+
+  &:hover {
+    background: var(--accent-soft, rgba($brand-wechat, 0.1));
+    border-color: var(--primary-color);
+  }
+}
+.summaryActionArrow {
+  font-size: 0.875rem;
+  transition: transform $dur-fast ease;
+}
+.summaryAction:hover .summaryActionArrow {
+  transform: translateX(2px);
+}
+.summaryStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $space-2;
+}
+.summaryStat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: $radius-sm;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.summaryStatNum {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.3;
+}
+.summaryStatLabel {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+.summaryFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  min-height: 18px;
+}
+.summaryWarn {
+  color: $color-danger;
+}
+.summaryPending {
+  color: $color-warning;
+}
+.summaryTime {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+@include mobile {
+  .knowledgeSummary {
+    padding: $space-3;
+  }
+  .summaryHead {
+    flex-wrap: wrap;
+  }
+  .summaryAction {
+    width: 100%;
+    justify-content: center;
+  }
+  .summaryStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .summaryStat {
+    padding: 8px;
+  }
+  .summaryTime {
+    margin-left: 0;
+  }
+}

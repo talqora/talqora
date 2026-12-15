@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { renderWithProviders, screen, waitFor } from '@/test/render';
 
 vi.mock('./agentAuth', () => ({
@@ -78,10 +78,28 @@ describe('<AgentView>', () => {
     expect(screen.getByRole('button', { name: /新建 Agent/ })).toBeInTheDocument();
     // 列表中与编辑器标题各出现一次
     expect((await screen.findAllByText(agentFixture.name)).length).toBeGreaterThan(0);
-    // 知识库加载
+    // 知识库概览卡片（统计信息展示，点击进入独立子页面）
     await waitFor(() => expect(mKnowledge).toHaveBeenCalledWith(agentFixture.id));
-    expect(await screen.findByText('退换货政策')).toBeInTheDocument();
-    expect(await screen.findByText('spec.pdf')).toBeInTheDocument();
+    expect(await screen.findByTestId('knowledge-summary')).toBeInTheDocument();
+    expect(screen.getByTestId('open-knowledge-page-btn')).toHaveTextContent(/管理知识库/);
+    expect(await screen.findByTestId('summary-text-count')).toHaveTextContent('1');
+    expect(await screen.findByTestId('summary-doc-count')).toHaveTextContent('1');
+    expect(await screen.findByTestId('summary-chunk-count')).toHaveTextContent('8');
+  });
+
+  it('点击知识库卡片「管理知识库」→ 跳转独立知识管理子页面', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/agent']}>
+        <Routes>
+          <Route path="/agent" element={<AgentView />} />
+          <Route path="/agent/:agentId/knowledge" element={<div>KNOWLEDGE_SUBPAGE</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText(authMeFixture.displayName);
+    await user.click(await screen.findByTestId('open-knowledge-page-btn'));
+    expect(await screen.findByText('KNOWLEDGE_SUBPAGE')).toBeInTheDocument();
   });
 
   it('铸 token 失败(our-chat 会话失效)→ 显示 authError,不调 agentMe', async () => {
@@ -142,27 +160,30 @@ describe('<AgentView>', () => {
     expect(screen.getAllByRole('button', { name: '刷新' }).length).toBeGreaterThan(0);
   });
 
-  it('删除 Agent:confirm 后调 deleteAgent', async () => {
+  it('删除 Agent:先弹统一确认弹窗，点击确认后调 deleteAgent', async () => {
     mDelete.mockResolvedValue(undefined);
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
     const user = userEvent.setup();
 
     renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
     await screen.findByText(authMeFixture.displayName);
 
     await user.click(await screen.findByRole('button', { name: '删除 Agent' }));
+    expect(await screen.findByTestId('delete-agent-confirm')).toBeInTheDocument();
+    expect(mDelete).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() => expect(mDelete).toHaveBeenCalledWith(agentFixture.id));
   });
 
-  it('停用 Agent:confirm 后调 disableAgent,更新为已停用并显示提示', async () => {
+  it('停用 Agent:统一确认弹窗确认后调 disableAgent,更新为已停用并显示提示', async () => {
     mDisable.mockResolvedValue({ ...agentFixture, status: 'disabled' });
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
     const user = userEvent.setup();
 
     renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
     await screen.findByText(authMeFixture.displayName);
 
     await user.click(await screen.findByRole('button', { name: '停用 Agent' }));
+    expect(await screen.findByTestId('disable-agent-confirm')).toBeInTheDocument();
+    await user.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() => expect(mDisable).toHaveBeenCalledWith(agentFixture.id));
     expect(await screen.findByText(/Agent 已停用，暂不会在群内应答/)).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: '启用 Agent' })).toBeInTheDocument();
@@ -181,14 +202,15 @@ describe('<AgentView>', () => {
     expect(await screen.findByRole('button', { name: '停用 Agent' })).toBeInTheDocument();
   });
 
-  it('confirm 拒绝时不调 deleteAgent', async () => {
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(false));
+  it('确认弹窗取消时不调 deleteAgent', async () => {
     const user = userEvent.setup();
 
     renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
     await screen.findByText(authMeFixture.displayName);
 
     await user.click(await screen.findByRole('button', { name: '删除 Agent' }));
+    expect(await screen.findByTestId('delete-agent-confirm')).toBeInTheDocument();
+    await user.click(screen.getByTestId('confirm-dialog-cancel'));
     expect(mDelete).not.toHaveBeenCalled();
   });
 });

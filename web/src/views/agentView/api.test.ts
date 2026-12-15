@@ -21,6 +21,7 @@ import {
   enableAgent,
   getAgentDocument,
   getAgentKnowledge,
+  getKnowledgeHistory,
   getToken,
   listAgents,
   setToken,
@@ -34,6 +35,7 @@ import {
   authMeFixture,
   documentReadyFixture,
   knowledgeFixture,
+  knowledgeHistoryFixture,
   knowledgeItemReadyFixture,
 } from './__fixtures__/agentServer';
 
@@ -303,6 +305,27 @@ describe('knowledge API', () => {
     const [url, init] = mock.mock.calls[0];
     expect(url).toBe(`${BASE}/agents/${agentFixture.id}/knowledge/documents/7`);
     expect(init.method).toBe('DELETE');
+  });
+
+  it('getKnowledgeHistory GET /agents/:id/knowledge/history 支持分页参数', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(knowledgeHistoryFixture));
+    vi.stubGlobal('fetch', mock);
+
+    const res = await getKnowledgeHistory(agentFixture.id, { limit: 50, beforeId: 500 });
+
+    expect(res).toEqual(knowledgeHistoryFixture);
+    expect(mock.mock.calls[0][0]).toBe(
+      `${BASE}/agents/${agentFixture.id}/knowledge/history?limit=50&beforeId=500`,
+    );
+  });
+
+  it('getKnowledgeHistory 字段缺失时归一为空历史', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({})));
+    await expect(getKnowledgeHistory(agentFixture.id)).resolves.toEqual({
+      items: [],
+      hasMore: false,
+      nextBeforeId: null,
+    });
   });
 });
 

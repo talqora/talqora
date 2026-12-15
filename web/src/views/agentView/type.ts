@@ -70,3 +70,22 @@ export interface AgentKnowledge {
   items: AgentKnowledgeItem[];
   documents: AgentDocument[];
 }
+
+// ── 知识变更历史 ────────────────────────────────────────────────────
+export interface AgentKnowledgeEvent {
+  id: number;
+  agentId: number;
+  action: string;
+  targetType: 'text' | 'document' | string;
+  targetId?: number | null;
+  title: string;
+  detail?: string | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AgentKnowledgeHistory {
+  items: AgentKnowledgeEvent[];
+  hasMore: boolean;
+  nextBeforeId?: number | null;
+}

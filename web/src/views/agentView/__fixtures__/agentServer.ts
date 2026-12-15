@@ -9,6 +9,8 @@ import type {
   Agent,
   AgentDocument,
   AgentKnowledge,
+  AgentKnowledgeEvent,
+  AgentKnowledgeHistory,
   AgentKnowledgeItem,
   AgentUser,
 } from '../type';
@@ -97,3 +99,46 @@ export const knowledgeFixture = {
   items: [knowledgeItemReadyFixture],
   documents: [documentReadyFixture],
 } satisfies AgentKnowledge;
+
+// ── 知识变更历史 ────────────────────────────────────────────────────
+export const knowledgeEventCreatedFixture = {
+  id: 501,
+  agentId: agentFixture.id,
+  action: 'item_created',
+  targetType: 'text',
+  targetId: knowledgeItemReadyFixture.id,
+  title: knowledgeItemReadyFixture.title,
+  detail: null,
+  data: {
+    title: knowledgeItemReadyFixture.title,
+    content: knowledgeItemReadyFixture.content,
+    status: 'ready',
+    errorMsg: null,
+    charCount: knowledgeItemReadyFixture.content.length,
+  },
+  createdAt: '2026-12-15T08:10:00.000Z',
+} satisfies AgentKnowledgeEvent;
+
+export const knowledgeEventDocReadyFixture = {
+  id: 500,
+  agentId: agentFixture.id,
+  action: 'document_ready',
+  targetType: 'document',
+  targetId: documentReadyFixture.id,
+  title: documentReadyFixture.filename,
+  detail: null,
+  data: {
+    filename: documentReadyFixture.filename,
+    mimeType: documentReadyFixture.mimeType,
+    sizeBytes: documentReadyFixture.sizeBytes,
+    status: 'ready',
+    chunkCount: documentReadyFixture.chunkCount,
+  },
+  createdAt: '2026-12-15T08:20:10.000Z',
+} satisfies AgentKnowledgeEvent;
+
+export const knowledgeHistoryFixture = {
+  items: [knowledgeEventCreatedFixture, knowledgeEventDocReadyFixture],
+  hasMore: false,
+  nextBeforeId: null,
+} satisfies AgentKnowledgeHistory;

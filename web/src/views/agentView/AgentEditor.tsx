@@ -7,7 +7,8 @@ import { useToast } from '@/globalComponents/toast';
 import { createAgent, deleteAgent, disableAgent, enableAgent, updateAgent } from './api';
 import type { Agent } from './type';
 import AgentAvatar from './AgentAvatar';
-import KnowledgePanel from './KnowledgePanel';
+import KnowledgeSummary from './KnowledgeSummary';
+import ConfirmDialog from '@/globalComponents/confirmDialog';
 import styles from './style.module.scss';
 
 const MAX_NAME = 32;
@@ -44,6 +45,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'delete' | 'disable' | null>(null);
 
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -81,11 +83,11 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
 
   const handleDelete = async () => {
     if (!agent || deleting) return;
-    if (!confirm(t('agent.deleteConfirm'))) return;
     setDeleting(true);
     try {
       await deleteAgent(agent.id);
       toast.ok(t('agent.deleted'));
+      setConfirmAction(null);
       onDeleted?.(agent.id);
     } catch (e) {
       toast.err(`${t('agent.deleteFail')}: ${errText(e)}`);
@@ -97,16 +99,25 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
   const handleToggle = async () => {
     if (!agent || toggling) return;
     const nextEnabled = agent.status === 'disabled';
-    if (!nextEnabled && !confirm(t('agent.disableConfirm'))) return;
     setToggling(true);
     try {
       const saved = nextEnabled ? await enableAgent(agent.id) : await disableAgent(agent.id);
       onSaved(saved);
+      setConfirmAction(null);
       toast.ok(t(nextEnabled ? 'agent.enabled' : 'agent.disabled'));
     } catch (e) {
       toast.err(`${t('agent.toggleFail')}: ${errText(e)}`);
     } finally {
       setToggling(false);
+    }
+  };
+
+  const requestToggle = () => {
+    if (!agent || toggling) return;
+    if (agent.status === 'disabled') {
+      void handleToggle();
+    } else {
+      setConfirmAction('disable');
     }
   };
 
@@ -140,7 +151,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
             <button
               type="button"
               className={styles.ghostBtn}
-              onClick={() => void handleToggle()}
+              onClick={requestToggle}
               disabled={toggling || saving || deleting}
               data-testid="agent-toggle-btn"
             >
@@ -153,7 +164,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
             <button
               type="button"
               className={`${styles.ghostBtn} ${styles.dangerBtn}`}
-              onClick={() => void handleDelete()}
+              onClick={() => setConfirmAction('delete')}
               disabled={deleting || saving || toggling}
               data-testid="agent-delete-btn"
             >
@@ -253,9 +264,35 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
         {isCreate ? (
           <div className={styles.mutedText}>{t('agent.knowledgeAfterCreate')}</div>
         ) : (
-          <KnowledgePanel agentId={agent!.id} />
+          <KnowledgeSummary agent={agent!} />
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmAction === 'delete'}
+        title={t('agent.delete')}
+        description={t('agent.deleteConfirm')}
+        confirmText={t('agent.delete')}
+        danger
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setConfirmAction(null);
+        }}
+        onConfirm={() => void handleDelete()}
+        testId="delete-agent-confirm"
+      />
+      <ConfirmDialog
+        open={confirmAction === 'disable'}
+        title={t('agent.disable')}
+        description={t('agent.disableConfirm')}
+        confirmText={t('agent.disable')}
+        busy={toggling}
+        onCancel={() => {
+          if (!toggling) setConfirmAction(null);
+        }}
+        onConfirm={() => void handleToggle()}
+        testId="disable-agent-confirm"
+      />
     </div>
   );
 }

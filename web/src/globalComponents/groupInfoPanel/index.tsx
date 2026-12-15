@@ -13,6 +13,7 @@ import { listAgents } from '@/views/agentView/api';
 import { ensureAgentToken } from '@/views/agentView/agentAuth';
 import type { Agent } from '@/views/agentView/type';
 import AddMembersModal from '@/globalComponents/addMembersModal';
+import ConfirmDialog from '@/globalComponents/confirmDialog';
 import { buildServerUrl } from '@/utils/runtime';
 import { defaultAvatar } from '@/assets/images';
 import { wsClient } from '@/ws/wsClient';
@@ -44,6 +45,8 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
     const [inviteOpen, setInviteOpen] = useState(false);
     // 忙碌态带操作前缀(invite:<agentId> / remove:<agentId>),避免邀请与移出同 id 冲突
     const [agentBusy, setAgentBusy] = useState<string | null>(null);
+    // 移出 Agent 统一确认弹窗目标(不再使用浏览器原生 confirm)
+    const [pendingRemove, setPendingRemove] = useState<GroupAgent | null>(null);
 
     const reloadInfo = useCallback(() => {
         getGroupInfo(groupId)
@@ -117,21 +120,22 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
             .finally(() => setAgentBusy(null));
     };
 
-    const removeAgent = (agent: GroupAgent) => {
-        if (agentBusy !== null) return;
-        if (!confirm(t('group.agent.removeConfirm'))) return;
-        setAgentBusy(`remove:${agent.agentId}`);
-        removeGroupAgent({ groupId, agentId: agent.agentId })
-            .then(() => {
-                toast.ok(t('group.agent.removeOk'));
-                reloadInfo();
-                reloadAgents();
-            })
-            .catch((err: Error) => {
-                console.error('移出 Agent 失败:', err.message);
-                toast.err(t('group.agent.removeFail'));
-            })
-            .finally(() => setAgentBusy(null));
+    const confirmRemoveAgent = async () => {
+        const target = pendingRemove;
+        if (!target || agentBusy !== null) return;
+        setAgentBusy(`remove:${target.agentId}`);
+        try {
+            await removeGroupAgent({ groupId, agentId: target.agentId });
+            toast.ok(t('group.agent.removeOk'));
+            setPendingRemove(null);
+            reloadInfo();
+            reloadAgents();
+        } catch (err) {
+            console.error('移出 Agent 失败:', (err as Error).message);
+            toast.err(t('group.agent.removeFail'));
+        } finally {
+            setAgentBusy(null);
+        }
     };
 
     const canRemoveAgent = (agent: GroupAgent) => {
@@ -320,7 +324,7 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
                                     <button
                                         type="button"
                                         className={styles.agentRemove}
-                                        onClick={() => removeAgent(a)}
+                                        onClick={() => setPendingRemove(a)}
                                         disabled={agentBusy === `remove:${a.agentId}`}
                                         data-testid="group-agent-remove-btn"
                                     >
@@ -402,6 +406,24 @@ function GroupInfoPanel({ groupId, userId, onRenamed }: Props) {
                     </div>
                 </div>
             )}
+
+            <ConfirmDialog
+                open={pendingRemove !== null}
+                title={t('group.agent.removeTitle')}
+                description={
+                    pendingRemove
+                        ? t('group.agent.removeConfirm', { name: pendingRemove.name })
+                        : ''
+                }
+                confirmText={t('group.agent.remove')}
+                danger
+                busy={pendingRemove !== null && agentBusy === `remove:${pendingRemove.agentId}`}
+                onCancel={() => {
+                    if (agentBusy === null) setPendingRemove(null);
+                }}
+                onConfirm={() => void confirmRemoveAgent()}
+                testId="remove-agent-confirm"
+            />
         </aside>
     );
 }

@@ -5,7 +5,7 @@
 // agent-server-scoped 的 RS256 token(ensureAgentToken),再调 /auth/me 验活。
 // our-chat 会话失效时提示回 our-chat 重新登录。
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useLang } from '@/i18n';
 import { agentMe, listAgents } from './api';
 import { ensureAgentToken } from './agentAuth';
@@ -25,6 +25,12 @@ function statusDotClass(status: string): string {
 function AgentView() {
   const { t } = useLang();
   const navigate = useNavigate();
+  const location = useLocation();
+  const preferredAgentId = (() => {
+    const raw = new URLSearchParams(location.search).get('agent');
+    const id = raw ? Number(raw) : NaN;
+    return Number.isInteger(id) && id > 0 ? id : undefined;
+  })();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [me, setMe] = useState<AgentUser | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -61,7 +67,7 @@ function AgentView() {
       const list = await listAgents();
       setAgents(list);
       setSelectedId((prev) => {
-        if (preferId !== undefined) return preferId;
+        if (preferId !== undefined && list.some((a) => a.id === preferId)) return preferId;
         if (prev !== null && list.some((a) => a.id === prev)) return prev;
         return list[0]?.id ?? null;
       });
@@ -73,7 +79,9 @@ function AgentView() {
   }, []);
 
   useEffect(() => {
-    if (status === 'ready') void refreshList();
+    if (status === 'ready') void refreshList(preferredAgentId);
+    // 仅在鉴权就绪时按 URL 中的 ?agent=id 恢复选中（从知识管理子页面返回）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, refreshList]);
 
   const selectAgent = (id: number) => {
