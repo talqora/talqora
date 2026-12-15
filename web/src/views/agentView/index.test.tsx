@@ -15,6 +15,8 @@ vi.mock('./api', () => ({
   createAgent: vi.fn(),
   updateAgent: vi.fn(),
   deleteAgent: vi.fn(),
+  enableAgent: vi.fn(),
+  disableAgent: vi.fn(),
   getAgentKnowledge: vi.fn(),
   createKnowledgeItem: vi.fn(),
   updateKnowledgeItem: vi.fn(),
@@ -29,6 +31,8 @@ import {
   agentMe,
   createAgent,
   deleteAgent,
+  disableAgent,
+  enableAgent,
   getAgentKnowledge,
   listAgents,
 } from './api';
@@ -45,6 +49,8 @@ const mMe = vi.mocked(agentMe);
 const mList = vi.mocked(listAgents);
 const mCreate = vi.mocked(createAgent);
 const mDelete = vi.mocked(deleteAgent);
+const mDisable = vi.mocked(disableAgent);
+const mEnable = vi.mocked(enableAgent);
 const mKnowledge = vi.mocked(getAgentKnowledge);
 
 beforeEach(() => {
@@ -53,6 +59,8 @@ beforeEach(() => {
   mList.mockReset();
   mCreate.mockReset();
   mDelete.mockReset();
+  mDisable.mockReset();
+  mEnable.mockReset();
   mKnowledge.mockReset();
 
   mEnsure.mockResolvedValue('TOKEN');
@@ -144,6 +152,33 @@ describe('<AgentView>', () => {
 
     await user.click(await screen.findByRole('button', { name: '删除 Agent' }));
     await waitFor(() => expect(mDelete).toHaveBeenCalledWith(agentFixture.id));
+  });
+
+  it('停用 Agent:confirm 后调 disableAgent,更新为已停用并显示提示', async () => {
+    mDisable.mockResolvedValue({ ...agentFixture, status: 'disabled' });
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
+    const user = userEvent.setup();
+
+    renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
+    await screen.findByText(authMeFixture.displayName);
+
+    await user.click(await screen.findByRole('button', { name: '停用 Agent' }));
+    await waitFor(() => expect(mDisable).toHaveBeenCalledWith(agentFixture.id));
+    expect(await screen.findByText(/Agent 已停用，暂不会在群内应答/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '启用 Agent' })).toBeInTheDocument();
+  });
+
+  it('启用 Agent:调 enableAgent 并恢复运行中', async () => {
+    mList.mockResolvedValue([{ ...agentFixture, status: 'disabled' }]);
+    mEnable.mockResolvedValue({ ...agentFixture, status: 'active' });
+    const user = userEvent.setup();
+
+    renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
+    await screen.findByText(authMeFixture.displayName);
+
+    await user.click(await screen.findByRole('button', { name: '启用 Agent' }));
+    await waitFor(() => expect(mEnable).toHaveBeenCalledWith(agentFixture.id));
+    expect(await screen.findByRole('button', { name: '停用 Agent' })).toBeInTheDocument();
   });
 
   it('confirm 拒绝时不调 deleteAgent', async () => {

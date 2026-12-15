@@ -17,6 +17,8 @@ import {
   deleteAgent,
   deleteAgentDocument,
   deleteKnowledgeItem,
+  disableAgent,
+  enableAgent,
   getAgentDocument,
   getAgentKnowledge,
   getToken,
@@ -154,6 +156,29 @@ describe('agents API', () => {
     expect(url).toBe(`${BASE}/agents/${agentFixture.id}`);
     expect(init.method).toBe('PUT');
     expect(JSON.parse(init.body)).toEqual({ name: '新名字' });
+  });
+
+  it('enableAgent POST /agents/:id/enable', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope({ ...agentFixture, status: 'active' }));
+    vi.stubGlobal('fetch', mock);
+
+    await enableAgent(agentFixture.id);
+
+    const [url, init] = mock.mock.calls[0];
+    expect(url).toBe(`${BASE}/agents/${agentFixture.id}/enable`);
+    expect(init.method).toBe('POST');
+  });
+
+  it('disableAgent POST /agents/:id/disable', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope({ ...agentFixture, status: 'disabled' }));
+    vi.stubGlobal('fetch', mock);
+
+    const res = await disableAgent(agentFixture.id);
+
+    expect(res.status).toBe('disabled');
+    const [url, init] = mock.mock.calls[0];
+    expect(url).toBe(`${BASE}/agents/${agentFixture.id}/disable`);
+    expect(init.method).toBe('POST');
   });
 
   it('deleteAgent DELETE /agents/:id', async () => {

@@ -115,6 +115,14 @@ export async function deleteAgent(id: number): Promise<void> {
   await requestData<void>(`/agents/${id}`, { method: 'DELETE' });
 }
 
+export async function enableAgent(id: number): Promise<Agent> {
+  return requestData<Agent>(`/agents/${id}/enable`, { method: 'POST' });
+}
+
+export async function disableAgent(id: number): Promise<Agent> {
+  return requestData<Agent>(`/agents/${id}/disable`, { method: 'POST' });
+}
+
 // ── Agent 知识库 ────────────────────────────────────────────────────
 export async function getAgentKnowledge(agentId: number): Promise<AgentKnowledge> {
   const data = await requestData<Partial<AgentKnowledge>>(`/agents/${agentId}/knowledge`);

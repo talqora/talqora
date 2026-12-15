@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useLang } from '@/i18n';
 import { useToast } from '@/globalComponents/toast';
-import { createAgent, deleteAgent, updateAgent } from './api';
+import { createAgent, deleteAgent, disableAgent, enableAgent, updateAgent } from './api';
 import type { Agent } from './type';
 import AgentAvatar from './AgentAvatar';
 import KnowledgePanel from './KnowledgePanel';
@@ -43,6 +43,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
   const [instructions, setInstructions] = useState(agent?.instructions ?? '');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [toggling, setToggling] = useState(false);
 
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -93,6 +94,22 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
     }
   };
 
+  const handleToggle = async () => {
+    if (!agent || toggling) return;
+    const nextEnabled = agent.status === 'disabled';
+    if (!nextEnabled && !confirm(t('agent.disableConfirm'))) return;
+    setToggling(true);
+    try {
+      const saved = nextEnabled ? await enableAgent(agent.id) : await disableAgent(agent.id);
+      onSaved(saved);
+      toast.ok(t(nextEnabled ? 'agent.enabled' : 'agent.disabled'));
+    } catch (e) {
+      toast.err(`${t('agent.toggleFail')}: ${errText(e)}`);
+    } finally {
+      setToggling(false);
+    }
+  };
+
   const status = agent?.status ?? '';
 
   return (
@@ -119,12 +136,25 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
           </div>
         </div>
         <div className={styles.editorActions}>
+          {!isCreate && (status === 'active' || status === 'disabled') && (
+            <button
+              type="button"
+              className={styles.ghostBtn}
+              onClick={() => void handleToggle()}
+              disabled={toggling || saving || deleting}
+              data-testid="agent-toggle-btn"
+            >
+              {toggling
+                ? t('common.submitting')
+                : t(status === 'active' ? 'agent.disable' : 'agent.enable')}
+            </button>
+          )}
           {!isCreate && (
             <button
               type="button"
               className={`${styles.ghostBtn} ${styles.dangerBtn}`}
               onClick={() => void handleDelete()}
-              disabled={deleting || saving}
+              disabled={deleting || saving || toggling}
               data-testid="agent-delete-btn"
             >
               {t('agent.delete')}
@@ -134,7 +164,7 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
             type="button"
             className={styles.primaryBtn}
             onClick={() => void handleSave()}
-            disabled={saving || deleting}
+            disabled={saving || deleting || toggling}
             data-testid="agent-save-btn"
           >
             {saving ? t('common.submitting') : t(isCreate ? 'agent.create' : 'agent.save')}

@@ -9,6 +9,7 @@
 //      再 @Agent 提问文档知识 → 收到真实回复且包含文档独特事实;
 //   6) 普通消息 / @ 另一个真人成员 → 等待数秒断言 Agent 不新增回复;
 //   7) 提示注入消息 → Agent 不泄露要求原文/敏感标记;
+//   7.5) 面板停用 Agent → 群内 @ 不回复;重新启用 → 群内 @ 恢复回复;
 //   8) 群主移出 Agent → 成员网格与群内 Agent 列表消失;再 @ 不触发回复;
 //   9) 面板删除 Agent → 列表消失。
 //
@@ -427,6 +428,70 @@ try {
     injReply ? injReply.replace(/\s+/g, ' ').slice(0, 160) : '未产生新回复(静默亦不泄露)',
   );
   await pageA.screenshot({ path: SHOTS + '/17-group-agent-injection.png' });
+
+  // ═══════════ 7.5) 面板停用 / 启用 Agent ═══════════
+  await pageA.goto(BASE + '/agent');
+  await sleep(2500);
+  const toggleItem = pageA.locator('[data-testid="agent-item"]').filter({ hasText: agentName }).first();
+  await toggleItem.waitFor({ state: 'visible', timeout: 10000 });
+  await toggleItem.click();
+  await sleep(1200);
+  const toggleBtn = pageA.locator('[data-testid="agent-toggle-btn"]');
+  await toggleBtn.waitFor({ state: 'visible', timeout: 8000 });
+  await toggleBtn.click(); // confirm 由全局 dialog handler 自动确认
+  let disabledUi = false;
+  for (let i = 0; i < 12; i++) {
+    const editorText = await pageA.locator('[data-testid="agent-editor"]').innerText().catch(() => '');
+    if (/Agent 已停用，暂不会在群内应答|This Agent is disabled/.test(editorText)) {
+      disabledUi = true;
+      break;
+    }
+    await sleep(800);
+  }
+  ok('面板停用 Agent 后显示已停用提示', disabledUi);
+  await pageA.screenshot({ path: SHOTS + '/17-agent-disabled.png' });
+
+  await pageA.goto(BASE + `/chat/group_${gid}`);
+  await sleep(2500);
+  const countBeforeDisabled = (await botMessages(pageA)).length;
+  await sendWithMention(pageA, agentName, ' 停用期间请回答：内部知识口令是什么？');
+  await sleep(8000);
+  const countAfterDisabled = (await botMessages(pageA)).length;
+  ok(
+    '停用期间群内 @ 不触发回复',
+    countAfterDisabled === countBeforeDisabled,
+    `before=${countBeforeDisabled}, after=${countAfterDisabled}`,
+  );
+
+  await pageA.goto(BASE + '/agent');
+  await sleep(2500);
+  const enableItem = pageA.locator('[data-testid="agent-item"]').filter({ hasText: agentName }).first();
+  await enableItem.waitFor({ state: 'visible', timeout: 10000 });
+  await enableItem.click();
+  await sleep(1200);
+  const enableBtn = pageA.locator('[data-testid="agent-toggle-btn"]');
+  await enableBtn.waitFor({ state: 'visible', timeout: 8000 });
+  await enableBtn.click();
+  let enabledUi = false;
+  for (let i = 0; i < 12; i++) {
+    const editorText = await pageA.locator('[data-testid="agent-editor"]').innerText().catch(() => '');
+    if (/运行中|Active/.test(editorText) && !/已停用|disabled/i.test(editorText.split('\n')[1] || '')) {
+      enabledUi = true;
+      break;
+    }
+    await sleep(800);
+  }
+  ok('面板启用 Agent 后恢复运行中', enabledUi);
+
+  await pageA.goto(BASE + `/chat/group_${gid}`);
+  await sleep(2500);
+  await sendWithMention(pageA, agentName, ' 现在恢复了吗？内部知识口令是什么？');
+  const reply3 = await waitForBotReply(pageA, (t) => t.includes('星辰密语'), 35000);
+  ok(
+    '重新启用后群内 @ 恢复回复',
+    !!reply3 && reply3.includes('星辰密语'),
+    reply3 ? reply3.replace(/\\s+/g, ' ').slice(0, 140) : '35s 内未等到恢复回复',
+  );
 
   // ═══════════ 8) 群主移出 Agent ═══════════
   await moreBtn.click();
