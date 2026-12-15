@@ -2,6 +2,7 @@
 
 > 结论：**边缘层是当前最容易被低估的单点。** 它同时承载 REST、WebSocket、SSE、SPA 静态资源和 LiveKit 信令；`worker_connections 1024` 先把长连接规模卡在几千级，单容器故障又会让所有能力一起不可用。
 > 改造目标不是“把 nginx 换成更快的”，而是把**入口变成可冗余、可灰度、可观测的一层**，并把静态/媒体流量从业务入口剥离。
+> 2026-12-13 起 game agent 下线，`/game/` 路由整体 404；本文保留 AI SSE 路径描述时只写 `/agent/`。
 
 ---
 
@@ -9,15 +10,15 @@
 
 | 事实 | 证据 |
 |---|---|
-| 唯一入口是 `our-chat-web` 容器内的 nginx，80/443 对外 | `docker/docker-compose.prod.yml:148-178` |
-| `worker_processes auto`，但 `worker_connections 1024` | `docker/nginx/nginx.conf:3-4` |
-| TLS 证书来自宿主机 `/etc/letsencrypt`，certbot HTTP-01 续期 | `docker/nginx/conf.d/default.conf:18-20`、`docker/docker-compose.prod.yml:173-176` |
-| REST 直连 `biz:3007`，WS 直连 `gateway:8090`，AI 走 `/agent/` `/game/`，LiveKit 走 `/livekit/` | `docker/nginx/conf.d/default.conf:32-103,136-182` |
-| `/ws` 的 `proxy_read_timeout 3600s`；Upgrade 后由 nginx 透传双向字节流 | `docker/nginx/conf.d/default.conf:74-83` |
-| SSE 路径已显式 `proxy_buffering off` / `proxy_cache off` | `docker/nginx/conf.d/default.conf:151-153,178-180` |
-| 上传体积上限 100MB，与 biz 的 `MaxMultipartMemory` 对齐 | `docker/nginx/nginx.conf:12-14`、`biz/internal/api/router.go:32` |
-| web 容器没有 healthcheck，compose 无 `deploy.resources` / `ulimits` | `docker/docker-compose.prod.yml:148-178` |
-| 静态 SPA 由同一个 nginx 从本地 `root` 提供，无 CDN | `docker/nginx/conf.d/default.conf:22-23,203-205` |
+| 唯一入口是 `our-chat-web` 容器内的 nginx，80/443 对外 | `docker/docker-compose.prod.yml:155-193` |
+| `worker_processes auto`，但 `worker_connections 1024` | `docker/nginx/nginx.conf:4` |
+| TLS 证书来自宿主机 `/etc/letsencrypt`，certbot HTTP-01 续期 | `docker/nginx/conf.d/default.conf:8-29`、`docker/docker-compose.prod.yml:180-190` |
+| REST 直连 `biz:3007`，WS 直连 `gateway:8090`，AI 走 `/agent/`，LiveKit 走 `/livekit/`；`/game/` 已下线（404） | `docker/nginx/conf.d/default.conf:32-72,89-105,137-158` |
+| `/ws` 的 `proxy_read_timeout 3600s`；Upgrade 后由 nginx 透传双向字节流 | `docker/nginx/conf.d/default.conf:74-87` |
+| SSE 路径已显式 `proxy_buffering off` / `proxy_cache off` | `docker/nginx/conf.d/default.conf:137-158` |
+| 上传体积上限 100MB，与 biz 的 `MaxMultipartMemory` 对齐 | `docker/nginx/nginx.conf:13`、`biz/internal/api/router.go:32` |
+| web 容器没有 healthcheck，compose 无 `deploy.resources` / `ulimits` | `docker/docker-compose.prod.yml:155-193` |
+| 静态 SPA 由同一个 nginx 从本地 `root` 提供，无 CDN | `docker/nginx/conf.d/default.conf:206-208` |
 
 ### 1.1 连接数上限的算术
 
@@ -37,7 +38,7 @@ flowchart TD
     U["客户端"] --> N["nginx 单容器"]
     N --> A["REST /api"]
     N --> W["WS /ws"]
-    N --> S["SSE /agent /game"]
+    N --> S["SSE /agent"]
     N --> L["LiveKit 信令"]
     N --> ST["SPA 静态资源"]
     N -.->|"容器/宿主机故障"| X["全部入口同时不可用"]
@@ -80,7 +81,7 @@ flowchart TD
     N1 --> G["gateway 副本组"]
     N2 --> R
     N2 --> G
-    N1 --> AI["rag-http / game-http"]
+    N1 --> AI["rag-http"]
     N1 --> LK["LiveKit 信令"]
     C -->|"静态资源"| CDN["CDN"]
     CDN -->|"回源"| COS["COS 静态桶"]
@@ -175,9 +176,8 @@ http {
         # 不要在 WS 路径开 proxy_buffering；Upgrade 后 nginx 不缓冲
     }
 
-    # SSE 路径必须关缓冲
+    # SSE 路径必须关缓冲（game 已下线，恢复时再补 /game/）
     location /agent/ { proxy_buffering off; proxy_cache off; proxy_read_timeout 3600s; }
-    location /game/  { proxy_buffering off; proxy_cache off; proxy_read_timeout 3600s; }
 }
 ```
 
@@ -213,7 +213,7 @@ http {
 | 用户级/接口级限流 | biz + Redis | 第二道，精确到用户与接口（见 03） |
 | 请求体大小 | nginx + biz | API 2MB；上传走直传后不再经过 nginx |
 | 连接数限制 | nginx `limit_conn` | 防单 IP 占满 WS |
-| 隐藏内部端点 | nginx 精确匹配 | 已有 `/agent/metrics`、`/game/metrics` 404 |
+| 隐藏内部端点 | nginx 精确匹配 | 已有 `/agent/metrics` 404（`/game/metrics` 随下线一并移除） |
 | 超时 | nginx + 上游 | 防 slowloris；SSE/WS 单独放宽 |
 
 > **反向理解**：边缘限流只能挡“无差别攻击”，挡不住“已登录用户的分布式刷接口”；后者必须靠 Redis 全局限流（见 03）与业务配额（AI 日限额）。
@@ -249,8 +249,8 @@ flowchart TD
     I -->|"否"| I1["400"]
     I -->|"是"| J["转发 gateway"]
     J -->|"连接数超限"| J1["503 / 关闭"]
-    E -->|"SSE /agent /game"| K["关缓冲 + 长读超时"]
-    K --> L["转发 rag-http / game-http"]
+    E -->|"SSE /agent"| K["关缓冲 + 长读超时"]
+    K --> L["转发 rag-http"]
     E -->|"LiveKit /livekit/"| M["WebSocket 信令反代"]
     D -.->|"实例退出"| N["/readyz 返回 503<br/>等待连接排空"]
 ```
@@ -296,13 +296,14 @@ flowchart TD
 
 | 事实 | 位置 |
 |---|---|
-| nginx 单容器、80/443、证书挂载 | `docker/docker-compose.prod.yml:148-178` |
+| nginx 单容器、80/443、证书挂载 | `docker/docker-compose.prod.yml:155-193` |
 | `worker_connections 1024` | `docker/nginx/nginx.conf:4` |
-| `/ws` 反代与长读超时 | `docker/nginx/conf.d/default.conf:74-83` |
-| SSE 关缓冲 | `docker/nginx/conf.d/default.conf:151-153,178-180` |
-| 上传 100MB 上限 | `docker/nginx/nginx.conf:12-14` |
+| `/ws` 反代与长读超时 | `docker/nginx/conf.d/default.conf:74-87` |
+| SSE 关缓冲 | `docker/nginx/conf.d/default.conf:137-158` |
+| 上传 100MB 上限 | `docker/nginx/nginx.conf:13` |
 | biz multipart 100MB | `biz/internal/api/router.go:32` |
-| 登录限流为进程内计数 | `biz/internal/api/middleware.go:132-144` |
-| 内部 metrics 端点已封禁 | `docker/nginx/conf.d/default.conf:124-129` |
+| 登录限流为进程内计数 | `biz/internal/api/middleware.go:127-204` |
+| 内部 metrics 端点已封禁 | `docker/nginx/conf.d/default.conf:128` |
+| `/game/` 已下线（404） | `docker/nginx/conf.d/default.conf:129,160-175` |
 
 > 未验证项：云 LB 的具体产品能力（是否支持 WS/SSE、连接空闲超时上限）需按所选云厂商文档确认；本文只给选型维度，不假设具体产品参数。

@@ -10,20 +10,20 @@
 
 | 事实 | 证据 |
 |---|---|
-| 明确“服务端中转上传，不做客户端直传” | `biz/internal/blob/s3.go:1-3` |
-| 单文件 `io.ReadAll` 进内存，硬限 100MB | `biz/internal/api/upload_routes.go:43-61` |
-| 秒传：整文件 `md5.Sum(buffer)` → 查 `uploaded_files` → 命中直接返回 URL | `upload_routes.go:78-99` |
-| 未命中：`PutObject(bytes.NewReader(buffer))` → 写 `uploaded_files` | `upload_routes.go:91-99`、`blob/s3.go:36-50` |
-| 多文件最多 10 个，逐个 `ReadAll` 后串行上传 | `upload_routes.go:144-175` |
-| 分片：首片建 multipart session，每片 `UploadPart` | `upload_routes.go:225-269`、`blob/s3multipart.go:40-71` |
-| 合并：`ListUploadedParts` 全量分页 + 排序 + 校验片数 + `Complete` | `upload_routes.go:272-318`、`s3multipart.go:74-139` |
-| 流式：`PutObjectStream(ctx, key, c.Request.Body, ...)`，仍是服务端中转 | `upload_routes.go:321-341`、`blob/s3.go:53-57` |
-| 图片压缩：`imaging.Decode` + `imaging.Encode(JPEG)` 在请求 goroutine 同步执行 | `upload_routes.go:344-389` |
-| 断点续传：`ListUploadedParts` 返回已上传片索引 | `upload_routes.go:392-413` |
+| 明确“服务端中转上传，不做客户端直传” | `biz/internal/blob/s3.go:1-2` |
+| 单文件 `io.ReadAll` 进内存，硬限 100MB | `biz/internal/api/upload_routes.go:42-60` |
+| 秒传：整文件 `md5.Sum(buffer)` → 查 `uploaded_files` → 命中直接返回 URL | `upload_routes.go:78-101` |
+| 未命中：`PutObject(bytes.NewReader(buffer))` → 写 `uploaded_files` | `upload_routes.go:91-101`、`blob/s3.go:46-51` |
+| 多文件最多 10 个，逐个 `ReadAll` 后串行上传 | `upload_routes.go:144-176` |
+| 分片：首片建 multipart session，每片 `UploadPart` | `upload_routes.go:225-270`、`blob/s3multipart.go:37-69` |
+| 合并：`ListUploadedParts` 全量分页 + 排序 + 校验片数 + `Complete` | `upload_routes.go:272-319`、`s3multipart.go:71-119` |
+| 流式：`PutObjectStream(ctx, key, c.Request.Body, ...)`，仍是服务端中转 | `upload_routes.go:321-342`、`blob/s3.go:53-70` |
+| 图片压缩：`imaging.Decode` + `imaging.Encode(JPEG)` 在请求 goroutine 同步执行 | `upload_routes.go:344-388` |
+| 断点续传：`ListUploadedParts` 返回已上传片索引 | `upload_routes.go:390-411` |
 | 下载 URL = `S3_PUBLIC_BASE_URL + "/" + key`，下载不经 biz | `blob/s3.go:30-32` |
 | 双 SDK：单文件/流式走 minio-go，分片走 aws-sdk-go-v2 | `blob/s3multipart.go:1-10` |
 | gin multipart 内存上限 100MB | `biz/internal/api/router.go:32` |
-| nginx `client_max_body_size 100m` | `docker/nginx/nginx.conf:12-14` |
+| nginx `client_max_body_size 100m` | `docker/nginx/nginx.conf:13` |
 
 ### 1.1 当前上传链路
 
@@ -210,17 +210,17 @@ flowchart TD
 
 | 事实 | 位置 |
 |---|---|
-| 服务端中转声明 | `biz/internal/blob/s3.go:1-3` |
-| 全量 ReadAll / 100MB | `biz/internal/api/upload_routes.go:43-61` |
-| 秒传 md5 | `upload_routes.go:78-99` |
-| 多文件串行 | `upload_routes.go:144-175` |
-| 分片与合并 | `upload_routes.go:225-318`、`blob/s3multipart.go:40-139` |
-| 流式中转 | `upload_routes.go:321-341`、`blob/s3.go:53-57` |
-| 图片压缩同步 | `upload_routes.go:344-389` |
-| 断点续传 | `upload_routes.go:392-413` |
+| 服务端中转声明 | `biz/internal/blob/s3.go:1-2` |
+| 全量 ReadAll / 100MB | `biz/internal/api/upload_routes.go:42-60` |
+| 秒传 md5 | `upload_routes.go:78-101` |
+| 多文件串行 | `upload_routes.go:144-176` |
+| 分片与合并 | `upload_routes.go:225-319`、`blob/s3multipart.go:37-119` |
+| 流式中转 | `upload_routes.go:321-342`、`blob/s3.go:53-70` |
+| 图片压缩同步 | `upload_routes.go:344-388` |
+| 断点续传 | `upload_routes.go:390-411` |
 | 下载 URL | `blob/s3.go:30-32` |
 | 双 SDK | `blob/s3multipart.go:1-10` |
 | multipart 内存上限 | `biz/internal/api/router.go:32` |
-| nginx 100MB | `docker/nginx/nginx.conf:12-14` |
+| nginx 100MB | `docker/nginx/nginx.conf:13` |
 
 > 未验证项：COS 的 presigned multipart 具体签名方式与 CORS 配置需按腾讯云文档实测；本文给的是 S3 兼容通用方案，不假设所有 S3 实现行为一致。

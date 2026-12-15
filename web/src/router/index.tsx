@@ -68,9 +68,12 @@ const router = createBrowserRouter([
                 lazy: lazyComponent(() => import("@/views/agentView/index.tsx")),
             },
             {
-                // 互动 H5 小游戏:独立于 rag agent 的第二个 agent 功能(直连 game-server:3102)
+                // 互动 H5 小游戏模块已下线(2026-12):保留路径重定向,避免旧书签停在空页。
+                // 原游戏页面路由保留在注释里，恢复时取消注释并删除下面的重定向。
+                // path: "game",
+                // lazy: lazyComponent(() => import("@/views/gameView/index.tsx")),
                 path: "game",
-                lazy: lazyComponent(() => import("@/views/gameView/index.tsx")),
+                element: <Navigate to="/chat" replace />,
             },
             {
                 // 移动端「我」个人中心(底部 Tab);桌面端不展示该 Tab,但直链可达。

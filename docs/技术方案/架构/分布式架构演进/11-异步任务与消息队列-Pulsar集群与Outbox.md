@@ -10,19 +10,19 @@
 
 | 事实 | 证据 |
 |---|---|
-| Pulsar `standalone` 单进程容器，`-Xms512m -Xmx1536m` | `agent-server/docker/docker-compose.prod.yml:118-134` |
-| topic：`rag-runs` / `game-runs`；subscription：`rag-worker` / `game-worker` | `apps/rag-server/src/rag_server/settings.py:64-65`、`game_server/settings.py:44-45` |
+| Pulsar `standalone` 单进程容器，`-Xms512m -Xmx1536m` | `agent-server/docker/docker-compose.prod.yml:122-138` |
+| topic：`rag-runs`（`game-runs` 随 game 下线停用）；subscription：`rag-worker` | `apps/rag-server/src/rag_server/settings.py:64-65`、`game_server/settings.py:44-45`（已下线） |
 | 订阅类型 `Shared`：多 worker 竞争消费，一条消息只投一个副本 | `agent-core/queue.py:112-117` |
 | 载荷只带 `{runId, userId, kind}`，内容回查 DB | `queue.py:29-46` |
 | 成功 `acknowledge`；失败 `negative_acknowledge` 立即重投 | `queue.py:147-152` |
 | 消费循环 `receive(1000ms)` 空轮询；异常 sleep 1s | `queue.py:131-140` |
 | 单 worker 串行处理一个 run | `queue.py:131-152` |
 | 无 DLQ、无重试主题、无最大重投次数 | 全仓无 `dead_letter`/`max_redeliver` 配置 |
-| 入队与 `create_run` 是两次独立操作，无 outbox | `modules/game/router.py:76-95`、`modules/documents/service.py:65-98` |
-| IM 群扇出在消息请求内同步完成 | `biz/internal/realtime/handleUplink.go:172-210` |
-| 通话 ringing / grace 超时在进程内 goroutine | `biz/internal/realtime/callRelay.go:68-87,251-271` |
-| seq checkpoint / OAuth 清理在进程内循环 | `biz/internal/service/seq.go:351-386`、`oauth/storage.go:183-208` |
-| 迁移在 HTTP 启动时执行，无分布式锁 | `apps/rag-server/Dockerfile:54` |
+| 入队与 `create_run` 是两次独立操作，无 outbox | `modules/documents/service.py:65-98`（game 侧 `game/router.py` 已下线） |
+| IM 群扇出在消息请求内同步完成 | `biz/internal/realtime/handleUplink.go:196-243` |
+| 通话 ringing / grace 超时在进程内 goroutine | `biz/internal/realtime/callRelay.go:60-90,231-270` |
+| seq checkpoint / OAuth 清理在进程内循环 | `biz/internal/service/seq.go:429-470`、`oauth/storage.go:183-208` |
+| 迁移在 HTTP 启动时执行，无分布式锁 | `apps/rag-server/Dockerfile:57` |
 
 ### 1.1 当前“落库 + 入队”的断点
 
@@ -91,7 +91,7 @@ Outbox 的边界：
 | topic | 用途 | key | 订阅 | 消费语义 |
 |---|---|---|---|---|
 | `rag-runs` | 文档摄取 / agent 任务 | `runId` | `rag-worker` Shared | 至少一次 |
-| `game-runs` | 游戏生成/修改 | `runId` | `game-worker` Shared | 至少一次 |
+| ~~`game-runs`~~ | 游戏生成/修改（已下线，恢复时重建） | `runId` | `game-worker` Shared | 至少一次 |
 | `im-fanout` | 群消息扇出 | `conversationId` | `im-fanout-worker` Key_Shared | 同会话有序 |
 | `read-model` | 会话列表/最后消息更新 | `conversationId` | `read-model-worker` Key_Shared | 同会话有序 |
 | `media-process` | 缩略图/转码/病毒扫描 | `fileId` | `media-worker` Shared | 至少一次 |
@@ -224,16 +224,16 @@ stateDiagram-v2
 
 | 事实 | 位置 |
 |---|---|
-| Pulsar standalone | `agent-server/docker/docker-compose.prod.yml:118-134` |
-| topic/subscription | `apps/rag-server/src/rag_server/settings.py:64-65`、`game_server/settings.py:44-45` |
+| Pulsar standalone | `agent-server/docker/docker-compose.prod.yml:122-138` |
+| topic/subscription | `apps/rag-server/src/rag_server/settings.py:64-65`（game 已下线） |
 | Shared 订阅 | `agent-core/queue.py:112-117` |
 | 载荷只带定位 | `agent-core/queue.py:29-46` |
 | ack/nack | `agent-core/queue.py:147-152` |
 | 串行消费 | `agent-core/queue.py:131-152` |
 | 无 DLQ/重试 | 全仓无相关配置 |
-| create_run / send 分离 | `modules/game/router.py:76-95`、`documents/service.py:65-98` |
-| IM 扇出同步 | `biz/internal/realtime/handleUplink.go:172-210` |
-| 进程内定时器 | `biz/internal/realtime/callRelay.go:68-87,251-271` |
-| checkpoint/清理循环 | `biz/internal/service/seq.go:351-386`、`oauth/storage.go:183-208` |
+| create_run / send 分离 | `modules/documents/service.py:65-98` |
+| IM 扇出同步 | `biz/internal/realtime/handleUplink.go:196-243` |
+| 进程内定时器 | `biz/internal/realtime/callRelay.go:60-90,231-270` |
+| checkpoint/清理循环 | `biz/internal/service/seq.go:429-470`、`oauth/storage.go:183-208` |
 
 > 未验证项：Pulsar 版本对 `deliverAfter`、`maxRedeliverCount`、Key_Shared 的具体支持边界需按所选 3.3.0 文档确认；本文给的是通用语义，不假设所有版本行为一致。

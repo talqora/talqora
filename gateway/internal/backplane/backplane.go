@@ -34,7 +34,13 @@ type downlinkMsg struct {
 	Traceparent    string          `json:"traceparent,omitempty"`
 }
 
-// Run 订阅下行频道并阻塞分发,直到 ctx 取消。订阅连接独立于命令连接(订阅态不能发普通命令)。
+// 【IM-29】订阅 Redis 频道 gw:downlink,把 biz 发布的下行帧投给本副本上的连接,阻塞到 ctx 取消。
+//
+// 【执行流程】Subscribe 拿一个订阅对象并 defer Close(订阅态连接不能再发普通命令,所以 main 里给它
+// 单独一个 Redis 客户端);Channel() 产出消息 channel,然后 for-select:ctx 取消就返回错误,
+// channel 关闭返回 nil,收到消息就先解载荷 —— 解析失败、userId 为 0、frame 为空都跳过。
+// 合法帧按 traceparent 恢复链路上下文,开一个 consumer span 量"路由 + 入队"耗时,
+// 调 hub.RouteToUser 投递,把 delivered 写进 span 后收尾并记账。
 func Run(ctx context.Context, rdb *redis.Client, h *hub.Hub, log *slog.Logger) error {
 	sub := rdb.Subscribe(ctx, channel)
 	defer sub.Close()

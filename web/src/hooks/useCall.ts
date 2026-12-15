@@ -1,3 +1,61 @@
+// ===== AVC 链路索引(按业务流程执行顺序,读代码时按编号从小到大读) =====
+// AVC-01 useCall.ts:模块级单例状态 保存全局唯一的 WebRTCManager 与跨实例通话游标
+// AVC-02 useCall.ts:initiateCall(状态与重置) 写呼叫状态、准备 ICE 配置并重建 PeerConnection
+// AVC-03 useCall.ts:initiateCall(采集媒体) 申请麦克风/摄像头并保存本地流
+// AVC-04 useCall.ts:initiateCall(offer 与 call:start) 创建 offer 并经 WS 发出通话邀请
+// AVC-05 useCall.ts:useCall(WebRTC 回调-流与候选) 远端流到达收敛连接、本地 ICE 候选经 WS 上行
+// AVC-06 useCall.ts:useCall(WebRTC 回调-状态与错误) 连接状态变化、relay 升级与重连宽限兜底
+// AVC-07 useCall.ts:startDurationTimer 启动每秒通话计时
+// AVC-08 useCall.ts:stopDurationTimer 停止通话计时
+// AVC-09 useCall.ts:handleCallStart 收到来电邀请后振铃
+// AVC-10 useCall.ts:acceptCall(恢复来电分支) 刷新恢复的来电改发新 offer 重协商
+// AVC-11 useCall.ts:acceptCall(正常接听) 采集媒体、处理 offer 生成 answer 并回发 call:accept
+// AVC-12 useCall.ts:handleCallAccept 主叫收到 answer 后设置远端描述
+// AVC-13 useCall.ts:handleCallIce 接收 ICE 候选(远程描述未就绪时暂存)
+// AVC-14 useCall.ts:rejectCall 拒接并发 call:reject
+// AVC-15 useCall.ts:handleCallReject 收到对方拒接后收尾
+// AVC-16 useCall.ts:terminateCall 挂断并发 call:end
+// AVC-17 useCall.ts:handleCallEnd 收到对方挂断后收尾
+// AVC-18 useCall.ts:handleCallBusy 收到忙线后结束呼叫
+// AVC-19 useCall.ts:handleCallHandled 本人其他设备已处理来电时静默收起
+// AVC-20 useCall.ts:handlePeerReconnecting 对端掉线进入重连中
+// AVC-21 useCall.ts:toggleMute 切换本地静音
+// AVC-22 useCall.ts:cleanup 清理通话资源与状态
+// AVC-23 useCall.ts:rejoinCall 本端刷新/重载后重入会并重发 offer
+// AVC-24 useCall.ts:escalateToRelay 直连失败后主叫升级 relay-only 重连
+// AVC-25 useCall.ts:handleCallRejoin 收到对端 rejoin 后重建连接并回 answer
+// AVC-26 useCall.ts:挂载恢复 effect 从 sessionStorage 恢复刷新前的通话上下文
+// AVC-27 useCall.ts:持久化 effect 保存/清除活跃通话的精简上下文
+// AVC-28 useCall.ts:未接来电与 resync 订阅 提示未接来电并响应回前台 rejoin 事件
+// AVC-29 useCall.ts:call 事件监听注册与清理 绑定并注销 call:* 的 WS 监听
+// AVC-30 useCall.ts:辅助 effect 定时打印 WebRTC 诊断状态
+// AVC-31 conferenceMedia.ts:画质档位常量 按桌面/移动/Safari 决定采集分辨率与 simulcast 层
+// AVC-32 useConference.ts:引擎单例回调 把 LiveKit 引擎事件转成 Redux 状态与断连兜底
+// AVC-33 useConference.ts:startConference 发起会议并进入 joining
+// AVC-34 useConference.ts:joinRoom/joinConference 发送 conf:join 加入会议
+// AVC-35 useConference.ts:subscribe(conf:started/conf:exists) 发起回执或已有会议转为加入
+// AVC-36 useConference.ts:subscribe(conf:joined) 加入回执进入 enterRoom
+// AVC-37 useConference.ts:enterRoom 记录房间快照并连接媒体
+// AVC-38 conferenceMedia.ts:connect 创建 Room 连接 SFU 并发布本地音视频
+// AVC-39 conferenceMedia.ts:refreshLocalStream 聚合本地轨道生成 MediaStream
+// AVC-40 useConference.ts:subscribe(其余 conf:* 事件) 处理成员/状态/结束/房间摘要/错误事件
+// AVC-41 conferenceMedia.ts:setAudioEnabled/setVideoEnabled 开关本地麦克风与摄像头
+// AVC-42 useConference.ts:toggleMute/toggleCamera 本地开关并广播媒体状态
+// AVC-43 conferenceMedia.ts:setRemoteVideoQuality/setRemoteVideoSubscribed 按需选择订阅层与退订
+// AVC-44 useConference.ts:setRemoteVideoQuality/setRemoteVideoSubscribed 转发远端画质与订阅控制
+// AVC-45 conferenceMedia.ts:handleTrackSubscribed 远端轨道订阅后聚合 MediaStream
+// AVC-46 conferenceMedia.ts:handleTrackUnsubscribed 远端轨道取消订阅后更新流
+// AVC-47 conferenceMedia.ts:handleParticipantDisconnected 成员断开时清理其流与偏好
+// AVC-48 conferenceMedia.ts:handleActiveSpeakers 活跃说话人列表转发给 UI
+// AVC-49 conferenceMedia.ts:handleRoomDisconnected 区分主动断开与掉线
+// AVC-50 conferenceMedia.ts:disconnect 主动断开 LiveKit 连接并清理状态
+// AVC-51 useConference.ts:finish 结束媒体连接与计时并在 3.2s 后重置状态
+// AVC-52 useConference.ts:leaveConference 离开会议(主持人发 conf:end,其他人发 conf:leave)
+// AVC-53 useConference.ts:cancelJoining 取消发起或加入并补发清理信令
+// AVC-54 useConference.ts:closeConference 关闭会议界面并断开媒体连接
+// AVC-55 useConference.ts:挂载订阅 effect 绑定全局 conf:* WS 监听
+// AVC-56 callApi.ts:getActiveCall 回前台探测活跃通话
+// AVC-57 callApi.ts:getMissedCalls 拉取未接来电列表
 import { createElement, useCallback, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState } from '../store/rootStore';
@@ -34,11 +92,13 @@ const toRtcSdp = (sd: SessionDescription): RTCSessionDescriptionInit => ({
   sdp: sd.sdp,
 });
 
-// ── 模块级单例状态(与 wsClient 同模式)──
-// 页面存在多个 useCall() 调用点(friendModal/callModal/chatView),每处都是独立 hook 实例;
-// WebRTC 管理器与通话游标必须全局唯一,否则多实例各自建 PeerConnection、互抢信令
-// (实测:通话中刷新后三实例各发一次 rejoin,answer 被其它实例的防重逻辑丢弃,重连失败;
-//  监控日志出现两种 PC 状态交替即为多实例铁证)。
+// 【AVC-01】保存全局唯一的 WebRTCManager 与跨 hook 实例的通话游标。
+//
+// 【执行流程】页面存在多个 useCall() 调用点(friendModal/callModal/chatView),每处都是独立 hook 实例,
+// 因此把 WebRTC 管理器、去重集合(processedEvents/acceptSentIds/missedNotified)、当前 callId、
+// 重连宽限与计时器、relay 升级标志放到模块级变量(与 wsClient 同模式),全页只允许一份。
+// 否则多实例各自建 PeerConnection、互抢信令:实测刷新后三实例各发一次 rejoin,answer 被其它实例的
+// 防重逻辑丢弃导致重连失败,监控日志出现两种 PC 状态交替即为多实例铁证。
 const webRTC = new WebRTCManager();
 const processedEvents = new Set<string>();
 const acceptSentIds = new Set<string>();
@@ -68,7 +128,13 @@ export const useCall = () => {
     callStateRef.current = callState;
   }, [callState]);
   
-  // 初始化WebRTC管理器(回调绑定到单例;组件卸载不销毁单例——它被多个调用点共享)
+  // 【AVC-05】把 WebRTC 单例的回调绑定到 Redux:处理远端流到达与本地 ICE 候选上行。
+  //
+  // 【执行流程】组件挂载时给单例 webRTC 挂回调(卸载不销毁单例,因多处共享)。onRemoteStream:对端轨道经
+  // RTCPeerConnection.ontrack 到达,说明媒体通道(DTLS 加密协商已完成)已通,先 dispatch(setRemoteStream) 交给
+  // 画面渲染,再清重连宽限定时器、dispatch(connectCall) 收敛为已连接(startTime 仅首次设置,重连不清零时长)、
+  // 启动每秒计时。onICECandidate:本端每收集到一个候选(host/srflx/relay 等可连地址)就经
+  // wsClient.send('call:ice') 发给对端,callId 读模块变量避开关闭时的旧闭包;无活跃通话则忽略。
   useEffect(() => {
     const webrtc = webRTC;
     
@@ -103,7 +169,13 @@ export const useCall = () => {
       }
     };
     
-    // 连接状态变化回调
+    // 【AVC-06】监听连接状态变化与错误:连通收敛、断线进入重连、超时兜底结束。
+    //
+    // 【执行流程】connected 时重复 AVC-05 的收敛动作(清宽限定时器、connectCall、启动计时)并提示已连接;
+    // disconnected/failed 时不立即挂断,dispatch(reconnectingCall) 进入"重连中"并起 15s 宽限定时器
+    // (RECONNECT_GRACE_MS 略大于服务端 12s grace,让服务端先决断),超时仍未恢复才提示并 cleanup。
+    // 首次 failed 且尚未升级过 relay 时调 escalateFn(见 AVC-24)改为只走 TURN 中继(穿 VPN/对称 NAT/防火墙);
+    // onError 只记错误并弹提示。卸载时只停计时器,不销毁单例。
     webrtc.onConnectionStateChange = async (state) => {
       console.log('WebRTC连接状态变化:', state);
 
@@ -151,7 +223,13 @@ export const useCall = () => {
 
   // 实时信令事件监听(gateway /ws)
   useEffect(() => {
-    // 收到通话邀请
+    // 【AVC-09】收到来电邀请后写入 Redux 并振铃提示。
+    //
+    // 【执行流程】先幂等去重:若 callState 已活跃且 callId 相同(回前台 resync 已恢复该来电),直接跳过,
+    // 防止邮箱重放 call:start 造成双提示/双弹窗。校验已登录、event.from 与 event.offer 存在后,
+    // 把 wire 上的 offer(SDP 字符串)转为 RTCSessionDescriptionInit 存入 pendingOffer,
+    // dispatch(receiveCall) 把 callStore 置为 ringing 并记下双方用户和 callType,
+    // 最后 message.info 提示"某某向您发起语音/视频通话",等用户点接听(见 AVC-10/AVC-11)。
     const handleCallStart = async (event: CallStartEvent) => {
       console.log('收到通话邀请:', event.callId);
       // 幂等:回前台 resync 已恢复该来电(callState 活跃且同 callId)时,
@@ -187,7 +265,12 @@ export const useCall = () => {
       }
     };
 
-    // 通话被接受
+    // 【AVC-12】主叫收到 call:accept 后设置远端 answer 描述完成 SDP 协商。
+    //
+    // 【执行流程】三层防重:processedEvents 里有 accept_<callId> 直接跳过;WebRTC 信令状态已是 stable 说明
+    // answer 处理过,也跳过(多实例重复订阅的嫌疑);再校验 callId 与当前通话一致。通过后标记已处理,
+    // 调用 webRTC.handleAnswer(answer):setRemoteDescription(设远端 answer) → processPendingIceCandidates
+    // (把先到暂存的 ICE 候选依次 addIceCandidate) → 结束协商。失败时 setError 并删除去重标记允许重试。
     const handleCallAccept = async (event: CallAcceptEvent) => {
       console.log('收到通话接受事件:', event.callId);
       // 重复处理检查
@@ -235,7 +318,10 @@ export const useCall = () => {
       }
     };
 
-    // 通话被拒绝
+    // 【AVC-15】收到对方拒接 call:reject 后结束本端通话。
+    //
+    // 【执行流程】只有 callId 与当前通话一致才处理:dispatch(endCall) 把状态置为 ended 并结算时长,
+    // message.info 提示"对方拒绝了通话",随后 cleanup()(见 AVC-22)关 PC、停计时、清持久化与去重集合。
     const handleCallReject = (event: CallRejectEvent) => {
       console.log('通话被拒绝:', event.callId);
       if (event.callId === callState.callId) {
@@ -245,7 +331,10 @@ export const useCall = () => {
       }
     };
 
-    // 通话结束
+    // 【AVC-17】收到对方挂断 call:end 后收尾本端通话。
+    //
+    // 【执行流程】callId 匹配当前通话时:dispatch(endCall) 结算时长并置 ended,message.info 提示"通话已结束",
+    // 再 cleanup() 释放 PeerConnection、媒体轨道、计时器和持久化记录。
     const handleCallEnd = (event: CallEndEvent) => {
       if (event.callId === callState.callId) {
         dispatch(endCall());
@@ -254,7 +343,12 @@ export const useCall = () => {
       }
     };
 
-    // ICE候选交换
+    // 【AVC-13】接收对端发来的 ICE 候选并交给 PeerConnection。
+    //
+    // 【执行流程】校验 WebRTC 存在、event.callId 等于当前 callState.callId(不匹配的旧候选丢弃)、
+    // candidate 非空后,调用 webRTC.addIceCandidate(candidate)。若本端还没 setRemoteDescription(候选比
+    // offer/answer 先到),addIceCandidate 会把它暂存到 pendingIceCandidates,等 handleOffer/handleAnswer
+    // 设置完远端描述后再依次应用;单个候选失败只告警,不中断通话(可继续尝试其它候选)。
     const handleCallIce = async (event: CallIceEvent) => {
       try {
         if (!webRTC) {
@@ -281,7 +375,13 @@ export const useCall = () => {
       }
     };
 
-    // 对端刷新/断连后回来:收到其新 offer → 重置本端 PC、重取媒体、回 answer 完成重协商。
+    // 【AVC-25】收到对端 rejoin 后重建本地连接、处理其新 offer 并回 answer 完成重协商。
+    //
+    // 【执行流程】先校验 WebRTC 存在、callId 匹配且带 offer。若本端还在 ringing(主叫刷新后重发 offer,
+    // 被叫仍在振铃):只 dispatch(updatePendingOffer) 替换待接听 offer,等用户接听再协商,不在此自动处理。
+    // 否则 dispatch(reconnectingCall),若 event.relay 为真说明对端已切 relay-only,本端也 setForceRelay(true)
+    // (双方都只走中继才建得起来);ensureIceServers 后 webRTC.reset() 新建 PC(保留本地流,不重采媒体),
+    // 仅本地流缺失才 getUserMedia;最后 handleOffer(新 offer 生成 answer) 并 wsClient.send('call:accept') 回发。
     const handleCallRejoin = async (event: CallRejoinEvent) => {
       if (!webRTC || event.callId !== callState.callId || !event.offer) {
         console.log('[rejoin-peer] 收到对端 rejoin 但忽略', {
@@ -326,7 +426,9 @@ export const useCall = () => {
       }
     };
 
-    // 主叫收到:被叫忙线(已在另一通通话中)。
+    // 【AVC-18】主叫收到 call:busy(被叫已在另一通通话中)后结束呼叫。
+    //
+    // 【执行流程】callId 匹配时提示"对方忙线中",dispatch(endCall) 置 ended 并调 cleanup() 释放资源。
     const handleCallBusy = (event: CallBusyEvent) => {
       if (event.callId !== callState.callId) return;
       message.info('对方忙线中');
@@ -334,7 +436,11 @@ export const useCall = () => {
       cleanup();
     };
 
-    // 本人其它设备/标签页已处理此来电(接听/拒接)→ 本端静默收起,不再振铃。
+    // 【AVC-19】本人其他设备/标签页已处理此来电时静默收起,不再振铃。
+    //
+    // 【执行流程】callId 匹配时直接做一次不留提示的清理:清重连宽限定时器、webRTC.cleanup() 关 PC 与轨道、
+    // 停计时、清空去重集合与 currentCallId、删掉 sessionStorage 持久化(clearActiveCall),
+    // 最后 dispatch(resetCall) 把 callStore 归位为初始态(不经过 ended,界面直接消失)。
     const handleCallHandled = (event: CallHandledEvent) => {
       if (event.callId !== callState.callId) return;
       if (reconnectGraceTimer) { clearTimeout(reconnectGraceTimer); reconnectGraceTimer = null; }
@@ -347,8 +453,10 @@ export const useCall = () => {
       dispatch(resetCall());
     };
 
-    // 服务端通知:对端掉线,处于 grace 重连窗。仅在通话中切到「重连中」;
-    // 邀请期(ringing/calling)不切,保留来电/呼叫界面。
+    // 【AVC-20】收到服务端通知"对端掉线处于 grace 重连窗"时切到重连中状态。
+    //
+    // 【执行流程】callId 匹配且当前 status 是 connected 或 reconnecting 时,dispatch(reconnectingCall)
+    // 把界面切到"重连中";邀请期(ringing/calling)不切,保留来电振铃/呼叫界面,避免把未接通的通话误显示为重连。
     const handlePeerReconnecting = (event: CallPeerReconnectingEvent) => {
       if (event.callId !== callState.callId) return;
       if (callState.status === 'connected' || callState.status === 'reconnecting') {
@@ -356,7 +464,12 @@ export const useCall = () => {
       }
     };
 
-    // 绑定事件监听器(wsClient.on 返回取消订阅函数,清理时逐个调用)
+    // 【AVC-29】绑定 call:* 信令事件监听器,并在 effect 清理时逐个取消订阅。
+    //
+    // 【执行流程】用 wsClient.on 注册 call:start/accept/reject/end/ice/rejoin/busy/handled/peer-reconnecting
+    // 九个监听,每个调用返回一个取消订阅函数(offStart/offAccept...);同时清空 processedEvents。
+    // effect 依赖 callId/status/callType/双方用户/currentUser/dispatch,任一变化就注销旧监听再按最新状态重新绑定,
+    // 让处理函数总能读到最新闭包;组件卸载时也走同一清理,避免重复处理或内存泄漏。
     const offStart = wsClient.on('call:start', handleCallStart);
     const offAccept = wsClient.on('call:accept', handleCallAccept);
     const offReject = wsClient.on('call:reject', handleCallReject);
@@ -389,7 +502,10 @@ export const useCall = () => {
     console.log('callId已同步到ref:', callState.callId);
   }, [callState.callId]);// 依赖callId是唯一依赖
 
-  // 开始计时
+  // 【AVC-07】启动每秒一次的通话计时。
+  //
+  // 【执行流程】若已有 durationTimer 先清掉避免叠加;再 setInterval 每 1000ms dispatch(updateDuration()),
+  // callStore 用 Date.now() - startTime 算出新 duration 供界面显示。连接建立时由 AVC-05/AVC-06 调用。
   const startDurationTimer = useCallback(() => {
     if (durationTimer) {
       clearInterval(durationTimer);
@@ -399,7 +515,9 @@ export const useCall = () => {
     }, 1000);
   }, [dispatch]);
 
-  // 停止计时
+  // 【AVC-08】停止通话计时定时器。
+  //
+  // 【执行流程】如果 durationTimer 存在就 clearInterval 并置 null;在 cleanup、其他端已处理、组件卸载时调用。
   const stopDurationTimer = useCallback(() => {
     if (durationTimer) {
       clearInterval(durationTimer);
@@ -407,7 +525,12 @@ export const useCall = () => {
     }
   }, []);
 
-  // 清理通话资源
+  // 【AVC-22】清理通话资源并重置状态。
+  //
+  // 【执行流程】先清重连宽限定时器,clearActiveCall() 删除 sessionStorage 持久化(刷新后不再误恢复),
+  // 停计时器;webRTC.cleanup() 停掉本地轨道并关闭 PeerConnection;dispatch 把 local/remote stream 置 null,
+  // 清空 processedEvents/acceptSentIds/currentCallId。最后延迟 3000ms 才 dispatch(resetCall) 归位初始态,
+  // 留出 3s 让"通话已结束/拒接"界面与时长展示一下再消失。
   const cleanup = useCallback(() => {
     console.log('清理通话资源');
     if (reconnectGraceTimer) { clearTimeout(reconnectGraceTimer); reconnectGraceTimer = null; }
@@ -429,7 +552,13 @@ export const useCall = () => {
     }, 3000);
   }, [dispatch, stopDurationTimer]);
 
-  // 发起通话
+  // 【AVC-02】发起呼叫:写 Redux 状态、准备 ICE 配置并重建干净的 PeerConnection。
+  //
+  // 【执行流程】先校验已登录且 WebRTC 管理器存在,生成 callId 格式 call_<主叫id>_<被叫id>_<时间戳>,
+  // dispatch(startCall) 把 callStore 置为 calling 并记下双方用户和 callType(voice/video)。
+  // 然后复位 relay 升级标志(新通话从 P2P 优先开始),await ensureIceServers() 拉取 STUN/TURN 配置
+  // (自建 coturn,带短期凭据),webRTC.reset() 用新配置重建 PC 并等 200ms 让旧连接收尾;
+  // 接着采集媒体(见 AVC-03)。任一步失败则 setError、弹错误提示并 cleanup。
   const initiateCall = useCallback(async (targetUser: CallUser, callType: CallType = 'voice') => {
     console.log('发起通话给:', targetUser.username, '类型:', callType);
 
@@ -467,12 +596,23 @@ export const useCall = () => {
       webRTC.reset();
       await new Promise(resolve => setTimeout(resolve, 200));
 
-      // 3. 获取本地媒体流(视频通话同时取摄像头)
+      // 【AVC-03】申请麦克风/摄像头权限并保存本地媒体流。
+      //
+      // 【执行流程】调用 webRTC.getUserMedia(callType === 'video'):任何通话都请求音频(回声消除/降噪/
+      // 自动增益,44100Hz),仅视频通话才带视频约束(ideal 1280x720、前置摄像头);权限被拒或设备被占用会抛中文错误。
+      // 拿到 MediaStream 后 dispatch(setLocalStream) 存进 callStore 供本地预览,WebRTCManager 也保存它,
+      // 等 createOffer/handleOffer 时把每条轨道 addTrack 到 PeerConnection(已存在则不重复添加)。
       console.log('获取本地媒体流...');
       const localStream = await webRTC.getUserMedia(callType === 'video');
       dispatch(setLocalStream(localStream));
 
-      // 4. 创建offer (WebRTC管理器会自动处理轨道添加)
+      // 【AVC-04】创建 offer 并通过业务 WS 发出 call:start 邀请。
+      //
+      // 【执行流程】webRTC.createOffer() 先 ensurePeer 并把本地轨道 addTrack,再 createOffer 生成 SDP
+      // (offer 是本端媒体能力与收发布局的提议),setLocalDescription 设为本地描述并自动开始收集 ICE 候选;
+      // 随后校验 signalingState 必须是 have-local-offer(否则抛错),再 wsClient.send('call:start',
+      // { callId, from, to, offer, callType }) 发出邀请,由服务端转给被叫并回执。
+      // 之后主叫等 call:accept(见 AVC-12),ICE 候选由 AVC-05 的 onICECandidate 异步逐个发出。
       console.log('创建通话请求(Offer)...');
       const offer = await webRTC.createOffer();
       
@@ -512,8 +652,12 @@ export const useCall = () => {
     }
   }, [currentUser, dispatch, cleanup, message]);
 
-  // 刷新/重载后重新入会:新建 PC、重取媒体、发新 offer,请对端重协商恢复连接。
-  // 重连方永远是「发 offer」的一方(无论原先是主叫还是被叫),对端收到 call:rejoin 后回 answer。
+  // 【AVC-23】本端刷新/重载后重新入会:新建 PC、重取媒体、发新 offer 请对端重协商恢复连接。
+  //
+  // 【执行流程】重连方永远是"发 offer"的一方(无论原先主叫还是被叫),对端收到 call:rejoin 后回 answer(见 AVC-25)。
+  // 若 relayOnly 先把 relayEscalated 置真并 setForceRelay(true);ensureIceServers 后 reset 新建 PC并等 200ms,
+  // getUserMedia 重采媒体,createOffer(本地描述+启动收集 ICE),wsClient.send('call:rejoin',
+  // { callId, from, to, offer, relay }) 发出。WS 未连接时 send 静默丢弃返回 false,则每 500ms 重试直到连上补发。
   const rejoinCall = useCallback(async (persisted: PersistedCall, relayOnly = false) => {
     if (!webRTC || !currentUser) {
       console.warn('[rejoin] 前置条件不满足', { hasRtc: !!webRTC, hasUser: !!currentUser });
@@ -579,8 +723,12 @@ export const useCall = () => {
     }
   }, [currentUser, dispatch, cleanup]);
 
-  // 直连失败 → 升级为 relay-only 重连。只有主叫重发 offer(带 relay 标记让对端也切 relay);
-  // 被叫只本地切 relay,等主叫的 relay:rejoin 到来。每通只升一次。
+  // 【AVC-24】直连失败后升级为 relay-only 重连,让媒体改走 TURN 中继。
+  //
+  // 【执行流程】若已经升级过或缺少 WebRTC/callId/对端则直接返回(每通只升一次);从 callId 第 2 段
+  // 解析出主叫 id 判断本端是否主叫,先 setForceRelay(true) 让本端后续重建的 PC 只走中继。
+  // 只有主叫立即调 rejoinCall(..., true) 重发带 relay 标记的新 offer(对端收到后会同步切 relay 并回 answer);
+  // 被叫只本地切 relay,等主叫的 relay rejoin 到来(见 AVC-25)。
   const escalateToRelay = useCallback(() => {
     if (relayEscalated || !webRTC || !callState.callId || !callState.remoteUser) return;
     const callerId = Number(callState.callId.split('_')[1]);
@@ -606,7 +754,12 @@ export const useCall = () => {
     escalateFn = escalateToRelay;
   }, [escalateToRelay]);
 
-  // 接受通话
+  // 【AVC-10】接受通话的恢复分支:刷新恢复的来电 pendingOffer 已失效,改由本端发新 offer 重协商。
+  //
+  // 【执行流程】若 callState.pendingOffer 为空(刷新后 restoreCall 会清空旧 offer),先 dispatch(reconnectingCall),
+  // 再调 rejoinCall(role 传 'callee'):本端采集媒体、创建新 offer 并经 call:rejoin 发给主叫,主叫仍在呼叫中
+  // 会走重建分支回 answer,双方重新收集 ICE 候选。完成后直接 return,不再走下方正常接听流程。
+  // 若 pendingOffer 存在则继续执行本函数后半段的正常接听(见 AVC-11)。
   const acceptCall = useCallback(async () => {
     console.log('开始接受通话流程');
     
@@ -632,6 +785,13 @@ export const useCall = () => {
         return;
       }
 
+      // 【AVC-11】正常接听:采集本地媒体、处理 offer 生成 answer 并经 call:accept 回发。
+      //
+      // 【执行流程】先复位 relay 标志,ensureIceServers 后 webRTC.reset() 新建干净 PC 并等 200ms(保留早到候选);
+      // 按 callType 调 getUserMedia 采集麦克风/摄像头,dispatch(setLocalStream)。然后 webRTC.handleOffer(pendingOffer):
+      // setRemoteDescription(设远端 offer) → addTrack → createAnswer → setLocalDescription(answer,触发 ICE 收集)
+      // → processPendingIceCandidates。最后用 acceptSentIds 防重复发送,wsClient.send('call:accept',
+      // { callId, from, to, answer }) 把 answer 回给主叫;失败则 setError 弹错并 cleanup。
       // 1. 重置WebRTC状态，确保干净的开始
       console.log('重置WebRTC状态，确保干净的连接开始');
       // 接听方也从默认开始;若随后直连失败,由主叫驱动升级 relay。
@@ -688,7 +848,10 @@ export const useCall = () => {
     }
   }, [callState.callId, callState.pendingOffer, callState.localUser, callState.remoteUser, callState.callType, callState.startTime, callState.isMuted, rejoinCall, dispatch, cleanup, message]);
 
-  // 拒绝通话
+  // 【AVC-14】拒接来电:通知对端并清理本端。
+  //
+  // 【执行流程】有 callId 时 wsClient.send('call:reject', { callId }) 让服务端通知主叫并停止振铃;
+  // 随后 dispatch(endCall) 置 ended,cleanup() 停资源与计时、删除持久化、3s 后重置状态。
   const rejectCall = useCallback(() => {
     console.log('拒绝通话');
     
@@ -702,7 +865,10 @@ export const useCall = () => {
     cleanup();
   }, [callState.callId, dispatch, cleanup]);
 
-  // 结束通话
+  // 【AVC-16】主动挂断通话:通知对端并清理本端。
+  //
+  // 【执行流程】有 callId 时 wsClient.send('call:end', { callId }) 通知服务端与对端(对端走 AVC-17 收尾);
+  // 随后 dispatch(endCall) 结算时长置 ended,cleanup() 关 PC、停轨道与计时、清持久化与去重集合。
   const terminateCall = useCallback(() => {
     console.log('结束通话');
     
@@ -716,7 +882,10 @@ export const useCall = () => {
     cleanup();
   }, [callState.callId, dispatch, cleanup]);
 
-  // 切换静音
+  // 【AVC-21】切换本地静音(仅翻转音频轨道 enabled,不重新协商 SDP)。
+  //
+  // 【执行流程】调 webRTC.toggleMute():取本地流的第一个音频轨,把 track.enabled 取反(对端会收到静音通知);
+  // 再 dispatch(toggleMuteAction) 同步 callStore 的 isMuted 给界面按钮;没有 WebRTC 时返回 false 不做任何事。
   const toggleMute = useCallback(() => {
     if (webRTC) {
       const isMuted = webRTC.toggleMute();
@@ -726,7 +895,11 @@ export const useCall = () => {
     return false;
   }, [dispatch]);
 
-  // WebRTC状态监听
+  // 【AVC-30】定时打印当前 WebRTC 诊断状态,仅用于排查连接问题。
+  //
+  // 【执行流程】挂载或 callState.isActive 变化时,只要有 webRTC 就 setInterval 每 2s 调 getDetailedState(),
+  // 活跃通话期间打印信令/ICE/连接状态(监控日志出现两种 PC 状态交替可判断多实例串话);卸载时清定时器。
+  // 本文件另有两处小块辅助 effect(同步 currentCallId、把 escalateToRelay 挂到 escalateFn)服务于同一目的。
   useEffect(() => {
     if (webRTC) {
       const interval = setInterval(() => {
@@ -740,9 +913,13 @@ export const useCall = () => {
     }
   }, [callState.isActive]);
 
-  // 刷新重载后:若有未过期的活跃通话持久化 → 按阶段恢复(仅一次)。
-  // - ringing(被叫来电中):复原来电界面,等用户接听(接听时再重新协商,旧 offer 已失效)。
-  // - calling(主叫呼叫中)/ connected(通话中):重发新 offer 重新协商。
+  // 【AVC-26】刷新/重载后从 sessionStorage 恢复通话上下文(全局只执行一次)。
+  //
+  // 【执行流程】用模块标志 rejoinAttempted 保证只跑一次;loadActiveCall() 读 2 分钟 TTL 内的持久化记录,
+  // 无记录直接返回。有记录则按原阶段映射恢复状态:ringing 恢复为 ringing(被叫复原来电界面等接听,
+  // 旧 offer 已失效,接听走 AVC-10 重新协商),calling 恢复为 calling,connected 恢复为 reconnecting。
+  // dispatch(restoreCall) 写入双方用户/类型/startTime/isMuted(pendingOffer 清空);
+  // 非 ringing 立即调 rejoinCall 重发新 offer(见 AVC-23),ringing 则等用户点击接听。
   useEffect(() => {
     if (rejoinAttempted || !currentUser) return;
     rejoinAttempted = true;
@@ -769,7 +946,12 @@ export const useCall = () => {
     if (persisted.status !== 'ringing') void rejoinCall(persisted);
   }, [currentUser, dispatch, rejoinCall]);
 
-  // 邀请期(calling/ringing)与通话中(connected/reconnecting)都持久化精简上下文;结束/空闲清除。
+  // 【AVC-27】随通话状态持久化或清除活跃通话的精简上下文。
+  //
+  // 【执行流程】状态为 calling/ringing/connected/reconnecting 且 callId、双方用户齐全时,从 callId 第 2 段
+  // 解析主叫 id 判断本端角色(caller/callee),saveActiveCall() 把对端/类型/角色/阶段/startTime/isMuted
+  // 写进 sessionStorage(仅精简信息,不存媒体流和 SDP,刷新可恢复、关标签页即清)。
+  // 状态变为 idle 或 ended 时 clearActiveCall() 删除记录,防刷新后误恢复已结束的通话。
   useEffect(() => {
     const s = callState.status;
     if (
@@ -791,7 +973,13 @@ export const useCall = () => {
     }
   }, [callState.status, callState.callId, callState.isMuted, callState.startTime, callState.callType, callState.localUser, callState.remoteUser]);
 
-  // 呼叫可达性订阅:未接来电(实时帧 + resync 拉取)提示带回拨;回前台恢复通话时触发 rejoin。
+  // 【AVC-28】订阅未接来电与回前台 resync 事件:弹通知带回拨,或触发 rejoin 恢复通话。
+  //
+  // 【执行流程】notifyMissed 按 callId 去重(missedNotified);若主叫只有 id 没有名字,用 searchUser 补查
+  // 昵称/头像(失败保底显示"用户<id>"),然后 notification.info 弹 6 秒通知,按钮"回拨"调 initiateCall。
+  // 监听三路来源:WS 实时帧 call:missed(服务端振铃超时/主叫挂断下发)、useAppResync 通过 REST 拉取后
+  // dispatch 的 window 事件 oc:missed-calls(见 AVC-56/AVC-57)、以及 oc:call-rejoin(回前台 resync 判定
+  // 本端丢失会话时派发,用 callStateRef 最新状态构造 PersistedCall 走 rejoinCall 重协商)。
   useEffect(() => {
     // 未接来电提示(按 callId 去重;仅 {id} 形态时补齐显示信息;带回拨按钮)。
     const notifyMissed = async (m: MissedCall) => {

@@ -41,11 +41,12 @@ function Layout() {
             icon: 'icon-robot-fill',
             path: '/agent'
         },
-        {
-            name: 'game',
-            icon: 'icon-play-circle-fill',
-            path: '/game'
-        },
+        // [2026-12-13 下线] 互动小游戏入口隐藏；恢复时取消注释即可（路由见 router/index.tsx）。
+        // {
+        //     name: 'game',
+        //     icon: 'icon-play-circle-fill',
+        //     path: '/game'
+        // },
         {
             // 「我」仅移动端底栏显示;桌面侧栏用头像/☰ 提供同等功能
             name: 'me',

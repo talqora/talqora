@@ -97,10 +97,49 @@ sshsrv 'cd /opt/our-chat/docker/monitoring && \
 # Grafana 面板:https://tujiang.tech/monitor/(密码见 secret.md 的 GF_ADMIN_PASSWORD)
 ```
 
-## 5. 基础镜像拉不动时:本机中转(兜底中的兜底)
+## 5. 基础镜像拉不动/极慢时:先换腾讯云内网源,再本机中转
 
 公共加速器(daocloud/dockerproxy 等)**时好时坏**;Action 超时的常见原因就是它。
-新基础镜像拉不动时,本机(网络通 docker hub)拉好直接传:
+
+### 5.1 首选:腾讯云内网镜像站 `mirror.ccs.tencentyun.com`
+
+服务器就在腾讯云上,这个源走**内网**,免费、无需账号、不受公共加速器劣化影响。
+2026-12-13 实测(同一 3.6MB 镜像 alpine:3.19,且当时还有一条慢拉取在抢带宽):
+
+| 源 | 耗时 |
+|---|---|
+| `mirror.ccs.tencentyun.com`(腾讯云内网) | **2.7 s** |
+| `docker.xuanyuan.me` | 15 s |
+| `docker.1ms.run` | 48 s |
+| `docker.m.daocloud.io`(daemon 现配置) | ≈102 KiB/s(41.94MB 的 tempo 拉 8 分钟未完成) |
+
+**拉单个镜像**(显式 registry 前缀会绕过 daemon 里的 mirror 列表):
+
+```bash
+sshsrv 'docker pull mirror.ccs.tencentyun.com/grafana/tempo:2.6.1'
+# ⚠️ 必须重打成 compose 里的名字,否则 compose 会当作没有、再去慢源拉一遍
+sshsrv 'docker tag mirror.ccs.tencentyun.com/grafana/tempo:2.6.1 grafana/tempo:2.6.1 && \
+        docker rmi mirror.ccs.tencentyun.com/grafana/tempo:2.6.1'
+```
+
+**一劳永逸**:把内网源放到 daemon 的 mirror 首位(对所有 `docker.io/*` 生效),`reload` 即可、不用重启容器:
+
+```bash
+# /etc/docker/daemon.json
+"registry-mirrors": ["https://mirror.ccs.tencentyun.com", "https://docker.m.daocloud.io"]
+# 生效:
+sudo systemctl reload docker && docker info | grep -A3 'Registry Mirrors'
+```
+
+> 监控栈三件套 `grafana/tempo` + `grafana/loki` + `otel/opentelemetry-collector-contrib` 是 Grafana 家族镜像,
+> **共享大量基础层**。在慢源上并发拉取会触发 containerd ingest 竞争,报
+> `failed commit on ref "layer-sha256:…": commit failed: rename …/ingest/…/data …: no such file or directory`,
+> 整次部署直接失败(2026-12-13 实际踩到;不是磁盘满,当时 `/` 还有 111G)。
+> 处理:换上面内网源**串行**拉好,compose 层缓存命中后就不会再下载。
+
+### 5.2 兜底:本机中转(最后手段)
+
+新基础镜像内网源也没有、且 daemon 镜像加速全挂时,本机(网络通 docker hub)拉好直接传:
 
 ```bash
 # 本机:拉 linux/amd64 镜像(服务器是 x86_64)
@@ -128,7 +167,9 @@ sshsrv 'docker images node:22'
 | scp 同步后服务起不来 | `rm -rf docker` 把服务器 `.env`/`keys/` 一起删了 | 同步后恢复 .env(值来自 GitHub Secret)与 OAuth 私钥;见第 2 节警告 |
 | 只 scp 不构建,功能还是旧的 | 容器跑的是旧镜像 | 每次同步源码后必须 `docker compose build`(biz/gateway/web 都构建) |
 | uv sync 卡死(曾用于构建,现已弃用) | uv 在 Linux 容器死锁 | 已切 pip;不要改回 uv |
-| docker 拉镜像极慢 | 公共加速器劣化(时好时坏) | 见第 5 节;daocloud 恢复后可再试 `docker pull` |
+| docker 拉镜像极慢(实测 102 KiB/s) | 公共加速器劣化(时好时坏) | 见 5.1:优先走腾讯云内网源 `mirror.ccs.tencentyun.com`(实测 2.7s/3.6MB) |
+| `failed commit on ref "layer-sha256:…": commit failed: rename …/ingest/…/data …: no such file or directory` | 慢源上**并发**拉取同族镜像(Grafana 家族共享基础层)触发 containerd ingest 竞争;**与磁盘无关** | 先确认 `df -h` 有余量,再按 5.1 用内网源**串行**拉齐镜像后重跑;不是代码问题 |
+| `chmod: changing permissions of 'logs': Operation not permitted` | `/opt/our-chat/docker/logs` 被 root 抢占(手工 root 身份 compose up / docker 自动创建 bind 源目录) | `sudo chown -R usr00:usr00 /opt/our-chat/docker/{logs,keys}`(2026-12-13 实际踩到) |
 
 ## 7. 回滚
 

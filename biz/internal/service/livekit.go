@@ -24,9 +24,12 @@ type LiveKitConfig struct {
 	APISecret string
 }
 
-// LiveKitSettings 读取 LiveKit 配置。
-// 默认值是本地 dev 拓扑:浏览器经 Vite 同源反代 wss://localhost:5173/livekit → LiveKit :7880,
-// LiveKit 以 --dev 启动时使用 devkey/secret。
+// 【AV-31】读取 LiveKit 接入配置,环境变量缺失时回退本地 dev 默认值。
+//
+// 【执行流程】依次读环境变量 LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET 填入配置;
+// 任一项为空就分别回退 wss://localhost:5173/livekit、devkey、secret(本地 dev 拓扑:浏览器经 Vite
+// 同源反代 wss://localhost:5173/livekit → LiveKit :7880,LiveKit 以 --dev 启动时使用 devkey/secret)。
+// 原因是 biz 只签发令牌、不接触媒体,媒体收发全由 LiveKit 负责。
 func LiveKitSettings() LiveKitConfig {
 	cfg := LiveKitConfig{
 		URL:       os.Getenv("LIVEKIT_URL"),
@@ -45,8 +48,12 @@ func LiveKitSettings() LiveKitConfig {
 	return cfg
 }
 
-// IssueLiveKitToken 为参与者签发加入指定房间的短期令牌。
-// identity 用业务 userId(音视频侧的身份就是会议参与者身份),name 仅用于展示。
+// 【AV-32】为会议参与者签发加入指定 LiveKit 房间的短期令牌(15 分钟 HS256 JWT)。
+//
+// 【执行流程】先取 LiveKit 配置(见 AV-31),identity 用业务 userId 转字符串(userId 即音视频侧身份),
+// displayName 为空时用 identity 兜底;组装 JWT claims:iss=APIKey、sub=identity、name=展示名、
+// nbf=当前-10s(容忍时钟偏差)、exp=当前+15min,以及 video 段声明 roomJoin=true、room=房间、canPublish/
+// canSubscribe/canPublishData=true;最后用 APISecret 做 HS256 签名返回令牌(媒体包由 LiveKit 处理)。
 func IssueLiveKitToken(userID int64, displayName, room string) (string, error) {
 	cfg := LiveKitSettings()
 	identity := strconv.FormatInt(userID, 10)

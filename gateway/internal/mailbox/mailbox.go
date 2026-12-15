@@ -42,8 +42,13 @@ type Redis struct {
 
 func NewRedis(rdb *redis.Client) *Redis { return &Redis{rdb: rdb} }
 
-// Replay 取 dseq ∈ (after, +inf] 的缺口帧(升序),并返回重放后的最大 dseq(无缺口时为 after)。
-// ZSET 的 member 是完整帧 JSON(含顶层 dseq),原样返回即可入队投递。
+// 【IM-09】从设备邮箱取出客户端还没收到的缺口帧(按 dseq 升序),并告诉调用方重放到了哪个 dseq。
+//
+// 【执行流程】after 是客户端已确认收到的最大 dseq(本次不含它):after>0 时把下界拼成开区间
+// "(after",after<=0 时用 "-inf" 表示从头取。这里用 ZRangeByScoreWithScores 而不是
+// ZRangeByScore,是因为除 member(完整帧 JSON)外还要拿回 score(即 dseq)来算 upto,
+// 否则得解析 JSON 或额外调 ZSCORE。读失败原样返回错误并保留 after 作 upto;
+// 遍历结果时 upto 跟着 score 走(无缺口时仍等于 after),调用方据此回 resume.done。
 func (r *Redis) Replay(ctx context.Context, userID int64, deviceID string, after int64) ([][]byte, int64, error) {
 	min := "-inf"
 	if after > 0 {

@@ -24,7 +24,11 @@ const (
 
 func missedKey(userID int64) string { return "call:missed:" + strconv.FormatInt(userID, 10) }
 
-// RecordMissedCall 记一条未接来电(载荷为客户端可直接消费的 JSON:callId/caller/callType/ts)。
+// 【AV-07】向被叫的未接来电队列追加一条记录,并裁剪为最多 20 条、24 小时过期。
+//
+// 【执行流程】键 call:missed:<被叫 userId> 是 Redis LIST(列表);用 TxPipeline 管道(把多条命令打包
+// 一次网络往返,但出错不回滚)依次执行 RPUSH 追加 JSON 载荷、LTRIM 保留下标 0..19 共 20 条、
+// EXPIRE 设置 24h TTL(过期时间);最后 Exec 统一发送并返回错误。
 func RecordMissedCall(ctx context.Context, calleeID int64, payload []byte) error {
 	pipe := db.Redis().TxPipeline()
 	key := missedKey(calleeID)
@@ -35,7 +39,10 @@ func RecordMissedCall(ctx context.Context, calleeID int64, payload []byte) error
 	return err
 }
 
-// ListMissedCalls 拉取未接来电(最新在前,最多 missedMax 条)。
+// 【AV-23】读取用户的未接来电队列(最多 20 条)。
+//
+// 【执行流程】对键 call:missed:<userId> 执行 LRANGE 0..missedMax-1 取列表前 20 项,
+// 再逐项把 Redis 返回的字符串转成 []byte 返回给上层(出错返回 err)。
 func ListMissedCalls(ctx context.Context, userID int64) ([][]byte, error) {
 	vals, err := db.Redis().LRange(ctx, missedKey(userID), 0, missedMax-1).Result()
 	if err != nil {
@@ -54,12 +61,16 @@ func ListMissedCalls(ctx context.Context, userID int64) ([][]byte, error) {
 // 由 SetRingTimeout 装配(env RING_TIMEOUT_SEC),默认 30s。
 var ringTimeoutMs int64 = 30_000
 
-// SetRingTimeout 装配 ringing 超时(≤0 视为未配置,保持默认)。
+// 【AV-21】用配置值装配 ringing 超时时长(≤0 视为未配置,保持默认 30 秒)。
+//
+// 【执行流程】传入时长 d 大于 0 时,把全局变量 ringTimeoutMs 改成 d 的毫秒数;否则不修改。
 func SetRingTimeout(d time.Duration) {
 	if d > 0 {
 		ringTimeoutMs = d.Milliseconds()
 	}
 }
 
-// RingTimeout 返回 ringing 超时时长。
+// 【AV-22】返回当前 ringing 超时时长(默认 30 秒,可由 SetRingTimeout 装配)。
+//
+// 【执行流程】把全局毫秒值 ringTimeoutMs 转成 time.Duration 返回给调用方。
 func RingTimeout() time.Duration { return time.Duration(ringTimeoutMs) * time.Millisecond }

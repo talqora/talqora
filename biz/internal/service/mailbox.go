@@ -65,7 +65,12 @@ func AssignDseq(ctx context.Context, userID int64, deviceID string) (int64, erro
 	return db.Redis().Incr(ctx, dseqKey(userID, deviceID)).Result()
 }
 
-// AppendInbox 把带 dseq 的帧写进设备邮箱:ZADD + 环形修剪(保留最近 InboxMax 条)+ TTL 续期。
+// 【IM-26】把一帧写进设备邮箱并做环形修剪,保证断连期间最新的 InboxMax 条不丢。
+//
+// 【执行流程】开一个 TxPipeline(多条命令打包,一次往返)写三步:ZADD 到 gw:inbox:<uid>:<dev>,
+// member 是完整帧 JSON、score 是调用方用 AssignDseq(对 gw:dseq:<uid>:<dev> 做 INCR)分配到的 dseq;
+// 再 ZRemRangeByRank 删掉 rank 0..len-InboxMax-1 的旧条目(条目没超上限时结束下标为负,是空区间不删);
+// 最后 Expire 续 10 分钟:超过这个保留窗口的缺口不再重放,客户端改走 REST 重同步兜底。
 func AppendInbox(ctx context.Context, userID int64, deviceID string, dseq int64, frame []byte) error {
 	pipe := db.Redis().TxPipeline()
 	pipe.ZAdd(ctx, inboxKey(userID, deviceID), redis.Z{Score: float64(dseq), Member: string(frame)})

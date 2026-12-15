@@ -4,7 +4,8 @@
 #   job 名 = 容器名(container_name),看到 target 就能直接 docker logs/exec 对应容器;
 #   stack/service(/replica) 标签由本文件补齐,面板按标签聚合,不再依赖 job 名里的副本后缀。
 #     - our-chat-biz / our-chat-gateway     → stack=ourchat
-#     - agent-rag-http / agent-game-http    → stack=agent
+#     - agent-rag-http                      → stack=agent
+#     - [2026-12-13 下线] agent-game-http   → 保留历史命名，当前不抓取
 #     - tempo/loki/otel-collector/alertmanager → stack=observability
 #   多副本:同一个 job 下加 static_configs 条目,只改 targets 与 replica,不再新建 biz2 之类的 job。
 #
@@ -51,14 +52,14 @@ scrape_configs:
           stack: agent
           service: rag-http
 
-  # game-server(agent-server 仓库,agent_core.metrics 挂载 /metrics)
-  - job_name: agent-game-http
-    metrics_path: /metrics
-    static_configs:
-      - targets: ['agent-game-http:3102']
-        labels:
-          stack: agent
-          service: game-http
+  # [2026-12-13 下线] game-server 已停止部署，不再抓取；恢复游戏模块时取消以下注释。
+  # - job_name: agent-game-http
+  #   metrics_path: /metrics
+  #   static_configs:
+  #     - targets: ['agent-game-http:3102']
+  #       labels:
+  #         stack: agent
+  #         service: game-http
 
   # 观测面自身：用于 SLO 看板与 Tempo/Loki/Collector 宕机告警。
   - job_name: tempo

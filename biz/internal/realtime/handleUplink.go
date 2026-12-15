@@ -37,7 +37,12 @@ type wsEnvelope struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// HandleUplink 处理一条网关上行帧(message.send / read.report / call:* / conf:*)。
+// 【IM-16】按帧 type 把一条上行帧分发给对应 handler,返回对齐 HTTP 语义的处理结果。
+//
+// 【执行流程】先解 {type,data} 信封,解不开或 type 为空就回 400 + message.error(网关会原样回投)。
+// 然后按 type 分支:message.send 走 handleMessageSend(落库+a),read.report 走 handleReadReport
+// (只回 204,不投递),call:* 与 conf:* 转通话/会议中继(都靠前缀判断,不是完整类型名),
+// 其余一律 400 不支持。身份来自参数 uctx(网关注入的 userId/deviceId),帧内自报的字段一概不信。
 func HandleUplink(ctx context.Context, raw []byte, uctx UplinkContext) UplinkResult {
 	var env wsEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil || env.Type == "" {
@@ -93,6 +98,13 @@ func parseSendMessage(payload json.RawMessage) (sendMessageInput, bool) {
 	return in, true
 }
 
+// 【IM-17】处理 message.send:校验参数、拦超长、限流、查成员,然后交给 PersistMessage 落库。
+//
+// 【执行流程】先 parseSendMessage 校验并补 default(type=text),不合法回 400 且尽量带上
+// clientMsgId 让客户端收敛 pending;接着在限流/幂等/发号之前拒掉超长正文(问题 03:避免白占 seq)。
+// 只有回退模式(MSG_ALLOC_LUA=0)才在这里做会话热点限流,合并 Lua 模式下限流在分配脚本里原子完成,
+// 两处都做会把计数翻倍。然后查参与人(失败 500),调 PersistMessage 落库,
+// 撞 ErrConvRateLimited 回 429(与限流帧语义一致),其它错误回 500。
 func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkContext) UplinkResult {
 	in, ok := parseSendMessage(data)
 	if !ok {
@@ -185,7 +197,20 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkCon
 	}
 	metrics.MessageOutTotal.WithLabelValues("ok").Inc()
 
-	// 去重命中不重复扇出
+	// 【IM-18】消息落库成功后的投递阶段:把消息推给在线的人,再额外给被 @ 的人发提醒。
+	//
+	// 【执行流程】
+	// 1. 先去重:若 Deduped=true(幂等命中,即同一个 clientMsgId 客户端之前发过、已成功处理),
+	//    直接跳过投递,只回 message.ack(告诉客户端"这条已收到"的确认帧)。
+	// 2. 否则确定投递目标:群聊(conversationId 以 'g' 开头)先用 FilterOnline 查 Redis 在线表,
+	//    只投当前在线的成员(离线成员等重连后走 REST /user/sync 按 seq 补拉);单聊投双方。
+	//    目标从 map 转成 slice,再调 FanoutDownlink(批量下行函数)推一条 receiveMessage
+	// 3. 再补 @ 提醒:从 mentions(@ 的用户 id 列表,只保留会话成员)解析出被 @ 的人,
+	//    把他们的 mention_seq(该用户在本会话"被 @ 到的最新消息 seq",用于红点/跳转)推进到
+	//    本条 seq(只增不减,写失败只告警不阻断),然后只给其中在线的人推一条 mention 帧,
+	//    不用给全群再发一遍。
+	// 4. 最后返回 message.ack,带 clientMsgId(客户端消息 id)、seq(会话内消息序号)、
+	//    serverMsgId(服务端消息主键 id)。
 	fctx, fspan := observability.Tracer().Start(ctx, "biz.fanout",
 		trace.WithAttributes(attribute.String("conversation_id", in.ConversationID)))
 	defer fspan.End()
