@@ -1,0 +1,10 @@
+// @ 提及高亮：颜色/背景由所在气泡通过 CSS 变量注入（见 messageBubble/style.module.scss）。
+// 默认文案：不依赖正则，仅由 MentionText 的结构化区间产生。
+.mention {
+  color: var(--mention-color, #576b95);
+  background: var(--mention-bg, rgba(87, 107, 149, 0.08));
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 -3px;
+  font-weight: 600;
+}

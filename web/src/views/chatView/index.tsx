@@ -24,6 +24,14 @@ import ChatComposer, { type ComposerAction, type ChatComposerHandle } from '@/gl
 import MobileComposer, { type PanelAction } from '@/globalComponents/mobileComposer';
 import ActionSheet from '@/globalComponents/actionSheet';
 import MessageBubble from '@/globalComponents/messageBubble';
+import MentionText from '@/globalComponents/mentionText';
+import {
+    adjustMentionRangesOnTextChange,
+    applyPickedMention,
+    mentionUserIds,
+    prepareMentionRangesForSend,
+    type MentionRange,
+} from '@/utils/mention';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n';
 import ProfileCard from '@/globalComponents/profileCard';
@@ -146,10 +154,11 @@ function ChatView() {
     const isGroupConv = (id: string) => id.startsWith('group_');
     const groupIdOf = (id: string) => Number(id.split('_')[1]);
     const [groupInfo, setGroupInfo] = useState<GroupInfo | null>(null);
-    // @ 补全:候选面板显隐 + 输入框内容快照 + 待发送 mentions
+    // @ 补全:候选面板显隐 + 输入框内容快照 + 结构化 mention 范围(与正文区间绑定,不靠正则匹配)
     const [mentionOpen, setMentionOpen] = useState(false);
     const [draftText, setDraftText] = useState('');
-    const [mentions, setMentions] = useState<number[]>([]);
+    const draftTextRef = useRef('');
+    const mentionRangesRef = useRef<MentionRange[]>([]);
     const mentionAnchorRef = useRef<HTMLDivElement>(null);
     const composerInputRef = useRef<ChatComposerHandle>(null);
     // 群消息发送者昵称:优先群成员信息(非好友也能显示),再回退好友资料。
@@ -234,15 +243,27 @@ function ChatView() {
         // 消息展示仍由 receiveMessage 下行回显驱动(这里不本地插入)。
         const clientMsgId = crypto.randomUUID();
         const sentAt = Date.now();
-        // 群聊才带 @ 提及;单聊恒为空数组
+        // 群聊才带 @ 提及；mentionRanges 由选择候选时的结构化区间按最终正文裁剪而来，
+        // 手动输入的 @ 文本不会进入范围；mentions(number[]) 仍供后端提醒/Agent 事件派发。
         const isGroup = isGroupConv(activeConversation);
+        const ranges = isGroup
+            ? prepareMentionRangesForSend(draftTextRef.current, text, mentionRangesRef.current)
+            : [];
+        const activeMentionIds = mentionUserIds(ranges);
+        const extra = ranges.length > 0 ? { mentionRanges: ranges } : undefined;
+        // 输入框已同步清空：立即清掉草稿/范围，避免与下一条消息串状态
+        draftTextRef.current = '';
+        setDraftText('');
+        mentionRangesRef.current = [];
+        setMentionOpen(false);
         wsClient
             .sendMessage({
                 clientMsgId,
                 conversationId: activeConversation,
                 content: text,
                 type: 'text',
-                mentions: isGroup ? mentions : [],
+                mentions: isGroup ? activeMentionIds : [],
+                extra,
             })
             .then(() => {
                 // RTT 打点:发出到收到 message.ack 的往返(可靠上行确认口径)。
@@ -250,10 +271,6 @@ function ChatView() {
             })
             .catch((err: Error) => {
                 console.error('消息发送未确认:', err.message);
-            })
-            .finally(() => {
-                // 发送后清空待发送 mentions,避免串到下一轮
-                if (isGroup) setMentions([]);
             });
     };
     // 会话列表搜索:本地按「显示名」过滤(群聊标题 / 单聊好友备注或用户名),
@@ -503,9 +520,12 @@ function ChatView() {
             );
         }
         
-        // 文本消息:统一走共享 MessageBubble(微信式气泡本体)
+        // 文本消息:统一走共享 MessageBubble(微信式气泡本体);@ 提及按结构化范围高亮
         return (
-            <MessageBubble role={isSelf ? 'self' : 'other'} content={msg.content} />
+            <MessageBubble
+                role={isSelf ? 'self' : 'other'}
+                content={<MentionText content={msg.content} extra={msg.extra} />}
+            />
         );
     };
 
@@ -588,8 +608,12 @@ function ChatView() {
         if (/\s/.test(frag)) return null;
         return frag;
     };
-    // 输入变化:更新草稿快照 + 决定候选面板显隐
+    // 输入变化:更新草稿快照 + 同步调整已选 mention 范围 + 决定候选面板显隐
     const handleInputChange = (text: string) => {
+        const prev = draftTextRef.current;
+        const nextRanges = adjustMentionRangesOnTextChange(prev, text, mentionRangesRef.current);
+        mentionRangesRef.current = nextRanges;
+        draftTextRef.current = text;
         setDraftText(text);
         if (!activeConversation || !isGroupConv(activeConversation)) {
             setMentionOpen(false);
@@ -609,20 +633,20 @@ function ChatView() {
             m.username.toLowerCase().includes(kw),
         );
     })();
-    // 点击候选:替换 @片段 为 @昵称 ,记入 mentions,关闭面板
+    // 点击候选:替换 @片段 为 @昵称 ,登记结构化 mention 范围并回填输入框
     const pickMention = (m: { userId: number; nickname?: string | null; username: string }) => {
-        const idx = draftText.lastIndexOf('@');
+        const text = draftTextRef.current;
+        const idx = text.lastIndexOf('@');
         if (idx < 0) return;
-        const displayName = m.nickname || m.username;
-        const before = draftText.slice(0, idx);
-        const after = draftText.slice(idx + 1);
-        // 去掉 @ 后的关键词片段,替换为「@昵称 」并保留其余内容
-        const replaced = `${before}@${displayName} ${after.replace(/^\S*/, '')}`;
-        setDraftText(replaced);
-        setMentions((prev) => (prev.includes(m.userId) ? prev : [...prev, m.userId]));
+        const displayName = (m.nickname || m.username || '').trim();
+        const next = applyPickedMention(text, idx, m.userId, displayName, mentionRangesRef.current);
+        if (!next) return;
+        mentionRangesRef.current = next.ranges;
+        draftTextRef.current = next.text;
+        setDraftText(next.text);
         setMentionOpen(false);
-        // 把替换后的文本写回输入框(受控 textarea 的 value 由 ChatComposer 内部持有,这里通过 prop 回填)
-        composerInputRef.current?.setText(replaced);
+        // 把替换后的文本写回输入框(notify=false:父组件已同步更新 draftText/ranges)
+        composerInputRef.current?.setText(next.text, { notify: false });
     };
 
     // 输入框顶部图标(表情 / 图片 / 文件 / 截图)
@@ -781,7 +805,12 @@ function ChatView() {
                                     : (memberAvatar || globalFriendInfoList[peerId]?.avatar);
                                 const avatarSrc = avatarPath ? buildServerUrl(avatarPath) : defaultAvatar;
                                 return (
-                                    <div className={chatViewStyle.msg_item} data-testid="chat-message">
+                                    <div
+                                        className={chatViewStyle.msg_item}
+                                        data-testid="chat-message"
+                                        data-self={isSelf ? 'true' : 'false'}
+                                        data-msg-id={msg.id ?? msg.seq ?? ''}
+                                    >
                                         {shouldShowTime(messages, index) && (
                                             <div className={chatViewStyle.time_sep}>{formatMsgTime(msg)}</div>
                                         )}

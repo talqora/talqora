@@ -11,7 +11,8 @@ export interface ComposerAction {
 
 // 暴露给父组件的命令(群聊 @ 补全回填文本用)
 export interface ChatComposerHandle {
-  setText: (text: string) => void;
+  // notify=false 时只更新输入框值、不触发 onInputChange(父组件自行维护结构化 mention 状态时用)
+  setText: (text: string, options?: { notify?: boolean }) => void;
   getText: () => string;
 }
 
@@ -55,9 +56,9 @@ const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function 
 
   // 暴露回填/读取文本的命令(供父组件 @ 补全使用),不影响常规使用方
   useImperativeHandle(ref, () => ({
-    setText: (text: string) => {
+    setText: (text: string, options?: { notify?: boolean }) => {
       setInput(text);
-      onInputChange?.(text);
+      if (options?.notify !== false) onInputChange?.(text);
     },
     getText: () => inputRef.current,
   }), [onInputChange]);
