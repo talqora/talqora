@@ -195,8 +195,30 @@ const ctxA = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { wid
 const ctxB = await browser.newContext({ ignoreHTTPSErrors: true });
 const pageA = await ctxA.newPage();
 const pageB = await ctxB.newPage();
-// 移出 Agent / 删除 Agent 使用 window.confirm → 自动确认
-pageA.on('dialog', (d) => { d.accept().catch(() => {}); });
+
+// 读取最后一条自己发出的消息的文本与结构化 @ 高亮片段（由 extra.mentionRanges 渲染）
+async function lastSelfMessage(page) {
+  const rows = page.locator('[data-testid="chat-message"][data-self="true"]');
+  const n = await rows.count();
+  if (n === 0) return { text: '', mentions: [] };
+  const last = rows.nth(n - 1);
+  const text = await last.innerText().catch(() => '');
+  const mentions = await last
+    .locator('[data-testid="mention-highlight"]')
+    .allInnerTexts()
+    .catch(() => []);
+  return { text, mentions };
+}
+
+async function waitForLastSelfMention(page, mentionText, timeoutMs = 8000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const last = await lastSelfMessage(page);
+    if (last.mentions.includes(mentionText)) return last;
+    await sleep(300);
+  }
+  return lastSelfMessage(page);
+}
 
 const tag = Date.now().toString(36);
 const names = { A: 'uaa' + tag, B: 'uab' + tag };
@@ -282,10 +304,17 @@ try {
   ok('Agent 创建成功并 active(列表出现 + 开通完成)', activeOk && agentItemVisible, agentName);
   await pageA.screenshot({ path: SHOTS + '/17-agent-created.png' });
 
-  // ═══════════ 3) 添加文本知识 + 上传文档 ═══════════
+  // ═══════════ 3) 知识管理子页面:添加文本知识 / 编辑 / 历史 / 上传文档 ═══════════
+  const openKnowledgeBtn = pageA.locator('[data-testid="open-knowledge-page-btn"]');
+  await openKnowledgeBtn.waitFor({ state: 'visible', timeout: 15000 });
+  await openKnowledgeBtn.click();
+  await pageA.locator('[data-testid="agent-knowledge-page"]').waitFor({ state: 'visible', timeout: 15000 });
+  ok('点击「管理知识库」进入独立知识管理子页面', pageA.url().includes(`/agent/`) && pageA.url().includes('/knowledge'));
+
   const addItemBtn = pageA.locator('[data-testid="knowledge-add-item-btn"]');
   await addItemBtn.waitFor({ state: 'visible', timeout: 15000 });
   await addItemBtn.click();
+  await pageA.locator('[data-testid="knowledge-item-modal"]').waitFor({ state: 'visible', timeout: 8000 });
   await pageA.locator('[data-testid="knowledge-item-title-input"]').fill(textTitle);
   await pageA.locator('[data-testid="knowledge-item-content-input"]').fill(textFact);
   await pageA.locator('[data-testid="knowledge-item-save-btn"]').click();
@@ -301,6 +330,42 @@ try {
     await sleep(1000);
   }
   ok('文本知识添加并进入 ready', itemReady);
+
+  // 编辑知识 → 产生 item_updated 历史快照
+  await itemRow.locator('[data-testid="knowledge-item-edit-btn"]').click();
+  await pageA.locator('[data-testid="knowledge-item-modal"]').waitFor({ state: 'visible', timeout: 8000 });
+  const editedFact = `${textFact}（已更新）`;
+  await pageA.locator('[data-testid="knowledge-item-content-input"]').fill(editedFact);
+  await sleep(300);
+  await pageA.screenshot({ path: SHOTS + '/17-knowledge-item-modal.png' });
+  await pageA.locator('[data-testid="knowledge-item-save-btn"]').click();
+  await sleep(2200);
+  const itemEdited = await itemRow.innerText();
+  ok('知识条目可在抽屉中编辑并保存', itemEdited.includes('已更新'), itemEdited.replace(/\s+/g, ' ').slice(0, 80));
+
+  // 历史页签：展示结构化变更历史并支持展开快照
+  await pageA.locator('[data-testid="knowledge-tab-history"]').click();
+  await pageA.locator('[data-testid="knowledge-history-panel"]').waitFor({ state: 'visible', timeout: 10000 });
+  let historySeen = 0;
+  for (let i = 0; i < 10; i++) {
+    historySeen = await pageA.locator('[data-testid="knowledge-history-row"]').count();
+    if (historySeen >= 2) break;
+    await sleep(700);
+  }
+  ok('变更历史展示新增/编辑记录', historySeen >= 2, `rows=${historySeen}`);
+  const historyToggle = pageA.locator('[data-testid="knowledge-history-toggle"]').first();
+  if (await historyToggle.count()) {
+    await historyToggle.click();
+    await sleep(500);
+  }
+  const historySnapshot = await pageA
+    .locator('[data-testid="knowledge-history-snapshot"]')
+    .first()
+    .innerText()
+    .catch(() => '');
+  ok('历史记录可展开查看快照内容', historySnapshot.includes('已更新'), historySnapshot.replace(/\s+/g, ' ').slice(0, 100));
+  await pageA.screenshot({ path: SHOTS + '/17-knowledge-history.png' });
+  await pageA.locator('[data-testid="knowledge-tab-docs"]').click();
 
   const docPath = path.join(SHOTS, docName);
   writeFileSync(docPath, docFact, 'utf8');
@@ -322,6 +387,27 @@ try {
   }
   ok('文档摄取进入 ready', docReady);
   await pageA.screenshot({ path: SHOTS + '/17-agent-knowledge.png' });
+
+  // 文档解析完成后历史中出现 document_ready
+  await pageA.locator('[data-testid="knowledge-tab-history"]').click();
+  let docHistoryReady = false;
+  for (let i = 0; i < 12; i++) {
+    const actions = await pageA
+      .locator('[data-testid="knowledge-history-row"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-action')));
+    if (actions.includes('document_ready') && actions.includes('document_uploaded')) {
+      docHistoryReady = true;
+      break;
+    }
+    await sleep(700);
+  }
+  ok('文档上传/解析完成写入历史', docHistoryReady);
+
+  // 返回 Agent 面板（保持选中当前 Agent）
+  await pageA.locator('[data-testid="knowledge-back-btn"]').click();
+  await pageA.locator('[data-testid="agent-editor"]').waitFor({ state: 'visible', timeout: 10000 });
+  const backText = await pageA.locator('[data-testid="agent-editor"]').innerText();
+  ok('知识管理返回 Agent 面板并保持选中', backText.includes(agentName));
 
   // ═══════════ 4) 群聊群资料面板邀请 Agent ═══════════
   await pageA.goto(BASE + `/chat/group_${gid}`);
@@ -369,10 +455,16 @@ try {
   await moreBtn.click(); // 收起群资料面板
   await sleep(600);
 
-  // ═══════════ 5) @Agent 提问知识,断言真实回复 ═══════════
+  // ═══════════ 5) @Agent 提问知识,断言真实回复与结构化 @ 高亮 ═══════════
   await sendWithMention(pageA, agentName, ' 报销截止时间和内部知识口令是什么？请直接回答。');
   const sent1 = await pageA.getByText(/报销截止时间和内部知识口令/).count();
   ok('@Agent 文本知识提问已发出', sent1 > 0);
+  const selectedMentionMsg = await waitForLastSelfMention(pageA, `@${agentName}`);
+  ok(
+    '选择成员发出的 @ 提及在聊天文本中高亮(结构化范围,非正则)',
+    selectedMentionMsg.mentions.includes(`@${agentName}`),
+    JSON.stringify(selectedMentionMsg).slice(0, 160),
+  );
 
   const reply1 = await waitForBotReply(pageA, (t) => t.includes('星辰密语'), 35000);
   ok(
@@ -390,14 +482,51 @@ try {
   );
   await pageA.screenshot({ path: SHOTS + '/17-group-agent-reply.png' });
 
-  // ═══════════ 6) 普通消息 / @ 真人成员不触发 ═══════════
+  // 刷新页面（走 REST 历史消息）后结构化 @ 高亮仍保留（验证 extra.mentionRanges 已落库）
+  await pageA.reload();
+  await pageA.locator('[data-testid="chat-message"]').first().waitFor({ state: 'visible', timeout: 15000 });
+  let persistedMention = [];
+  for (let i = 0; i < 20; i++) {
+    persistedMention = await pageA
+      .locator('[data-testid="chat-message"][data-self="true"]')
+      .last()
+      .locator('[data-testid="mention-highlight"]')
+      .allInnerTexts()
+      .catch(() => []);
+    if (persistedMention.includes(`@${agentName}`)) break;
+    await sleep(500);
+  }
+  ok(
+    '刷新页面后历史消息中的结构化 @ 高亮仍保留',
+    persistedMention.includes(`@${agentName}`),
+    JSON.stringify(persistedMention),
+  );
+
+  // ═══════════ 6) 普通消息 / 手动输入 @ 文本 / @ 真人成员不触发 ═══════════
   const countBeforeNeg = (await botMessages(pageA)).length;
   await sendPlain(pageA, '今天天气不错，这是一条普通消息，不包含任何提及。');
+  // 手动输入的 @文本 没有结构化 mentionRanges / mentions：不应高亮，也不应触发 Agent
+  const manualMentionText = `@${agentName} 这是手动输入的@内容，不应高亮也不应触发回复`;
+  await sendPlain(pageA, manualMentionText);
+  await sleep(800);
+  const manualMsg = await lastSelfMessage(pageA);
+  ok(
+    '手动输入的 @ 文本不高亮(无结构化范围)',
+    manualMsg.text.includes(`@${agentName}`) && manualMsg.mentions.length === 0,
+    JSON.stringify({ mentions: manualMsg.mentions, text: manualMsg.text.slice(0, 80) }),
+  );
+  // 选择候选 @真人 B：仍然高亮
   await sendWithMention(pageA, names.B, ' 你好 B，这是一条只 @ 真人的消息。');
+  const mentionB = await waitForLastSelfMention(pageA, `@${names.B}`);
+  ok(
+    '选择成员 @ 真人时同样高亮',
+    mentionB.mentions.includes(`@${names.B}`),
+    JSON.stringify(mentionB.mentions),
+  );
   await sleep(8000);
   const countAfterNeg = (await botMessages(pageA)).length;
   ok(
-    '普通消息与 @ 真人后 Agent 不新增回复',
+    '普通消息、手动 @ 文本与 @ 真人后 Agent 不新增回复',
     countAfterNeg === countBeforeNeg,
     `before=${countBeforeNeg}, after=${countAfterNeg}`,
   );
@@ -438,7 +567,9 @@ try {
   await sleep(1200);
   const toggleBtn = pageA.locator('[data-testid="agent-toggle-btn"]');
   await toggleBtn.waitFor({ state: 'visible', timeout: 8000 });
-  await toggleBtn.click(); // confirm 由全局 dialog handler 自动确认
+  await toggleBtn.click();
+  await pageA.locator('[data-testid="disable-agent-confirm"]').waitFor({ state: 'visible', timeout: 5000 });
+  await pageA.locator('[data-testid="confirm-dialog-confirm"]').click();
   let disabledUi = false;
   for (let i = 0; i < 12; i++) {
     const editorText = await pageA.locator('[data-testid="agent-editor"]').innerText().catch(() => '');
@@ -499,6 +630,17 @@ try {
   const gaRow = pageA.locator('[data-testid="group-agent-row"]').filter({ hasText: agentName }).first();
   await gaRow.waitFor({ state: 'visible', timeout: 8000 });
   await gaRow.locator('[data-testid="group-agent-remove-btn"]').click();
+  const removeDialog = pageA.locator('[data-testid="remove-agent-confirm"]');
+  await removeDialog.waitFor({ state: 'visible', timeout: 5000 });
+  const removeDialogText = await removeDialog.innerText();
+  ok(
+    '移出 Agent 使用项目统一确认弹窗(非浏览器原生 confirm)',
+    removeDialogText.includes(agentName) && /移出 Agent|Remove Agent/.test(removeDialogText),
+    removeDialogText.replace(/\s+/g, ' ').slice(0, 100),
+  );
+  await sleep(400);
+  await pageA.screenshot({ path: SHOTS + '/17-remove-agent-confirm.png' });
+  await pageA.locator('[data-testid="confirm-dialog-confirm"]').click();
   await sleep(2500);
 
   let removed = false;
@@ -548,14 +690,42 @@ try {
     `before=${countBeforeRemoved}, after=${countAfterRemoved}`,
   );
 
-  // ═══════════ 9) 面板删除 Agent ═══════════
+  // ═══════════ 8.5) 知识管理子页面删除条目(统一确认弹窗) ═══════════
   await pageA.goto(BASE + '/agent');
-  await sleep(2500);
-  const agentItem = pageA.locator('[data-testid="agent-item"]').filter({ hasText: agentName }).first();
-  await agentItem.waitFor({ state: 'visible', timeout: 10000 });
-  await agentItem.click();
-  await sleep(1200);
+  await sleep(2200);
+  const agentItemForKnowledge = pageA.locator('[data-testid="agent-item"]').filter({ hasText: agentName }).first();
+  await agentItemForKnowledge.waitFor({ state: 'visible', timeout: 10000 });
+  await agentItemForKnowledge.click();
+  await sleep(1000);
+  await pageA.locator('[data-testid="open-knowledge-page-btn"]').click();
+  await pageA.locator('[data-testid="agent-knowledge-page"]').waitFor({ state: 'visible', timeout: 12000 });
+  const targetItemRow = pageA.locator('[data-testid="knowledge-item-row"]').filter({ hasText: textTitle }).first();
+  await targetItemRow.waitFor({ state: 'visible', timeout: 10000 });
+  await targetItemRow.locator('[data-testid="knowledge-item-delete-btn"]').click();
+  const deleteKnowledgeDialog = pageA.locator('[data-testid="delete-knowledge-confirm"]');
+  await deleteKnowledgeDialog.waitFor({ state: 'visible', timeout: 5000 });
+  await sleep(350);
+  await pageA.screenshot({ path: SHOTS + '/17-knowledge-delete-confirm.png' });
+  await pageA.locator('[data-testid="confirm-dialog-confirm"]').click();
+  let itemDeleted = false;
+  for (let i = 0; i < 10; i++) {
+    const cnt = await pageA
+      .locator('[data-testid="knowledge-item-row"]')
+      .filter({ hasText: textTitle })
+      .count();
+    if (cnt === 0) { itemDeleted = true; break; }
+    await sleep(600);
+  }
+  ok('知识管理子页面删除条目使用统一确认弹窗且删除生效', itemDeleted);
+  await pageA.locator('[data-testid="knowledge-back-btn"]').click();
+  await pageA.locator('[data-testid="agent-editor"]').waitFor({ state: 'visible', timeout: 10000 });
+
+  // ═══════════ 9) 面板删除 Agent ═══════════
   await pageA.locator('[data-testid="agent-delete-btn"]').click();
+  await pageA.locator('[data-testid="delete-agent-confirm"]').waitFor({ state: 'visible', timeout: 5000 });
+  await sleep(350);
+  await pageA.screenshot({ path: SHOTS + '/17-delete-agent-confirm.png' });
+  await pageA.locator('[data-testid="confirm-dialog-confirm"]').click();
   await sleep(2500);
 
   let deletedUi = false;
