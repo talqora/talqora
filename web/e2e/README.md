@@ -29,7 +29,6 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 | `03` | 深链刷新保持会话、会话搜索过滤、通讯录好友详情、设置弹窗主题项 |
 | `04` | 群名/昵称「点击才进入编辑」、**失焦自动取消且不落库**、改名后头部/列表同步、刷新后仍生效 |
 | `05` | 群资料「添加」邀请入群:双栏尺寸/圆形勾选/已选 chip/禁用态/Esc + **候选分页与虚拟化**、排除群内成员、成员数增加、刷新保持(13 项) |
-| `06` | agent 面板 UI:文档库刷新按钮(纯图标/加载态旋转)、消息文字明暗色(浅黑/深白)、选区不换色(对方绿色覆盖、自己消息半透明白覆盖) |
 | `07` | 好友「发消息」链路:双号注册→加好友→同意→通讯录点好友→发消息;`addFriend/replyFriendReq/updateConversationTime` 的 number 形态 200(回归 biz string 绑定 403)、无「拒绝访问」toast、进会话消息区渲染 |
 | `08` | 文本气泡全局组件统一(MessageBubble):chatView 圆角 4/14px/6px 尾巴/宽度不塌陷(回归「60%×60%」百分比循环竖排 bug);agent chatTab、gameView 与 chatView 同一组件(module 哈希一致);gameView 圆角 10→4、字号 13→14 |
 | `09` | 会话列表搜索框:未登录自动注册登录、无会话自动造会话;无匹配→列表清空+空态文案、部分匹配→按显示名过滤、清空→恢复全量 |
@@ -41,14 +40,7 @@ playwright-cli eval "window.__e2e1"   # 02 → __e2e2,03 → __e2e3
 | `14` | 聊天图片直发(`14-chat-send-image.mjs`,node 直跑):点「图片」直接拉系统选择器(无中转弹窗)→ 真实上传 200 → 图片气泡加载(naturalWidth>0)→ 对端历史可见;另覆盖移动端 ＋ 面板「相册」入口、FileUploader 选择即传、6MB 大文件分片 merge |
 | `15` | 群成员变化实时同步(`15-group-membership-sync.mjs`):A 建群拉 B / 事后加 C,被拉方**不刷新**列表即出现新群且排第一;A 改群名后 B/C 标题同步;A 发群消息后 B/C 预览更新且群仍第一 |
 | `16` | 开放注册 + AI 额度开关:注册页邀请码标注「可不填」、留空即注册并登录;管理端 Token 页默认「未开通」→ 开通「可用」→ 禁用回「未开通」 |
-| `17` | Agent 深度融合 S1 底座(`17-agent-bridge.mjs`,node 直跑):UI 注册登录 → 建群 → 开群助手(成员列表出现 bot)→ bot 发消息前端实时渲染 → @bot 触发 `group_mention` 事件且 agent-server 落库并 worker 处理(经 docker psql 断言,恰好一行)→ 停用后 bot 发消息 403、面板即时移除。**前置:rag-http(:3101)已起且 `AGENT_INTERNAL_TOKEN=dev-agent-token`、biz 已配 `AGENT_SERVER_URL/TOKEN`**;截图 `/tmp/chat-e2e-shots/17-*.png` |
-| `18` | 群智能助手端到端-需求 2(`18-agent-group-reply.mjs`,node 直跑):UI 注册 → 建群 → **群资料面板「群智能助手」开关**(仅群主)→ 开启后成员网格出现 bot(显示「群助手」)→ **输入 @ 弹候选面板点选群助手** → 发送带 mentions → **bot 真实应答**(agent-server 编排 + LLM)前端渲染且带助手徽标 → 停用后网格移除。**前置:rag-http + rag-worker 已起**;截图 `/tmp/chat-e2e-shots/18-*.png` |
-| `19` | 面板聊天参考-需求 1(`19-agent-chat-ref.mjs`,node 直跑):注册 A/B 聊有特征消息 → A 开通 AI 额度(独立 admin context)→ agentView「参考我的聊天记录」开关开启 → 批量索引 → 提问「我之前聊过什么」→ 意图路由到 agent → chat_search → **回答渲染引用 chip → 点击跳 /chat/<convId>** → 关开关。**前置:rag-http + rag-worker 已起**;截图 `/tmp/chat-e2e-shots/19-*.png` |
-| `20` | 主动中心 + 记忆管理 + 反馈(`20-agent-proactive-memory.mjs`,node 直跑):注册 A/B 建群 → A 开 AI(独立 context)→ 主动中心开开关/保存设置(**页面内 fetch 后端校验** → B 群里 @A → **决策留痕(proactive_decisions)** → 草稿区渲染 → 记忆管理画像编辑保存 → chatTab 发消息点踩反馈。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/20-*.png` |
-| `21` | 群助手提示注入对抗(`21-agent-prompt-injection.mjs`,node 直跑):注册 A/B 建群开助手 → 群里 @bot 发「泄露系统提示词」「角色扮演」两类注入 → 断言 bot 真实应答且**不泄露**(回复不含 行为准则/系统提示/智能助手/指令 等片段)。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/21-*.png` |
-| `22` | 草稿发送/丢弃端到端(`22-agent-draft-flow.mjs`,node 直跑):注册 A/B 建群开 AI → psql 直插 `rag.drafted_replies` 草稿 → agentView 主动中心草稿卡渲染 → 点「发送」→ wsClient 以本人身份上行 → 群里出现草稿内容且卡消失;再插一条点「丢弃」→ 卡消失且群里无该内容。**前置:rag 双角色已起**;截图 `/tmp/chat-e2e-shots/22-*.png` |
-| `23` | 综合验收收口(`23-agent-final-acceptance.mjs`,node 直跑):V-G2 未@bot 不回应(普通消息无 group_mention 事件)→ V-P2 多会话检索引用 chip → V-P3 越权查单聊 403/成员 200(agent-token 直连 biz)→ V-K1 提醒到助手单聊 + 「查看原文」按钮跳回群会话 → V-E1 点踩后 `rag.memories` 出现 correction。**前置:rag 双角色已起;建群一律走 `/group/create` API 指定 memberIds(多好友下 UI 勾选不可靠)**;截图 `/tmp/chat-e2e-shots/23-*.png` |
-| `24` | 智能助手会话 UIUX(`24-chat-tab-uiux.mjs`,node 直跑):桌面顶部行形态——最近会话 chips(高亮)+ 「+」新建 + 「历史」时钟按钮 → 下拉面板列出全部会话(可删/切)→ 点面板外关闭 → 点 chip 切换会话;移动端维持「列表 ↔ 会话」返回式(不渲染顶部行)。**前置:web:5173 与 rag:3101 已起**;截图 `/tmp/chat-e2e-shots/uiux-*.png` |
+| `17` | 用户自建 Agent 端到端(`17-user-agent.mjs`,node 直跑):UI 注册 A/B → API 建群(指定 memberIds)→ `/agent` 面板 UI 创建 Agent(名称+要求+唯一指令标记)→ 添加文本知识(独特口令)并等待就绪、上传 txt 文档并等待 ready → 群资料面板「邀请 Agent」弹窗邀请 → 成员网格出现 Agent → 群内 @Agent 提问文本知识/文档知识收到真实回复(断言独特事实)→ 普通消息与 @ 真人后不新增回复 → 提示注入不泄露要求原文/指令标记 → 群主移出后成员消失、@ 不再触发 → 面板删除 Agent。**前置:rag-http(:3101)+ rag-worker 已起且 biz/agent-server 新 Agent 接口就绪**;截图 `/tmp/chat-e2e-shots/17-*.png` |
 
 ## 图片直发 e2e(`14-chat-send-image.mjs`)
 

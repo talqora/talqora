@@ -6,6 +6,9 @@ export interface GroupMember {
   nickname?: string | null;
   avatar?: string | null;
   role: string;
+  // biz /group/info 新增:成员类型(真人 user / Agent bot)与对应 agentId
+  type?: 'user' | 'bot';
+  agentId?: number | null;
 }
 
 export interface GroupInfo {
@@ -59,26 +62,32 @@ export const addGroupMembers = (payload: { userId: number; groupId: number; memb
   });
 };
 
-// 群智能助手:群主开关(bot 开启后以 agent_bot_<gid> 成员身份出现在群成员列表)
-export const enableGroupAgent = (payload: { groupId: number; userId: number }) => {
-  return post<{ botUserId: number; conversationId: string }, { groupId: number; userId: string }>(
-    '/group/agent/enable',
-    { groupId: payload.groupId, userId: String(payload.userId) },
-  );
-};
-
-export const disableGroupAgent = (payload: { groupId: number; userId: number }) => {
-  return post<{ botUserId: number; conversationId: string }, { groupId: number; userId: string }>(
-    '/group/agent/disable',
-    { groupId: payload.groupId, userId: String(payload.userId) },
-  );
-};
-
-export interface GroupAgentStatus {
-  enabled: boolean;
-  botUserId?: number;
+// ── 群内 Agent(用户自建 Agent 邀请进群)────────────────────────────
+export interface GroupAgent {
+  agentId: number;
+  botUserId: number;
+  name: string;
+  avatar?: string | null;
+  ownerName?: string | null;
+  ownerUserId?: number | null;
 }
 
-export const getGroupAgentStatus = (groupId: number) => {
-  return get<GroupAgentStatus>('/group/agent/status', { params: { groupId } });
+// 邀请自己的 Agent 进群(任意群成员可邀请自己的 Agent;后端强校验归属与成员关系)
+export const inviteGroupAgent = (payload: { groupId: number; agentId: number }) => {
+  return post<{ botUserId: number; conversationId: string }, { groupId: number; agentId: number }>(
+    '/group/agents/invite',
+    payload,
+  );
+};
+
+// 移出群内 Agent:群主可移出任意 Agent,Agent 所有者可移出自己的 Agent
+export const removeGroupAgent = (payload: { groupId: number; agentId?: number; botUserId?: number }) => {
+  return post<void, { groupId: number; agentId?: number; botUserId?: number }>(
+    '/group/agents/remove',
+    payload,
+  );
+};
+
+export const listGroupAgents = (groupId: number) => {
+  return get<GroupAgent[]>('/group/agents', { params: { groupId } });
 };

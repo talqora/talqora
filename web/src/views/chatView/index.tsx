@@ -27,7 +27,7 @@ import MessageBubble from '@/globalComponents/messageBubble';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLang } from '@/i18n';
 import ProfileCard from '@/globalComponents/profileCard';
-import { getGroupInfo, getGroupAgentStatus, type GroupInfo } from '@/globalApi/groupApi';
+import { getGroupInfo, type GroupInfo } from '@/globalApi/groupApi';
 import GroupInfoPanel from '@/globalComponents/groupInfoPanel';
 
 // 聊天附件上限：图片走前端压缩后上传，文件保持 100MB 与后端 multer 限制一致
@@ -146,8 +146,6 @@ function ChatView() {
     const isGroupConv = (id: string) => id.startsWith('group_');
     const groupIdOf = (id: string) => Number(id.split('_')[1]);
     const [groupInfo, setGroupInfo] = useState<GroupInfo | null>(null);
-    // 群智能助手 bot 的 userId 缓存(enable 接口返回 / status 接口返回),用于消息徽标与 @ 补全识别
-    const [botUserId, setBotUserId] = useState<number | null>(null);
     // @ 补全:候选面板显隐 + 输入框内容快照 + 待发送 mentions
     const [mentionOpen, setMentionOpen] = useState(false);
     const [draftText, setDraftText] = useState('');
@@ -170,14 +168,10 @@ function ChatView() {
         getGroupInfo(groupIdOf(activeConversation))
             .then((res) => setGroupInfo(res.data ?? null))
             .catch(() => setGroupInfo(null));
-        // 并行拉群助手状态,缓存 botUserId 用于消息徽标
-        getGroupAgentStatus(groupIdOf(activeConversation))
-            .then((res) => setBotUserId(res.data?.botUserId ?? null))
-            .catch(() => setBotUserId(null));
     }, [activeConversation]);
 
-    // 群成员变化(开/停群助手 bot 入群/退群、拉人进群):刷新本页群信息与 bot 缓存,
-    // @ 补全候选与消息徽标才能即时反映 bot(全局 hook 只刷会话列表,不刷本页)。
+    // 群成员变化(邀请/移出 Agent、拉人进群):刷新本页群信息,
+    // @ 补全候选与消息徽标才能即时反映群内 Agent(全局 hook 只刷会话列表,不刷本页)。
     useEffect(() => {
         const off = wsClient.on('groupMembersChanged', (payload?: { groupId?: number }) => {
             if (!activeConversation || !isGroupConv(activeConversation)) return;
@@ -187,9 +181,6 @@ function ChatView() {
             getGroupInfo(groupIdOf(activeConversation))
                 .then((res) => setGroupInfo(res.data ?? null))
                 .catch(() => setGroupInfo(null));
-            getGroupAgentStatus(groupIdOf(activeConversation))
-                .then((res) => setBotUserId(res.data?.botUserId ?? null))
-                .catch(() => setBotUserId(null));
         });
         return () => off();
     }, [activeConversation]);
@@ -512,24 +503,6 @@ function ChatView() {
             );
         }
         
-        // 主动提醒(助手 bot 发到「助手单聊」的 [主动提醒] 消息):带「查看原文」
-        // 跳转按钮,回到被 @ 的群消息(extra.agentRemind 由 agent-server 写入)
-        const agentRemind = ((msg.extra ?? {}) as {
-            agentRemind?: { conversationId?: string };
-        }).agentRemind;
-        if (msg.type === 'text' && agentRemind?.conversationId) {
-            return (
-                <div className={chatViewStyle.agent_remind}>
-                    <MessageBubble role={isSelf ? 'self' : 'other'} content={msg.content} />
-                    <button
-                        className={chatViewStyle.agent_remind_jump}
-                        onClick={() => navigate(`/chat/${agentRemind.conversationId}`)}
-                    >
-                        {t('chat.agentRemindJump')} →
-                    </button>
-                </div>
-            );
-        }
         // 文本消息:统一走共享 MessageBubble(微信式气泡本体)
         return (
             <MessageBubble role={isSelf ? 'self' : 'other'} content={msg.content} />
@@ -602,10 +575,9 @@ function ChatView() {
     };
 
     // ── 群聊 @ 补全(桌面端) ─────────────────────────────────────────
-    // bot 是否命中:群成员里 username 以 agent_bot_ 开头,或 status/enable 返回的 botUserId
-    const isBot = (memberId: number, username: string) =>
-        username.startsWith('agent_bot_') || memberId === botUserId;
-    // 候选数据源:群成员(含 bot),不含自己
+    // Agent bot 识别:以 biz /group/info 成员项的 type === 'bot' 为准(支持群内多个 Agent)
+    const isBot = (member: { type?: 'user' | 'bot' }) => member.type === 'bot';
+    // 候选数据源:群成员(含全部 Agent bot),不含自己
     const mentionCandidates = (groupInfo?.members ?? []).filter((m) => m.userId !== userId);
     // 从输入内容提取最后一个 @ 之后的片段;无 @、片段含空格(已选定成员)则关闭面板
     const mentionQueryOf = (text: string): string | null => {
@@ -782,6 +754,7 @@ function ChatView() {
                                 <i
                                     className={`iconfont icon-ellipsis ${chatViewStyle.more_btn}`}
                                     onClick={() => setInfoOpen((v) => !v)}
+                                    data-testid="chat-more-btn"
                                 />
                             </div>
                         </div>
@@ -820,22 +793,26 @@ function ChatView() {
                                                 onClick={isSelf || inGroup ? undefined : (e) => openFriendCard(friendId, e)}
                                             />
                                             <div className={chatViewStyle.msg_main}>
-                                                {isGroupConv(activeConversation!) && !isSelf && (
-                                                    <div className={chatViewStyle.msg_sender}>
-                                                        {groupMemberName(msg.senderId)}
-                                                        {(() => {
-                                                            const sender = groupInfo?.members.find((m) => m.userId === msg.senderId);
-                                                            const isBotSender = sender
-                                                                ? isBot(sender.userId, sender.username)
-                                                                : msg.senderId === botUserId;
-                                                            return isBotSender ? (
-                                                                <span className={chatViewStyle.bot_badge}>
-                                                                    {t('group.agent.botName')}
+                                                {isGroupConv(activeConversation!) && !isSelf && (() => {
+                                                    const sender = groupInfo?.members.find((m) => m.userId === msg.senderId);
+                                                    if (sender && isBot(sender)) {
+                                                        return (
+                                                            <div className={chatViewStyle.msg_sender}>
+                                                                <span
+                                                                    className={chatViewStyle.bot_badge}
+                                                                    data-testid="bot-badge"
+                                                                >
+                                                                    {sender.nickname || sender.username}
                                                                 </span>
-                                                            ) : null;
-                                                        })()}
-                                                    </div>
-                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+                                                    return (
+                                                        <div className={chatViewStyle.msg_sender}>
+                                                            {groupMemberName(msg.senderId)}
+                                                        </div>
+                                                    );
+                                                })()}
                                                 {renderMessageContent(msg, isSelf)}
                                             </div>
                                         </div>
@@ -904,13 +881,19 @@ function ChatView() {
                                                 key={m.userId}
                                                 className={chatViewStyle.mention_item}
                                                 onClick={() => pickMention(m)}
+                                                data-testid="mention-item"
                                             >
+                                                <img
+                                                    className={chatViewStyle.mention_avatar}
+                                                    src={m.avatar ? buildServerUrl(m.avatar) : defaultAvatar}
+                                                    alt=""
+                                                />
                                                 <span className={chatViewStyle.mention_name}>
                                                     {m.nickname || m.username}
                                                 </span>
-                                                {isBot(m.userId, m.username) && (
+                                                {isBot(m) && (
                                                     <span className={chatViewStyle.mention_bot_badge}>
-                                                        {t('group.agent.botName')}
+                                                        {t('group.agent.badge')}
                                                     </span>
                                                 )}
                                             </div>
