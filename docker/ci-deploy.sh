@@ -58,6 +58,9 @@ chmod 644 keys/oauth-private-prod.pem
   echo "ADMIN_PASSWORD=${ADMIN_PASSWORD:-}"
   # token 计费:agent-server 上报/查询的共享内部令牌(与 agent-server 部署 .env 一致)
   echo "BILLING_INTERNAL_TOKEN=${BILLING_INTERNAL_TOKEN:-dev-billing-token}"
+  # Agent 桥接共享令牌(与 agent-server 的 AGENT_INTERNAL_TOKEN 一致);空值会让事件推送全部 401,
+  # 与计费令牌一样缺失即硬失败。
+  echo "AGENT_SERVER_TOKEN=${AGENT_SERVER_TOKEN:?AGENT_SERVER_TOKEN 未设置(需与 agent-server 的 AGENT_INTERNAL_TOKEN 一致)}"
   # WebRTC TURN(coturn):server 用 TURN_SECRET/TURN_HOST 生成短期凭据;coturn 用 TURN_SECRET/TURN_EXTERNAL_IP。
   # TURN_HOST 由 WEB_PUBLIC_ORIGIN 剥掉协议/端口/路径得到(如 https://tujiang.tech → tujiang.tech)。
   echo "TURN_SECRET=${TURN_SECRET:-}"

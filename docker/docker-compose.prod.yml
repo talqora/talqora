@@ -92,6 +92,9 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       # token 计费:agent-server 上报/查询用的共享内部令牌(与 agent-server 侧一致)
       BILLING_INTERNAL_TOKEN: ${BILLING_INTERNAL_TOKEN:-dev-billing-token}
+      # Agent 桥接:群 @ 事件推送到 agent-server(经 oc-shared 按容器名访问)及共享内部令牌
+      AGENT_SERVER_URL: ${AGENT_SERVER_URL:-http://agent-rag-http:3101}
+      AGENT_SERVER_TOKEN: ${AGENT_SERVER_TOKEN:-}
       # 多人会议 SFU:签发 LiveKit 入场令牌(URL 是浏览器可访问的 wss 地址)
       LIVEKIT_URL: ${LIVEKIT_URL:?LIVEKIT_URL 未设置（应由 CI 写入 .env）}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY 未设置（应由 CI 写入 .env）}
