@@ -244,3 +244,373 @@
     color: $dark-ink-faint;
   }
 }
+
+// ── Agent 评测平台 ──
+.pageSub {
+  margin: $space-1 0 0;
+  font-size: 0.85rem;
+  color: $dark-ink-dim;
+}
+
+.evalHeadMain {
+  min-width: 0;
+}
+
+.evalToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+}
+
+.evalSelect {
+  min-width: 12rem;
+}
+
+.evalSelectWide {
+  min-width: 16rem;
+}
+
+.evalOverview {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: $space-3;
+
+  @media (max-width: 1280px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.evalMetricCard {
+  padding: $space-4;
+  background: $dark-bg-elev1;
+  border: 1px solid $dark-border;
+  border-radius: $radius-md;
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+}
+
+.evalMetricLabel {
+  font-size: 0.78rem;
+  color: $dark-ink-dim;
+  display: flex;
+  align-items: center;
+  gap: $space-1;
+}
+
+.evalMetricValue {
+  font-family: $font-mono;
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: $dark-ink;
+  line-height: 1.1;
+
+  small {
+    font-size: 0.78rem;
+    font-weight: 400;
+    color: $dark-ink-faint;
+    margin-left: 0.2rem;
+  }
+}
+
+.evalMetricRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  font-size: 0.82rem;
+
+  span:first-child {
+    color: $dark-ink-dim;
+  }
+
+  span:last-child {
+    font-family: $font-mono;
+    color: $dark-ink;
+  }
+}
+
+.evalGood {
+  color: $color-success !important;
+}
+
+.evalWarn {
+  color: $color-warning !important;
+}
+
+.evalBad {
+  color: $color-danger !important;
+}
+
+.evalRunBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-3;
+  padding: $space-3 $space-4;
+  background: $dark-bg-elev1;
+  border: 1px solid $dark-border;
+  border-radius: $radius-md;
+  font-size: 0.82rem;
+  color: $dark-ink-dim;
+
+  strong {
+    color: $dark-ink;
+    font-weight: 600;
+  }
+}
+
+.evalRunProgress {
+  flex: 1;
+  min-width: 12rem;
+  max-width: 24rem;
+}
+
+.evalSection {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+
+.evalSectionTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: $dark-ink;
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.evalCardsRow {
+  display: grid;
+  grid-template-columns: 1.2fr 1.6fr;
+  gap: $space-3;
+
+  @media (max-width: 1080px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.evalPanel {
+  padding: $space-4;
+  background: $dark-bg-elev1;
+  border: 1px solid $dark-border;
+  border-radius: $radius-md;
+}
+
+.evalDatasetDesc {
+  margin: 0 0 $space-3;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: $dark-ink-dim;
+}
+
+.evalCategoryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $space-3 $space-5;
+
+  @media (max-width: 760px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.evalCategoryItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.evalCategoryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: $dark-ink-dim;
+
+  span:last-child {
+    font-family: $font-mono;
+    color: $dark-ink;
+  }
+}
+
+.evalCategoryTrack {
+  height: 0.42rem;
+  border-radius: $radius-pill;
+  background: $dark-bg-elev3;
+  overflow: hidden;
+}
+
+.evalCategoryFill {
+  height: 100%;
+  border-radius: $radius-pill;
+  background: linear-gradient(90deg, $brand-indigo, $brand-indigo-hover);
+  transition: width $dur-base $ease-out;
+}
+
+.evalEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-2;
+  padding: $space-8 $space-4;
+  text-align: center;
+  background: $dark-bg-elev1;
+  border: 1px dashed $dark-border-strong;
+  border-radius: $radius-md;
+  color: $dark-ink-dim;
+
+  :global(.anticon) {
+    font-size: 2rem;
+    color: $brand-indigo;
+    margin-bottom: $space-1;
+  }
+}
+
+.evalEmptyTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  color: $dark-ink;
+}
+
+.evalDetailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2 $space-3;
+  font-size: 0.82rem;
+  color: $dark-ink-dim;
+  margin-bottom: $space-3;
+}
+
+.evalResultPanel {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-2 0;
+}
+
+.evalBlockLabel {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: $dark-ink-faint;
+  margin-bottom: 0.35rem;
+}
+
+.evalAnswerBox {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: $space-3;
+  background: $dark-bg-elev2;
+  border: 1px solid $dark-border;
+  border-radius: $radius-sm;
+  color: $dark-ink;
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.evalChecksList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2;
+}
+
+.evalJudgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2;
+  margin-bottom: $space-2;
+}
+
+.evalReason {
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: $dark-ink-dim;
+  white-space: pre-wrap;
+}
+
+.evalContextList {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+}
+
+.evalContextItem {
+  padding: $space-2 $space-3;
+  background: $dark-bg-elev2;
+  border: 1px solid $dark-border;
+  border-radius: $radius-sm;
+}
+
+.evalContextHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  font-size: 0.78rem;
+  color: $dark-ink-dim;
+  margin-bottom: 0.25rem;
+
+  strong {
+    color: $dark-ink;
+    font-weight: 600;
+  }
+}
+
+.evalContextBody {
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: $dark-ink-dim;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 9rem;
+  overflow: auto;
+}
+
+.evalErrorText {
+  color: $color-danger;
+  font-size: 0.8rem;
+}
+
+.evalMuted {
+  color: $dark-ink-faint;
+  font-size: 0.82rem;
+}
+
+.evalPre {
+  margin: 0;
+  padding: $space-3;
+  background: $dark-bg-elev2;
+  border: 1px solid $dark-border;
+  border-radius: $radius-sm;
+  color: $dark-ink-dim;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.evalDrawerSummary {
+  margin-bottom: $space-4;
+}
+
+.evalFilterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+  margin-bottom: $space-3;
+}
+
+.evalTagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-1;
+}

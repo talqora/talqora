@@ -9,6 +9,7 @@ import {
   GiftOutlined,
   FundOutlined,
   SafetyCertificateOutlined,
+  ExperimentOutlined,
 } from '@ant-design/icons';
 import { adminMe, adminLogin, adminLogout, type AdminProfile } from './api';
 import { useLang } from '@/i18n';
@@ -125,7 +126,11 @@ function AdminView() {
     return <AdminLogin onSuccess={() => setState('in')} />;
   }
 
-  const section = location.pathname.startsWith('/admin/tokens') ? 'tokens' : 'invites';
+  const section = location.pathname.startsWith('/admin/tokens')
+    ? 'tokens'
+    : location.pathname.startsWith('/admin/evals')
+      ? 'evals'
+      : 'invites';
 
   return (
     <ConfigProvider
@@ -159,6 +164,13 @@ function AdminView() {
             >
               <FundOutlined />
               <span>{t('admin.nav.tokens')}</span>
+            </NavLink>
+            <NavLink
+              to="/admin/evals"
+              className={`${styles.navItem} ${section === 'evals' ? styles.navActive : ''}`}
+            >
+              <ExperimentOutlined />
+              <span>{t('admin.nav.eval')}</span>
             </NavLink>
           </nav>
           <div className={styles.sidebarFoot}>

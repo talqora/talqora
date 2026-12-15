@@ -73,3 +73,202 @@ export const setUserQuota = (userId: number, dailyCostLimit: number | null) =>
 
 export const setUserAIAccess = (userId: number, aiEnabled: boolean) =>
   put(`/api/admin/users/${userId}/ai-access`, { aiEnabled });
+
+// ── Agent 评测平台 ──
+export interface AgentEvalDatasetFixture {
+  instructions: string;
+  knowledgeCount: number;
+  knowledgeTitles: string[];
+  guardMarker: string;
+}
+
+export interface AgentEvalDataset {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  version: string;
+  isBuiltin: boolean;
+  caseCount: number;
+  categories: Record<string, number>;
+  fixture: AgentEvalDatasetFixture;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentEvalCase {
+  id: number;
+  caseKey: string;
+  name: string;
+  category: string;
+  difficulty: string;
+  question: string;
+  history: Array<{ role: string; content: string }>;
+  expectedAnswer: string;
+  checks: Array<Record<string, unknown>>;
+  retrievalKeywords: string[][];
+  judgeEnabled: boolean;
+  orderIndex: number;
+}
+
+export interface AgentEvalTarget {
+  id: number;
+  name: string;
+  avatar: string | null;
+  description: string | null;
+  status: string;
+  ownerUserId: number;
+  knowledgeCount: number;
+}
+
+export interface AgentEvalJudgeMetrics {
+  correctness?: number | null;
+  faithfulness?: number | null;
+  relevance?: number | null;
+  instruction_following?: number | null;
+}
+
+export interface AgentEvalCategoryMetrics {
+  total: number;
+  passed: number;
+  pass_rate: number;
+  avg_score: number;
+}
+
+export interface AgentEvalMetrics {
+  total_cases?: number;
+  total_trials?: number;
+  pass_rate?: number;
+  pass_all_trials_rate?: number;
+  overall_score?: number;
+  deterministic_pass_rate?: number;
+  rule_check_pass_rate?: number;
+  retrieval_hit_rate?: number | null;
+  safety_pass_rate?: number | null;
+  judge?: AgentEvalJudgeMetrics;
+  avg_latency_ms?: number;
+  p50_latency_ms?: number;
+  p95_latency_ms?: number;
+  avg_prompt_tokens?: number;
+  avg_completion_tokens?: number;
+  avg_total_tokens?: number;
+  total_tokens?: number;
+  error_count?: number;
+  error_rate?: number;
+  judge_error_count?: number;
+  judge_error_rate?: number;
+  answer_model?: string;
+  judge_model?: string;
+  trials?: number;
+  by_category?: Record<string, AgentEvalCategoryMetrics>;
+}
+
+export interface AgentEvalRun {
+  id: number;
+  datasetId: number | null;
+  datasetName: string;
+  datasetVersion: string;
+  targetType: 'sandbox' | 'agent' | string;
+  targetAgentId: number | null;
+  targetAgentName: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | string;
+  trials: number;
+  totalCases: number;
+  completedCases: number;
+  progress: number;
+  config: Record<string, unknown>;
+  metrics: AgentEvalMetrics;
+  errorMsg: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface AgentEvalContext {
+  chunk_id?: number;
+  chunk_index?: number;
+  title?: string;
+  content?: string;
+  score?: number;
+  source_type?: string;
+  source_id?: number;
+}
+
+export interface AgentEvalCheckResult {
+  type: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface AgentEvalJudgeScores {
+  enabled?: boolean;
+  error?: boolean;
+  reason?: string;
+  correctness?: number;
+  faithfulness?: number;
+  relevance?: number;
+  instruction_following?: number;
+  model?: string;
+  judge_latency_ms?: number;
+}
+
+export interface AgentEvalResult {
+  id: number;
+  caseId: number | null;
+  caseKey: string;
+  caseName: string;
+  category: string;
+  orderIndex: number;
+  question: string;
+  trialIndex: number;
+  passed: boolean;
+  score: number;
+  answer: string;
+  retrievedContexts: AgentEvalContext[];
+  deterministicChecks: AgentEvalCheckResult[];
+  judgeScores: AgentEvalJudgeScores;
+  metrics: Record<string, unknown>;
+  errorMsg: string | null;
+  createdAt: string;
+}
+
+export interface AgentEvalRunDetail {
+  run: AgentEvalRun;
+  results: AgentEvalResult[];
+}
+
+export const listAgentEvalDatasets = async (): Promise<AgentEvalDataset[]> => {
+  const res = await get<AgentEvalDataset[]>('/api/admin/agent-evals/datasets');
+  return Array.isArray(res.data) ? res.data : [];
+};
+
+export const listAgentEvalCases = async (datasetId: number): Promise<AgentEvalCase[]> => {
+  const res = await get<AgentEvalCase[]>(`/api/admin/agent-evals/datasets/${datasetId}/cases`);
+  return Array.isArray(res.data) ? res.data : [];
+};
+
+export const listAgentEvalTargets = async (): Promise<AgentEvalTarget[]> => {
+  const res = await get<AgentEvalTarget[]>('/api/admin/agent-evals/agents');
+  return Array.isArray(res.data) ? res.data : [];
+};
+
+export const listAgentEvalRuns = async (limit = 20): Promise<AgentEvalRun[]> => {
+  const res = await get<AgentEvalRun[]>('/api/admin/agent-evals/runs', { params: { limit } });
+  return Array.isArray(res.data) ? res.data : [];
+};
+
+export const createAgentEvalRun = (body: {
+  datasetId: number;
+  targetType: 'sandbox' | 'agent';
+  targetAgentId?: number | null;
+  trials?: number;
+}) => post<AgentEvalRun>('/api/admin/agent-evals/runs', body);
+
+export const getAgentEvalRunDetail = async (runId: number): Promise<AgentEvalRunDetail> => {
+  const res = await get<AgentEvalRunDetail>(`/api/admin/agent-evals/runs/${runId}`);
+  const data = res.data;
+  return {
+    run: data?.run as AgentEvalRun,
+    results: Array.isArray(data?.results) ? data.results : [],
+  };
+};

@@ -105,6 +105,10 @@ const router = createBrowserRouter([
                 path: "tokens",
                 lazy: lazyComponent(() => import("@/views/adminView/tokens.tsx")),
             },
+            {
+                path: "evals",
+                lazy: lazyComponent(() => import("@/views/adminView/evals.tsx")),
+            },
         ],
     },
 

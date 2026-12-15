@@ -43,6 +43,14 @@
 //	AG-41 service/agent_group.go:notifyGroupMembersChanged 向群内所有真人推 groupMembersChanged
 //	AG-42 service/agent_group.go:canRemoveAgent       判断调用者是否群主或 Agent 所有者
 //	AG-43 repo/group.go:groupRepo.Info                查群信息与成员,LEFT JOIN agent_accounts 带出 type/agentId
+//	AG-44 service/agent_eval.go:ProxyAgentEval        带 X-Agent-Token 代理评测内部请求到 agent-server
+//	AG-45 api/agent_eval_routes.go:proxyAgentEval     评测代理响应透传与 502/503 错误映射
+//	AG-46 api/agent_eval_routes.go:handleAdminAgentEvalDatasets   GET /api/admin/agent-evals/datasets
+//	AG-47 api/agent_eval_routes.go:handleAdminAgentEvalCases      GET /api/admin/agent-evals/datasets/:id/cases
+//	AG-48 api/agent_eval_routes.go:handleAdminAgentEvalAgents     GET /api/admin/agent-evals/agents
+//	AG-49 api/agent_eval_routes.go:handleAdminAgentEvalListRuns   GET /api/admin/agent-evals/runs
+//	AG-50 api/agent_eval_routes.go:handleAdminAgentEvalCreateRun  POST /api/admin/agent-evals/runs
+//	AG-51 api/agent_eval_routes.go:handleAdminAgentEvalRunDetail  GET /api/admin/agent-evals/runs/:id
 //
 // agent_routes.go:agent-server 内部端点(共享令牌 X-Agent-Token 鉴权)。
 //

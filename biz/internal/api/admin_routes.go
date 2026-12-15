@@ -27,6 +27,13 @@ func mountAdminRoutes(r *gin.Engine, cfg *config.Config) {
 	g.GET("/users", handleAdminListUsers)
 	g.PUT("/users/:id/quota", handleAdminSetQuota)
 	g.PUT("/users/:id/ai-access", handleAdminSetAIAccess)
+	// Agent 评测平台:管理员鉴权后经 X-Agent-Token 代理到 agent-server 内部评测接口
+	g.GET("/agent-evals/datasets", handleAdminAgentEvalDatasets)
+	g.GET("/agent-evals/datasets/:id/cases", handleAdminAgentEvalCases)
+	g.GET("/agent-evals/agents", handleAdminAgentEvalAgents)
+	g.GET("/agent-evals/runs", handleAdminAgentEvalListRuns)
+	g.POST("/agent-evals/runs", handleAdminAgentEvalCreateRun)
+	g.GET("/agent-evals/runs/:id", handleAdminAgentEvalRunDetail)
 
 	// 计费内部端点(agent-server 专用,共享令牌鉴权)
 	b := r.Group("/api/internal/billing")
