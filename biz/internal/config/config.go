@@ -50,7 +50,7 @@ type BillingConfig struct {
 	CompletionPricePer1K float64
 }
 
-// AgentServerConfig Agent 深度融合:biz → agent-server 的事件推送与 bot 登记通道。
+// AgentServerConfig Agent 深度融合:biz → agent-server 的事件推送通道。
 // URL 为空表示事件派发整体关闭(webhook 风暴/排障时可整体降级)。
 type AgentServerConfig struct {
 	URL   string // 形如 http://localhost:3101,不带尾部斜杠
@@ -158,7 +158,7 @@ func Load() (*Config, error) {
 			PromptPricePer1K:     envFloat("TOKEN_PRICE_PROMPT_PER_1K", 0.001),
 			CompletionPricePer1K: envFloat("TOKEN_PRICE_COMPLETION_PER_1K", 0.002),
 		},
-		// 默认关闭:未配置 AGENT_SERVER_URL 时事件派发与 bot 登记整体不生效。
+		// 默认关闭:未配置 AGENT_SERVER_URL 时事件派发整体不生效。
 		Agent: AgentServerConfig{
 			URL:   strings.TrimRight(os.Getenv("AGENT_SERVER_URL"), "/"),
 			Token: os.Getenv("AGENT_SERVER_TOKEN"),

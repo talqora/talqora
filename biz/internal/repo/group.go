@@ -25,6 +25,8 @@ type GroupMember struct {
 	Nickname *string `json:"nickname"` // 我在本群的昵称(为空则用 username)
 	Avatar   *string `json:"avatar"`
 	Role     string  `json:"role"`
+	Type     string  `json:"type"`              // user / bot
+	AgentID  *int64  `json:"agentId,omitempty"` // type=bot 时为对应 Agent 的 agent_id
 }
 
 // GroupRepo 群聊数据访问:建群需要跨四张表的一次事务,故收在 repo 内。
@@ -104,8 +106,10 @@ func (groupRepo) Info(ctx context.Context, groupID int64) (Group, []GroupMember,
 		return Group{}, nil, err
 	}
 	rows, err := db.RO().Query(ctx, `
-		SELECT m.user_id, u.username, m.nickname, u.avatar, m.role::text
-		FROM group_members m JOIN users u ON u.id = m.user_id
+		SELECT m.user_id, u.username, m.nickname, u.avatar, m.role::text, u.type, a.agent_id
+		FROM group_members m
+		JOIN users u ON u.id = m.user_id
+		LEFT JOIN agent_accounts a ON a.user_id = u.id
 		WHERE m.group_id = $1 ORDER BY m.joined_at ASC`, groupID)
 	if err != nil {
 		return Group{}, nil, err
@@ -114,7 +118,7 @@ func (groupRepo) Info(ctx context.Context, groupID int64) (Group, []GroupMember,
 	members := []GroupMember{}
 	for rows.Next() {
 		var m GroupMember
-		if err := rows.Scan(&m.UserID, &m.Username, &m.Nickname, &m.Avatar, &m.Role); err != nil {
+		if err := rows.Scan(&m.UserID, &m.Username, &m.Nickname, &m.Avatar, &m.Role, &m.Type, &m.AgentID); err != nil {
 			return Group{}, nil, err
 		}
 		members = append(members, m)

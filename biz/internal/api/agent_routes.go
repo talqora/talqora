@@ -1,14 +1,10 @@
-// agent_routes.go:agent-server 内部端点——拉消息 / 以 bot 身份发消息 / 开关同步。
+// agent_routes.go:agent-server 内部端点(共享令牌 X-Agent-Token 鉴权)。
 //
-// 全部端点不对外发布(部署侧 nginx 只反代 /api/ 白名单,内部路径按
-// 《身份校验/agent-token RS256》约定由部署配置屏蔽),鉴权分两种:
-//   - 共享令牌(X-Agent-Token):bot 态发消息、开关同步、服务委托(OBO)拉取;
-//   - 服务委托(OBO):X-Agent-Token + actAs 声明被代理的用户,校验「actAs 是
-//     存活真人」后走既有 AuthorizeConversationMember 成员校验(数据层授权不变)。
-//
-// 设计见 agent-server 仓《17-Agent服务间授权与凭证边界设计》:用户凭证不出
-// agent-server HTTP 边界;worker 以服务身份调 biz 并显式声明代理用户,不转发
-// 用户 token(原「转发用户 RS256 token」模式已删除,不再接受 Bearer 用户 token)。
+// 全部端点不对外发布(部署侧 nginx 只反代 /api/ 白名单,内部路径屏蔽):
+//   - Agent 身份生命周期:provision / profile / revoke(agent_accounts ↔ bot 用户);
+//   - 事件:POST /events 只接受 group_mention 载荷(旧事件类型已删);
+//   - bot 群内读写:/messages、/send-message、/group-info 只保留 bot 模式,
+//     校验 bot 存活且是目标群成员(group_members),不再有服务委托/单聊助手分支。
 package api
 
 import (
@@ -16,7 +12,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -28,13 +23,14 @@ import (
 // mountAgentRoutes 挂载 agent-server 内部端点。
 func mountAgentRoutes(r *gin.Engine, cfg *config.Config) {
 	g := r.Group("/api/internal/agent")
+	g.POST("/events", requireAgentToken(cfg), handleAgentEvents)
+
+	g.POST("/agents/provision", requireAgentToken(cfg), handleAgentProvision)
+	g.POST("/agents/:agentId/profile", requireAgentToken(cfg), handleAgentProfile)
+	g.POST("/agents/:agentId/revoke", requireAgentToken(cfg), handleAgentRevoke)
+
+	g.GET("/messages", requireAgentToken(cfg), handleAgentMessages)
 	g.POST("/send-message", requireAgentToken(cfg), handleAgentSendMessage)
-	g.POST("/settings", requireAgentToken(cfg), handleAgentSettings)
-	// messages 端点双模式鉴权(bot 共享令牌 / 服务委托 actAs),在 handler 内判定。
-	g.GET("/messages", handleAgentMessages(cfg))
-	// 会话列表(服务委托 actAs;S3 聊天索引批量建索引用)。
-	g.GET("/conversations", requireAgentToken(cfg), handleAgentConversations)
-	// 群资料(bot 模式):群助手应答上下文取群名与成员昵称。
 	g.GET("/group-info", requireAgentToken(cfg), handleAgentGroupInfo)
 }
 
@@ -51,183 +47,187 @@ func requireAgentToken(cfg *config.Config) gin.HandlerFunc {
 	}
 }
 
-// assistantPeer 从 single_<assistantID>_<peer> 解析出对方用户 id;
-// 非严格单聊形态返回 0(调用方据此拒绝)。
-func assistantPeer(convID string, assistantID int64) int64 {
-	parts := strings.Split(convID, "_")
-	if len(parts) != 3 || parts[0] != "single" {
-		return 0
+// ==================== POST /api/internal/agent/events ====================
+
+// handleAgentEvents 事件入口:唯一合法类型 group_mention,其它 type 返回 400。
+func handleAgentEvents(c *gin.Context) {
+	var ev service.AgentEvent
+	if err := c.ShouldBindJSON(&ev); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求体格式错误"})
+		return
 	}
-	a, errA := strconv.ParseInt(parts[1], 10, 64)
-	b, errB := strconv.ParseInt(parts[2], 10, 64)
-	if errA != nil || errB != nil {
-		return 0
+	if ev.Type != "group_mention" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "仅支持 group_mention 事件"})
+		return
 	}
-	if a == assistantID {
-		return b
+	if ev.ServerMsgID <= 0 || ev.ConversationID == "" || len(ev.BotUserIDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false, "message": "group_mention 缺少必填字段(serverMsgId/conversationId/botUserIds)",
+		})
+		return
 	}
-	if b == assistantID {
-		return a
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// ==================== POST /api/internal/agent/agents/provision ====================
+
+// agentProvisionBody 开通 Agent 的 biz bot 身份入参。
+type agentProvisionBody struct {
+	AgentID     int64   `json:"agentId"`
+	OwnerUserID int64   `json:"ownerUserId"`
+	Name        string  `json:"name"`
+	Avatar      *string `json:"avatar"`
+}
+
+// handleAgentProvision 幂等开通/更新 Agent 的 biz bot 身份(按 agentId upsert)。
+func handleAgentProvision(c *gin.Context) {
+	var b agentProvisionBody
+	if err := c.ShouldBindJSON(&b); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求体格式错误"})
+		return
 	}
-	return 0
+	res, err := service.ProvisionAgent(c.Request.Context(), b.AgentID, b.OwnerUserID, b.Name, b.Avatar)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidAgentInput):
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		case errors.Is(err, service.ErrOwnerNotFound):
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ownerUserId 不存在或不可用"})
+		case errors.Is(err, service.ErrAgentConflict):
+			c.JSON(http.StatusConflict, gin.H{"success": false, "message": "Agent 账号绑定冲突，请重试"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "开通 Agent 身份失败"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    gin.H{"botUserId": res.BotUserID, "username": res.Username},
+	})
+}
+
+// ==================== POST /api/internal/agent/agents/:agentId/profile ====================
+
+// handleAgentProfile 更新 Agent 名称/头像并同步群成员昵称。
+func handleAgentProfile(c *gin.Context) {
+	agentID, err := strconv.ParseInt(c.Param("agentId"), 10, 64)
+	if err != nil || agentID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "agentId 非法"})
+		return
+	}
+	var b struct {
+		Name   *string `json:"name"`
+		Avatar *string `json:"avatar"`
+	}
+	if err := c.ShouldBindJSON(&b); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求体格式错误"})
+		return
+	}
+	err = service.UpdateAgentProfile(c.Request.Context(), agentID, service.AgentProfilePatch{
+		Name: b.Name, Avatar: b.Avatar,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidAgentInput):
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		case errors.Is(err, service.ErrAgentNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Agent 不存在"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "更新 Agent 资料失败"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// ==================== POST /api/internal/agent/agents/:agentId/revoke ====================
+
+// handleAgentRevoke 注销 Agent 的 biz bot 身份(校验归属;移出所有群,保留消息)。
+func handleAgentRevoke(c *gin.Context) {
+	agentID, err := strconv.ParseInt(c.Param("agentId"), 10, 64)
+	if err != nil || agentID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "agentId 非法"})
+		return
+	}
+	var b struct {
+		OwnerUserID int64 `json:"ownerUserId"`
+	}
+	if err := c.ShouldBindJSON(&b); err != nil || b.OwnerUserID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ownerUserId 非法"})
+		return
+	}
+	if err := service.RevokeAgent(c.Request.Context(), agentID, b.OwnerUserID); err != nil {
+		switch {
+		case errors.Is(err, service.ErrAgentNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Agent 不存在"})
+		case errors.Is(err, service.ErrForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权注销该 Agent"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "注销 Agent 失败"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
 // ==================== GET /api/internal/agent/messages ====================
 
-// handleAgentMessages 拉取会话消息(agent-server 调用),两种鉴权模式:
-//  1. 服务委托(OBO):X-Agent-Token + actAs → 校验委托用户存活真人 → 成员校验
-//     (面板聊天参考 / chat_history 工具,worker 以服务身份声明代理用户);
-//  2. bot 态:X-Agent-Token + botUserId → 校验 bot 属于该群(群化身离线拉本群消息)。
-func handleAgentMessages(cfg *config.Config) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		ctx := c.Request.Context()
-		convID := c.Query("conversationId")
-		if convID == "" || len(convID) > 100 {
-			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少 conversationId"})
-			return
-		}
-		limit := 50
-		if v := c.Query("limit"); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n <= 0 || n > maxMessageLimit {
-				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "limit 参数非法(1~200)"})
-				return
-			}
-			limit = n
-		}
-		beforeSeq := int64(0)
-		if v := c.Query("beforeSeq"); v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || n < 0 {
-				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "beforeSeq 参数非法"})
-				return
-			}
-			beforeSeq = n
-		}
-
-		// 模式 1:服务委托(X-Agent-Token + actAs)。
-		// agent-server worker 以服务身份调用,显式声明被代理的用户;用户凭证
-		// 不出 agent-server HTTP 边界(设计见 17 号文档),故本端点不再接受
-		// Bearer 用户 token。
-		if cfg.Agent.Token != "" && c.GetHeader("X-Agent-Token") == cfg.Agent.Token && c.Query("actAs") != "" {
-			actAs, err := strconv.ParseInt(c.Query("actAs"), 10, 64)
-			if err != nil || actAs <= 0 {
-				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "actAs 参数非法"})
-				return
-			}
-			// 委托目标必须是存活真人(bot 账号不可被委托;已删除/禁用即时拒绝)
-			user, err := service.FindActiveUser(ctx, actAs)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "委托用户查询失败"})
-				return
-			}
-			if user == nil {
-				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "委托用户不存在或不可用"})
-				return
-			}
-			member, err := service.AuthorizeConversationMember(ctx, actAs, convID)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话消息失败"})
-				return
-			}
-			if !member {
-				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权访问该会话"})
-				return
-			}
-			writeAgentMessages(c, convID, beforeSeq, limit)
-			return
-		}
-
-		// 模式 2:bot 态(共享令牌 + 显式 bot 身份)。
-		if cfg.Agent.Token != "" && c.GetHeader("X-Agent-Token") == cfg.Agent.Token {
-			botID, err := strconv.ParseInt(c.Query("botUserId"), 10, 64)
-			if err != nil || botID <= 0 {
-				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少合法 botUserId"})
-				return
-			}
-			bot, err := service.FindBotByID(ctx, botID)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "bot 查询失败"})
-				return
-			}
-			if bot == nil {
-				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不存在"})
-				return
-			}
-			if bot.BotGroupID != nil {
-				// 群助手:只能拉自己所属群的消息(「权限只局限于群聊」的数据层落点)。
-				gid, ok := service.ParseGroupConvID(convID)
-				if !ok || *bot.BotGroupID != gid {
-					c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
-					return
-				}
-			} else if bot.ID != service.AgentAssistantID ||
-				convID != service.AssistantConvID(assistantPeer(convID, bot.ID)) {
-				// 全局 Agent 助手:只能拉「助手 ↔ 某用户」的单聊会话(S6 提醒上下文)
-				c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "助手 bot 只能拉自己的单聊会话"})
-				return
-			}
-			writeAgentMessages(c, convID, beforeSeq, limit)
-			return
-		}
-
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "鉴权失败"})
-	}
-}
-
-// handleAgentConversations 返回用户的会话列表(agent-server 批量建聊天索引用)。
-// 鉴权:服务委托(X-Agent-Token + actAs),与 messages 模式 1 一致(OBO 设计)。
-func handleAgentConversations(c *gin.Context) {
+// handleAgentMessages 拉取群消息(bot 模式):bot 必须存活且是目标群成员。
+func handleAgentMessages(c *gin.Context) {
 	ctx := c.Request.Context()
-	actAs, err := strconv.ParseInt(c.Query("actAs"), 10, 64)
-	if err != nil || actAs <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "actAs 参数非法"})
+	convID := c.Query("conversationId")
+	if convID == "" || len(convID) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少 conversationId"})
 		return
 	}
-	// 委托目标必须是存活真人(bot 账号不可被委托)
-	user, err := service.FindActiveUser(ctx, actAs)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "委托用户查询失败"})
-		return
+	limit := 50
+	if v := c.Query("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 || n > maxMessageLimit {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "limit 参数非法(1~200)"})
+			return
+		}
+		limit = n
 	}
-	if user == nil {
-		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "委托用户不存在或不可用"})
-		return
-	}
-	list, err := service.ListAgentConversations(ctx, actAs)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取会话列表失败"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
-}
-
-// handleAgentGroupInfo 群资料查询(bot 模式):bot 必须属于该群,返回群名与成员简卡。
-func handleAgentGroupInfo(c *gin.Context) {
-	ctx := c.Request.Context()
-	gid, err := strconv.ParseInt(c.Query("groupId"), 10, 64)
-	if err != nil || gid <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "groupId 非法"})
-		return
+	beforeSeq := int64(0)
+	if v := c.Query("beforeSeq"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "beforeSeq 参数非法"})
+			return
+		}
+		beforeSeq = n
 	}
 	botID, err := strconv.ParseInt(c.Query("botUserId"), 10, 64)
 	if err != nil || botID <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "botUserId 非法"})
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少合法 botUserId"})
 		return
 	}
-	info, err := service.AgentGroupInfo(ctx, botID, gid)
-	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrForbidden):
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该群"})
-		case errors.Is(err, repo.ErrNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "群不存在"})
-		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取群资料失败"})
-		}
+	gid, ok := service.ParseGroupConvID(convID)
+	if !ok {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": info})
+	if !writeBotGroupError(c, service.RequireBotGroupAccess(ctx, botID, gid)) {
+		return
+	}
+	writeAgentMessages(c, convID, beforeSeq, limit)
+}
+
+// writeBotGroupError 统一把 bot 成员校验错误写为响应;返回 false 表示已写错误响应。
+func writeBotGroupError(c *gin.Context, err error) bool {
+	if err == nil {
+		return true
+	}
+	switch {
+	case errors.Is(err, service.ErrBotNotFound):
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不存在"})
+	case errors.Is(err, service.ErrForbidden):
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该群"})
+	default:
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "bot 校验失败"})
+	}
+	return false
 }
 
 // writeAgentMessages 输出消息列表(升序最近一页,对齐 handleMessagesAsc 语义)。
@@ -255,7 +255,7 @@ type agentSendBody struct {
 }
 
 // handleAgentSendMessage 以 bot 身份发消息到群(agent-server 调用):
-// bot 身份由 biz 强校验(bot 必须属于目标会话),复用正常消息落库链
+// bot 身份由 biz 强校验(存活 + group_members 成员关系),复用正常消息落库链
 // (client_msg_id 幂等 + seq 发号 + 扇出),agent-server 无法冒用任意身份。
 func handleAgentSendMessage(c *gin.Context) {
 	var b agentSendBody
@@ -277,29 +277,13 @@ func handleAgentSendMessage(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	bot, err := service.FindBotByID(ctx, b.BotUserID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "bot 查询失败"})
+	gid, ok := service.ParseGroupConvID(b.ConversationID)
+	if !ok {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该群"})
 		return
 	}
-	if bot == nil {
-		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不存在"})
+	if !writeBotGroupError(c, service.RequireBotGroupAccess(ctx, b.BotUserID, gid)) {
 		return
-	}
-	if bot.BotGroupID != nil {
-		// 群助手:只能发自己所属群
-		gid, ok := service.ParseGroupConvID(b.ConversationID)
-		if !ok || *bot.BotGroupID != gid {
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该会话"})
-			return
-		}
-	} else {
-		// 全局 Agent 助手(S6 提醒通道):只能发「助手 ↔ 某用户」的单聊会话
-		if bot.ID != service.AgentAssistantID ||
-			b.ConversationID != service.AssistantConvID(assistantPeer(b.ConversationID, bot.ID)) {
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "助手 bot 只能向单聊会话发提醒"})
-			return
-		}
 	}
 
 	res, err := service.PersistAndBroadcastMessage(ctx, service.PersistMessageInput{
@@ -329,30 +313,34 @@ func handleAgentSendMessage(c *gin.Context) {
 	})
 }
 
-// ==================== POST /api/internal/agent/settings ====================
+// ==================== GET /api/internal/agent/group-info ====================
 
-// agentSettingsBody agent-server 同步的用户开关。
-type agentSettingsBody struct {
-	UserID           int64 `json:"userId"`
-	ProactiveEnabled *bool `json:"proactiveEnabled"`
-	ChatIndexEnabled *bool `json:"chatIndexEnabled"`
-}
-
-// handleAgentSettings 同步用户开关(agent-server 调用,upsert 到薄表)。
-func handleAgentSettings(c *gin.Context) {
-	var b agentSettingsBody
-	if err := c.ShouldBindJSON(&b); err != nil || b.UserID <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "userId 非法"})
+// handleAgentGroupInfo 群资料查询(bot 模式):bot 必须属于该群,返回群名与成员简卡。
+func handleAgentGroupInfo(c *gin.Context) {
+	ctx := c.Request.Context()
+	gid, err := strconv.ParseInt(c.Query("groupId"), 10, 64)
+	if err != nil || gid <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "groupId 非法"})
 		return
 	}
-	if b.ProactiveEnabled == nil && b.ChatIndexEnabled == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "至少提供一个开关"})
+	botID, err := strconv.ParseInt(c.Query("botUserId"), 10, 64)
+	if err != nil || botID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "botUserId 非法"})
 		return
 	}
-	if err := service.UpsertAgentSwitches(c.Request.Context(),
-		b.UserID, b.ProactiveEnabled, b.ChatIndexEnabled); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "开关同步失败"})
+	info, err := service.AgentGroupInfo(ctx, botID, gid)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrBotNotFound):
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不存在"})
+		case errors.Is(err, service.ErrForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "bot 不属于该群"})
+		case errors.Is(err, repo.ErrNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "群不存在"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "获取群资料失败"})
+		}
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": info})
 }

@@ -13,7 +13,7 @@ import (
 
 var groupSvc = service.NewGroupService(repo.NewGroupRepo())
 
-// mountGroupRoutes 挂载 /group:建群、群资料、改名、加人、群助手开关。
+// mountGroupRoutes 挂载 /group:建群、群资料、改名、加人、群 Agent 邀请/移出/列表。
 func mountGroupRoutes(r *gin.Engine) {
 	g := r.Group("/group", AuthenticateToken())
 	g.POST("/create", handleGroupCreate)
@@ -21,9 +21,9 @@ func mountGroupRoutes(r *gin.Engine) {
 	g.PUT("/rename", handleGroupRename)
 	g.POST("/addMembers", handleGroupAddMembers)
 	g.PUT("/nickname", handleGroupNickname)
-	g.POST("/agent/enable", handleGroupAgentEnable)
-	g.POST("/agent/disable", handleGroupAgentDisable)
-	g.GET("/agent/status", handleGroupAgentStatus)
+	g.POST("/agents/invite", handleGroupAgentInvite)
+	g.POST("/agents/remove", handleGroupAgentRemove)
+	g.GET("/agents", handleGroupAgentsList)
 }
 
 func handleGroupCreate(c *gin.Context) {
@@ -44,6 +44,8 @@ func handleGroupCreate(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请至少选择一位成员"})
 		case errors.Is(err, service.ErrGroupTooMany):
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "群成员超过上限"})
+		case errors.Is(err, service.ErrBotNotAllowed):
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "不能直接添加 Agent，请使用 Agent 邀请接口"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "建群失败"})
 		}
@@ -114,6 +116,10 @@ func handleGroupAddMembers(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "仅群主可加人"})
 			return
 		}
+		if errors.Is(err, service.ErrBotNotAllowed) {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "不能直接添加 Agent，请使用 Agent 邀请接口"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "添加失败"})
 		return
 	}
@@ -143,79 +149,95 @@ func handleGroupNickname(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-// ==================== 群助手开关(需求 2 的群级治理入口) ====================
+// ==================== 群内 Agent 成员(用户自建 Agent 邀请入口) ====================
 
-// groupAgentBody 群助手开关入参(userId 用 any,兼容前端 number/string)。
-type groupAgentBody struct {
+// groupAgentInviteBody 邀请 Agent 进群入参。
+type groupAgentInviteBody struct {
 	GroupID int64 `json:"groupId"`
-	UserID  any   `json:"userId"`
+	AgentID int64 `json:"agentId"`
 }
 
-// handleGroupAgentEnable 群主开启群助手:建 bot 入群 + 登记 agent-server。
-func handleGroupAgentEnable(c *gin.Context) {
-	var body groupAgentBody
-	_ = c.ShouldBindJSON(&body)
-	userID := toStr(body.UserID)
-	if strconvFormatInt(CurrentUser(c).ID) != userID {
-		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权操作他人群"})
+// handleGroupAgentInvite 邀请自己创建的 Agent 进群(调用者必须是群成员且是 Agent 所有者)。
+func handleGroupAgentInvite(c *gin.Context) {
+	var body groupAgentInviteBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求体格式错误"})
 		return
 	}
-	botID, err := service.EnableGroupAgent(c.Request.Context(), CurrentUser(c).ID, body.GroupID)
+	res, err := service.InviteAgentToGroup(c.Request.Context(), CurrentUser(c).ID, body.GroupID, body.AgentID)
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrInvalidAgentInput):
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
 		case errors.Is(err, service.ErrForbidden):
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "仅群主可开启群助手"})
-		case errors.Is(err, repo.ErrNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "群不存在"})
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权限邀请该 Agent 进群"})
+		case errors.Is(err, service.ErrAgentNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Agent 不存在"})
+		case errors.Is(err, service.ErrBotNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Agent 身份不存在或已注销"})
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "开启群助手失败"})
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "邀请 Agent 进群失败"})
 		}
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"success": true, "message": "群助手已开启",
-		"data": gin.H{"botUserId": botID, "conversationId": repo.GroupConvID(body.GroupID)},
+		"success": true,
+		"data": gin.H{
+			"botUserId":      res.BotUserID,
+			"conversationId": res.ConversationID,
+		},
 	})
 }
 
-// handleGroupAgentDisable 群主停用群助手:移除 bot + 通知 agent-server。
-func handleGroupAgentDisable(c *gin.Context) {
-	var body groupAgentBody
-	_ = c.ShouldBindJSON(&body)
-	userID := toStr(body.UserID)
-	if strconvFormatInt(CurrentUser(c).ID) != userID {
-		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权操作他人群"})
-		return
-	}
-	if err := service.DisableGroupAgent(c.Request.Context(), CurrentUser(c).ID, body.GroupID); err != nil {
-		if errors.Is(err, service.ErrForbidden) {
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "仅群主可停用群助手"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "停用群助手失败"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "群助手已停用"})
+// groupAgentRemoveBody 移出 Agent 入参(agentId 或 botUserId 二选一)。
+type groupAgentRemoveBody struct {
+	GroupID   int64 `json:"groupId"`
+	AgentID   int64 `json:"agentId"`
+	BotUserID int64 `json:"botUserId"`
 }
 
-// handleGroupAgentStatus 群助手状态(群成员可查)。
-func handleGroupAgentStatus(c *gin.Context) {
+// handleGroupAgentRemove 将 Agent 移出群:群主可移除任意 Agent,Agent 所有者可移除自己的 Agent。
+func handleGroupAgentRemove(c *gin.Context) {
+	var body groupAgentRemoveBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求体格式错误"})
+		return
+	}
+	err := service.RemoveAgentFromGroup(c.Request.Context(), CurrentUser(c).ID,
+		body.GroupID, body.AgentID, body.BotUserID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidAgentInput):
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		case errors.Is(err, service.ErrForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权移除该 Agent"})
+		case errors.Is(err, service.ErrAgentNotFound), errors.Is(err, service.ErrBotNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Agent 不存在"})
+		case errors.Is(err, repo.ErrNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "群不存在"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "移除 Agent 失败"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// handleGroupAgentsList 列出群内 Agent 成员(仅群成员可查)。
+func handleGroupAgentsList(c *gin.Context) {
 	gid, _ := strconv.ParseInt(c.Query("groupId"), 10, 64)
 	if gid <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "缺少 groupId"})
 		return
 	}
-	enabled, botID, err := service.GroupAgentStatus(c.Request.Context(), CurrentUser(c).ID, gid)
+	list, err := service.ListGroupAgents(c.Request.Context(), CurrentUser(c).ID, gid)
 	if err != nil {
 		if errors.Is(err, service.ErrForbidden) {
 			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "非群成员无权查看"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "查询群助手状态失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "查询群内 Agent 失败"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    gin.H{"enabled": enabled, "botUserId": botID},
-	})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
 }

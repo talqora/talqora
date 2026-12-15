@@ -6,6 +6,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/our-chat/biz/internal/db"
 	"github.com/our-chat/biz/internal/repo"
 )
 
@@ -41,6 +44,9 @@ func (s *GroupService) CreateGroup(ctx context.Context, ownerID int64, memberIDs
 	}
 	if len(ids)+1 > groupMaxMembers {
 		return 0, "", ErrGroupTooMany
+	}
+	if err := rejectBotMembers(ctx, ids); err != nil {
+		return 0, "", err
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -96,7 +102,9 @@ func (s *GroupService) Rename(ctx context.Context, callerID, groupID int64, name
 	return nil
 }
 
-// AddMembers 仅群主可加人,且不超过上限。
+var groupRepo = repo.NewGroupRepo()
+
+// AddMembers 仅群主可加人,且不超过上限;bot 用户只能走 Agent 邀请接口。
 func (s *GroupService) AddMembers(ctx context.Context, callerID, groupID int64, ids []int64) error {
 	g, _, err := s.repo.Info(ctx, groupID)
 	if err != nil {
@@ -107,6 +115,9 @@ func (s *GroupService) AddMembers(ctx context.Context, callerID, groupID int64, 
 	}
 	if g.MemberCount+len(ids) > groupMaxMembers {
 		return ErrGroupTooMany
+	}
+	if err := rejectBotMembers(ctx, ids); err != nil {
+		return err
 	}
 	added, err := s.repo.AddMembers(ctx, groupID, ids)
 	if err != nil {
@@ -141,7 +152,23 @@ func (s *GroupService) AddMembers(ctx context.Context, callerID, groupID int64, 
 	return nil
 }
 
-var groupRepo = repo.NewGroupRepo()
+// rejectBotMembers 拒绝通过普通加人/建群接口直接拉入 bot 用户
+// (bot 只能走 Agent 邀请接口,设计 05 §7)。
+func rejectBotMembers(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	var one int64
+	err := db.RO().QueryRow(ctx,
+		`SELECT id FROM users WHERE id = ANY($1::bigint[]) AND type = 'bot' LIMIT 1`, ids).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return ErrBotNotAllowed
+}
 
 // ErrNotGroupMember 非群成员不得向群发消息。
 var ErrNotGroupMember = errors.New("not group member")
