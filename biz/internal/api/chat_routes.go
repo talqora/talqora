@@ -74,21 +74,13 @@ func handleConversations(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
 }
 
-// handleMessages 会话消息。
+// 【IM-34】REST 拉取某会话的历史消息,是 WS 丢帧/邮箱过窗口后的最终兜底(问题 03)。
 //
-// 两种调用形态(报告 问题 03):
-//  1. 传 limit → 历史回看游标分页:seq DESC 一页(≤limit,1~200)+ hasMore,
-//     翻页游标 beforeSeq = 上一页最后一条的 seq;
-//  2. 不传 limit → 最近一页(defaultMessageLimit=50),**升序**返回 + hasMore + beforeSeq。
-//     旧实现此路径是全量 ORDER BY timestamp ASC:实测 3.5 万行 / p50 1874 ms,
-//     单请求独占连接池 ~2s,16 个并发即可把 32 条连接占满并饿死写路径(7 rps 对 3964 rps,558×)。
-//
-// 不变量:任何路径都不允许无界扫描。无界扫描不是"慢",是"按连接·秒吃掉池"——
-// 单请求 1.874 连接·秒是分页版(0.005)的 375 倍,7 个并发就占 41% 的池。
-// 因此 50 / 200 这两层上限是安全边界,不是可调参数;也不再加 "all=1 全量" 兼容口。
-//
-// 第 2 种返回升序,是因为前端按数组顺序从上到下渲染;第 1 种保持 DESC 不动,
-// 避免改变已有消费者的契约。
+// 【执行流程】先要求 conversationId,再 AuthorizeConversationMember 做越权校验(单聊零 DB 推导、
+// 群聊查成员表,非成员 403)。带 limit 走历史回看分页 handleMessagesDescPage:seq DESC 取一页
+// (1~200)+ hasMore + beforeSeq 游标;不带 limit 走 handleMessagesAsc:取最近 50 条再反转为升序,
+// 因为前端按数组顺序从上到下渲染。两条路径都不允许无界扫描 —— 上限是安全边界不是可调参数,
+// 旧实现的全量 ORDER BY timestamp 会让单请求独占连接池约 2 秒,十几个并发就能饿死写路径。
 func handleMessages(c *gin.Context) {
 	conversationID := c.Query("conversationId")
 	if conversationID == "" {

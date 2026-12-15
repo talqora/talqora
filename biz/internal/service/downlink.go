@@ -83,8 +83,13 @@ func registerDownlinkTrace(traceID string, fallback []byte) {
 	time.AfterFunc(5*time.Second, func() { pendingDownlinks.Delete(traceID) })
 }
 
-// HandleDownlinkMiss 收到网关 NACK:按 traceID 找回兜底载荷补投 pub/sub(坑1:只补投不回滚)。
-// NACK 是纯优化信号,查不到 pending(晚到/已清理)只记指标不报错——发送方早已收到 ack,/sync 是最终兜底。
+// 【IM-32】收到网关回的 NACK:按 traceID 找回当初的兜底载荷,补投一次 pub/sub。
+//
+// 【执行流程】开关没开直接返回(先升全部网关再开,本仓同仓部署默认开)。用 LoadAndDelete 一次
+// 取出并删掉 pending 记录:取不到说明是晚到或已被 5 秒定时器清理,计 DownlinkMissUnknown 并告警后返回,
+// 不报错 —— NACK 只是优化信号,发送方早就拿到 ack,最终兜底是 /sync。取到就把载荷 PUBLISH 到
+// gw:downlink 让各副本重投;发布失败计 DownlinkMissFailed,成功计 DownlinkMissTotal。
+// 只补投不回滚(坑1):presence 陈旧窗口内可能对已送达副本重复投一次,由客户端按 seq/dseq 去重。
 func HandleDownlinkMiss(ctx context.Context, traceID string) {
 	if !downlinkNackOn.Load() {
 		return
@@ -164,11 +169,13 @@ func publishRaw(ctx context.Context, raw []byte) error {
 	return db.Redis().Publish(ctx, DownlinkChannel, raw).Err()
 }
 
-// PublishDownlink 把一条下行帧投给指定用户。
-// 按帧类型分流:
-//   - 瞬态帧(呼叫域,IsInboxType):per-device 分配 dseq → 写设备邮箱 → 定向投递
-//     (离线设备帧只入箱,断连归来由网关 resume 重放);
-//   - 其余帧:维持原语义——定向优先(问题 05:多设备跨副本时每个副本各投一次),失败/NACK 回退 pub/sub。
+// 【IM-24】把一条下行帧投给指定用户,按帧类型选走"进邮箱"还是"直接投"。
+//
+// 【执行流程】先开 biz.downlink.publish span,并用 IsInboxType 判定是不是呼叫域瞬态帧
+// (call:start/accept/reject/end 等 9 种,见 InboxTypes;call:ice 刻意不进邮箱,重放旧 ICE 有害)。
+// 瞬态帧走 publishInboxFrame:每设备分配 dseq → 写设备邮箱 → 再定向投递,离线设备只入箱,
+// 重连时由网关 resume 重放。其余帧走 publishPlain:定向优先,失败或收到 NACK 再回退 pub/sub。
+// 两支的错误都记到 span 上并原样返回,由调用方决定是否只记日志。
 func PublishDownlink(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
 	ctx, span := observability.Tracer().Start(ctx, "biz.downlink.publish",
 		trace.WithAttributes(
@@ -191,8 +198,13 @@ func PublishDownlink(ctx context.Context, userID int64, typ string, data any, op
 	return err
 }
 
-// publishInboxFrame 瞬态帧路径:每目标设备独立 dseq + 入箱 + 定向投递。
-// 设备集 = 24h 内出现过的全部设备(含离线),无已知设备时回退 publishPlain(通常无人接收)。
+// 【IM-25】瞬态帧投递:给每台目标设备各分配一个 dseq,先入箱再定向投。
+//
+// 【执行流程】先解析目标设备集(24h 内出现过的全部设备,含离线;TargetDeviceID 优先、
+// ExceptDeviceID 排除),解析失败或没有设备就回退 publishPlain(通常说明没人接)。
+// 然后逐个设备处理:AssignDseq 分配本设备的下一个 dseq,组一帧带 dseq 的 DownlinkFrame,
+// 先 AppendInbox 入箱、再 deliverToDevice 定向投递。入箱失败不阻断投递 —— 实时可达优先,
+// 错过的部分由下次 resume 或 REST 重同步兜底,所以只把错误留到 lastErr 最后返回。
 func publishInboxFrame(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
 	devices, err := targetDevices(ctx, userID, opts)
 	if err != nil || len(devices) == 0 {
@@ -261,7 +273,12 @@ func mustMarshal(frame DownlinkFrame) []byte {
 	return b
 }
 
-// publishPlain 原 PublishDownlink 语义(非邮箱帧):定向优先,失败/NACK 回退 pub/sub。
+// 【IM-27】非邮箱帧的投递:能定向直发就直发,不行才落回 Redis pub/sub 广播。
+//
+// 【执行流程】定向发送器没注入(未启用 gRPC 下行流)时,直接组兜底载荷走 publishRaw。
+// 启用时先序列化帧和兜底载荷;若指定了 TargetDeviceID,只查该设备所在副本,查不到或写流失败
+// 就 pub/sub 兜底;普通帧则查该用户全部在线副本,每个副本各投一次(问题 05:多端可能连在不同副本),
+// 全部失败才兜底。至少一个副本写成功就直接返回,剩下的漏投由网关回 NACK 触发补投(见 IM-32)。
 func publishPlain(ctx context.Context, userID int64, typ string, data any, opts *DownlinkOpts) error {
 	if directDownlink == nil {
 		raw, err := fallbackPayload(ctx, userID, typ, data, opts)
@@ -311,8 +328,13 @@ func publishPlain(ctx context.Context, userID int64, typ string, data any, opts 
 	return nil
 }
 
-// FanoutDownlink 把同一帧批量投给多个用户(群扇出/单聊双方)。
-// 定向成功者直发(每个副本各一次,问题 05);其余回退 pub/sub pipeline 单次往返(O3 成果保留)。
+// 【IM-28】把同一帧投给一批用户:能直发的逐个直发,剩下的用一次 pipeline 发布兜底。
+//
+// 【执行流程】用户列表为空直接返回。先 ReplicaOfBatch 批量查出每人所在副本(2 次 pipeline 往返),
+// 再逐个判定:没有副本、或定向发送器未注入,就进 fallback 列表;否则序列化帧(只做一次)并
+// 给它的每个副本各发一次,任一成功即算直发命中。直发失败者全部进 fallback。
+// 最后对 fallback 用一个 Pipeline 批量 PUBLISH —— 旧实现逐个发布,100 人群扇出 p99 111ms,
+// 改 pipeline 后 1 次往返、p99 2ms;同一 channel 在单连接 pipeline 内保持顺序,不打乱下游接收序。
 func FanoutDownlink(ctx context.Context, userIDs []int64, typ string, data any) {
 	ctx, span := observability.Tracer().Start(ctx, "biz.downlink.fanout",
 		trace.WithAttributes(

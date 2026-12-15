@@ -67,8 +67,31 @@ func New(maxConns, sendBuffer int, heartbeatTimeout time.Duration, p presenceReg
 	}
 }
 
-// NewConn 构造一条连接并接入 hub:配额校验通过即登记到本地索引,返回的连接由调用方启动读写循环。
-// 同 (userID, deviceId) 重连时踢掉旧连接(同设备只保留最新一条,避免幽灵连接)。
+// 【IM-03】构造连接对象并写进 hub 的本地索引;同 (userID, deviceID) 重连时踢掉旧连接。
+//
+// 【执行流程】
+//  1. 先构造 Conn,四个字段决定这条连接怎么工作:
+//     send:容量 sendBuffer 的有界 channel,下行帧先入队、由 writeLoop 慢慢写 socket;
+//     队列满说明客户端读得太慢,enqueue 会返回 false 并逐出这条连接 —— 这是"背压支点",
+//     慢客户端只牺牲自己,不会拖住整个网关。
+//     sem(semaphore,信号量):容量 64 的 channel 当"计数信号量"用 —— 往里塞一个值等于占用
+//     一个名额,取走一个等于归还;名额满时读循环阻塞,压力通过 TCP 收窗口传回客户端。
+//     inflight:clientMsgId 集合,同一条消息重发时直接丢弃(在途去重)。
+//     closed:关闭信号 channel。send 永远不 close —— 可能还有并发 goroutine 正在往里写,
+//     close 一个还有写入者的 channel 会 panic;要停 writeLoop 就 close(closed),让它 select 到后退出。
+//  2. 加写锁 h.mu(它保护 conns 这张全局表):
+//     countLocked 先数当前连接总数,达到 maxConns 就返回 ErrOverQuota,ws 层据此回 1012 关闭帧;
+//     conns 是两层 map:userId → deviceId → 连接,一个用户多设备各占一条;
+//     同一设备重连时,先把旧连接读到 old(没有则为 nil),再用新连接覆盖表项。
+//     old 的唯一用途是第 3 步调用 old.close()。覆盖只是"表里的指针换成新的",旧连接对象
+//     本身还在运行:两个 goroutine 仍阻塞在它的 socket/channel 上,GC 不会替你关 socket、
+//     也不会停 goroutine。fd 和 goroutine 一起泄漏,客户端还以为连着 —— 所谓"幽灵连接"。
+//  3. 先解锁,再 old.close():
+//     close 内部会回调 unregister,而 unregister 也要拿这把 h.mu;Go 的互斥锁不可重入,
+//     持着锁再取同一把锁 = 自己等自己,永久死锁,所以必须 Unlock 之后再关。
+//     close 本身幂等(sync.Once);unregister 只在 devices[deviceID] 仍等于自己时才删,
+//     避免把刚覆盖上去的新连接误删。
+//  4. Connections 指标 +1,返回新连接,由调用方启动读写循环。
 func (h *Hub) NewConn(userID int64, deviceID, socketID string, ws *websocket.Conn) (*Conn, error) {
 	c := &Conn{
 		userID:   userID,
@@ -119,14 +142,13 @@ func (h *Hub) unregister(c *Conn) {
 	}
 }
 
-// RouteToUser 把一条下行帧投给某用户在本副本的连接,支持设备级过滤:
-//   - targetDeviceID 非空 → 仅投该设备(call:rejoin 属主路由);
-//   - exceptDeviceID 非空 → 投该用户除指定设备外的全部连接(read.sync 排除本端);
-//   - 两者皆空 → 投该用户全部连接(多端同收)。
+// 【IM-30】把一条下行帧投给某用户在本副本的连接,并按设备过滤;返回 false 表示本副本没这条用户的连接。
 //
-// 二者语义互斥(由上游保证不同时非空);任一连接 send 缓冲打满即逐出该慢消费者(背压),
-// 但不影响同用户其它正常连接。
-// 返回 true 表示至少投递到一条本地连接;false 表示本副本无该用户连接(问题 04:触发 NACK)。
+// 【执行流程】先在读锁里筛出目标连接:targetDeviceID 非空只投该设备(call:rejoin 属主路由),
+// exceptDeviceID 非空投除它外的全部连接(read.sync 排除本端),两者都空投该用户全部连接(多端同收),
+// 二者语义互斥由上游保证。一个目标都没有就计 dropped 并返回 false(问题 04:上游据此回 NACK)。
+// 然后逐条 enqueue(非阻塞 channel 写):成功计 delivered;send 缓冲打满说明是慢消费者,
+// 计 evicted 并 close 逐出它,不影响同用户其它连接。
 func (h *Hub) RouteToUser(ctx context.Context, userID int64, targetDeviceID, exceptDeviceID string, payload []byte) bool {
 	h.mu.RLock()
 	devices := h.conns[userID]
@@ -188,7 +210,11 @@ func (h *Hub) ShutdownAll(code int, text string) {
 	}
 }
 
-// Start 启动一条连接的读写循环(各占一个 goroutine)。
+// 【IM-05】给一条连接各起一个 goroutine:writeLoop 负责写下行,readLoop 负责收上行。
+//
+// 【执行流程】两个 goroutine 互不阻塞:读方向堵在 ws.ReadMessage 上,写方向堵在 send channel 上。
+// readLoop 退出时 defer 调 close,close 关闭 closed 信号;writeLoop 见到 closed 或写失败即返回,
+// 所以任一方向断掉,整条连接都会收尾,不会只剩半个循环泄漏。
 func (h *Hub) Start(c *Conn) {
 	go c.writeLoop()
 	go c.readLoop()

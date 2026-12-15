@@ -35,9 +35,13 @@ func (r *Registry) expireAt() float64 {
 	return float64(time.Now().Add(r.ttl).UnixMilli())
 }
 
-// Register 上线:登记设备并写 meta,同时把设备纳入「设备全集」。
-// 设备全集(gw:devices)与 presence 不同:TTL 24h、离线不摘除,是设备邮箱的投递目标集——
-// 断连/后台的设备仍能收到瞬态帧进邮箱,重连时由 resume 重放。
+// 【IM-04】把这条连接写进 biz 共用的在线表,并把它纳入设备全集。
+//
+// 【执行流程】用一个 TxPipeline(把多条 Redis 命令打包,一次往返、绑在一个事务里)写完三件事:
+// ZADD presence:<uid> 记 deviceID、score 为过期时刻(毫秒),HSet presence:<uid>:meta 记
+// "副本:socketID"(biz 靠它定向投递),再把 deviceID 加进 gw:devices 并续 24h TTL。
+// 设备全集与在线表语义不同:24h 内出现过的设备即使离线也算投递目标,瞬态帧进邮箱后由 resume 重放。
+// defer 里统一上报 register 耗时与错误,避免每个 return 分支都写一遍。
 func (r *Registry) Register(ctx context.Context, userID int64, deviceID, socketID string) (err error) {
 	start := time.Now()
 	defer func() { metrics.ObservePresence("register", err, time.Since(start)) }()

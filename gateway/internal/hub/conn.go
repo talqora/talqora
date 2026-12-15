@@ -38,7 +38,7 @@ type Conn struct {
 	// grpc 并发上行状态
 	inflightMu sync.Mutex
 	inflight   map[string]struct{} // clientMsgId 在途集合(同键去重)
-	sem        chan struct{}       // 每连接 in-flight 上限
+	sem        chan struct{}       // semaphore(信号量):每连接 in-flight 上限,容量=允许的并发数
 
 	closed    chan struct{} // 关闭信号(enqueue/writeLoop 据此退出,send 永不关闭防 panic)
 	closeOnce sync.Once
@@ -123,9 +123,13 @@ func (c *Conn) enqueue(ctx context.Context, payload []byte) bool {
 	}
 }
 
-// close 幂等关闭:摘 presence、出 hub 注册表、通知 biz 断连、关底层 ws。
-// 不 close send channel(并发上行 goroutine 可能仍在 enqueue,close 会导致 panic);
-// writeLoop 以 closed 信号与 ws 写失败退出。
+// 【IM-33】幂等关闭一条连接:摘 hub 索引、摘 presence、通知 biz 断连、关底层 socket。
+//
+// 【执行流程】用 sync.Once 包裹,读循环正常退出和配额/重连踢人都会调它,只有第一次生效。
+// 顺序是:先 close(closed) 让 enqueue 与 writeLoop 立刻知道别写了;再 unregister 摘本地索引;
+// 然后建 3 秒 ctx 调 presence.Remove 摘在线表、调 upstream.NotifyDisconnect 通知 biz
+// (通话 grace 重连靠它),两者失败都只告警;最后关 ws、减连接指标、结束连接 span。
+// 全程不 close(send):并发上行的 goroutine 可能还在往里写,关 channel 会 panic。
 func (c *Conn) close() {
 	c.closeOnce.Do(func() {
 		close(c.closed)
@@ -154,6 +158,11 @@ func (c *Conn) close() {
 	})
 }
 
+// 【IM-06】持续读客户端上行帧,逐帧交给派发函数;读出错就结束整个连接。
+//
+// 【执行流程】先设单帧 1MB 上限和读截止时间,再注册 pong 回调:客户端回应网关 ping 就把读截止
+// 往后推,等于"还活着"。然后死循环 ReadMessage:出错(断开/超时/读错)直接 return,
+// 读到帧则按通道能力二选一 —— 支持并发上行的 gRPC 流走 dispatchConcurrent,HTTP 模式走 dispatch(串行等回包,天然背压)。
 func (c *Conn) readLoop() {
 	defer c.close()
 
@@ -178,7 +187,12 @@ func (c *Conn) readLoop() {
 	}
 }
 
-// dispatchLocal 处理网关本地帧(心跳/resume),返回 true 表示已本地消化、无需透传 biz。
+// 【IM-07】处理网关自己就能消化的帧(heartbeat / resume),返回 true 表示不必再转给 biz。
+//
+// 【执行流程】先把帧解成轻量结构,不是合法 JSON 就回一条 message.error 并当已处理。
+// 是 heartbeat 时:推后读截止、用 3 秒 ctx 续约 presence、回 heartbeat.ack(客户端靠它做活性探测),
+// 若帧里带 lastDseq 再异步起一个 goroutine 修剪邮箱(已确认的帧不必再重放,异步是为了不堵读循环)。
+// 是 resume 时交给 handleResume;其它类型返回 false,由调用方走上行透传。
 func (c *Conn) dispatchLocal(raw []byte) bool {
 	var f inboundFrame
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -224,9 +238,16 @@ func (c *Conn) dispatchLocal(raw []byte) bool {
 	return false
 }
 
-// handleResume 重放缺口帧并按 dseq 升序入队,最后回 resume.done{upto}。
-// 邮箱不可用/为空时立即回 resume.done{upto:lastDseq},客户端靠 REST 重同步兜底。
-// 写缓冲打满(慢消费者)即中止剩余重放——客户端下次 resume 会重新索要未确认部分。
+// 【IM-08】重连后按客户端已收到的位点重放设备邮箱里的缺口帧,最后告诉它重放到哪了。
+//
+// 【执行流程】分三种情况:
+//  1. mailbox 为空(测试装配):直接回 resume.done{upto:lastDseq} 结束。
+//  2. 读邮箱失败(Redis 超时/报错):记告警,同样回 resume.done{upto:lastDseq},表示
+//     "这次没重放到新帧、位点不变",不重试也不阻塞 —— 漏掉的瞬态帧最终靠前端 REST 重同步兜底。
+//  3. 读成功:按 dseq 升序把帧逐条 enqueue 进本连接的发送队列。enqueue 是非阻塞的,
+//     返回 false 说明发送队列已满(客户端读得慢),立即 break,不硬塞剩余帧,也不堵住读循环;
+//     客户端收到带 dseq 的帧才把 lastDseq 往前推,没发出去的帧下次 resume 会接着要。
+//     最后回 resume.done{upto} 当结束标记(客户端收到后只结束等待,不用它改位点)。
 func (c *Conn) handleResume(lastDseq int64) {
 	if c.hub.mailbox == nil {
 		c.enqueue(c.localCtx(), resumeDoneFrame(lastDseq))
@@ -248,7 +269,8 @@ func (c *Conn) handleResume(lastDseq int64) {
 	c.enqueue(ctx, resumeDoneFrame(upto))
 }
 
-// resumeDoneFrame 构造 resume.done 帧:upto 为重放后的最大 dseq(客户端据此继续去重)。
+// resumeDoneFrame 构造 resume.done 帧:upto 是本次重放到的最大 dseq;
+// 客户端把它当"重放结束"标记(实际位点靠逐帧收到的 dseq 推进)。
 func resumeDoneFrame(upto int64) []byte {
 	b, _ := json.Marshal(map[string]any{"type": "resume.done", "data": map[string]any{"upto": upto}})
 	return b
@@ -286,13 +308,13 @@ func (c *Conn) dispatch(raw []byte) {
 	c.deliverForwardResult(ctx, resp, code, err, f.Data.ClientMsgID)
 }
 
-// dispatchConcurrent 并发上行(grpc 流模式):读循环非阻塞派发,由上游异步确认。
-//   - 同 clientMsgId 在途去重:重发帧直接丢弃,首帧响应回投后客户端收敛(服务端幂等);
-//   - in-flight 信号量满时阻塞读循环(TCP 背压传导),不无限堆积 goroutine;
-//   - 回投在派发 goroutine 内完成,乱序无妨(ack 按 clientMsgId 收敛)。
+// 【IM-10】gRPC 流模式下并发派发一条上行帧:去重、限并发、异步等 ack。
 //
-// 注意:sem 是"每连接"上限(默认 64),不是全局上限。1 万连接仍有 64 万潜在在途,
-// 真正的全局背压要靠业务层有界 worker 池(方向 I);本层只保证单连接不无限膨胀。
+// 【执行流程】本地帧先交 dispatchLocal 消化;其余解出 clientMsgId,加锁查 inflight 集合,
+// 同一 clientMsgId 还在途就丢弃重发帧(首帧响应回投后客户端自己收敛)。
+// 然后往 sem 信号量塞一个令牌 —— 塞不进去说明本连接在途已满(每连接 64),读循环阻塞,
+// TCP 收窗口填满,背压传导给客户端。拿到令牌才起 goroutine 走 forward + deliverForwardResult,
+// defer 里还令牌并从 inflight 删除,所以顺序乱无妨:ack 按 clientMsgId 收敛,不按到达顺序。
 func (c *Conn) dispatchConcurrent(raw []byte) {
 	if c.dispatchLocal(raw) {
 		return
@@ -348,8 +370,12 @@ func (c *Conn) dispatchConcurrent(raw []byte) {
 	}()
 }
 
-// forward 是「网关 → biz」这一段:单独成 span,便于区分传输耗时与 biz 处理耗时。
-// metrics.UplinkDuration 仍量这一段(保持历史口径:从收帧到拿到 biz ack 前的上游耗时)。
+// 【IM-11】把上行帧送进 biz 并拿回结果,这一段单独建 span 以便和 biz 处理耗时区分开。
+//
+// 【执行流程】先在父 ctx 上开一个 client 类型的 gateway.message.forward span,记上 clientMsgId、
+// userID、deviceId;然后调 upstream.Forward(实现是 HTTP 或 gRPC 流),用 time.Since 量出这段耗时
+// 写进 UplinkDuration 指标(口径保持历史:从收帧到拿到 biz ack 前的上游耗时);
+// 最后把业务码和 error 标到 span 上,原样返回三值给调用方决定怎么回投。
 func (c *Conn) forward(ctx context.Context, raw []byte, cid string) ([]byte, int32, error) {
 	start := time.Now()
 	ctx, span := observability.Tracer().Start(ctx, "gateway.message.forward",
@@ -371,11 +397,12 @@ func (c *Conn) forward(ctx context.Context, raw []byte, cid string) ([]byte, int
 	return resp, code, err
 }
 
-// deliverForwardResult 按 Forward 结果分类计数并回投(问题:429 在网关被折叠的修复落点)。
-//   - err != nil:传输/上游故障 → upstream_error + 通用错误帧;
-//   - 4xx:业务拒绝(429 限流/403 无权/400 参数) → rejected_biz + 原样回帧(含 clientMsgId);
-//   - 5xx:服务端错误 → upstream_error + 通用错误帧;
-//   - 其余:成功 → ok + 原样回帧。
+// 【IM-14】按上行结果分类计数,并把该回给客户端的帧投进本连接 send。
+//
+// 【执行流程】先开 gateway.message.ack span。err 非空(传输/上游故障)就计 upstream_error
+// 并回通用错误帧;否则按业务码分三支:4xx 是业务拒绝(429 限流/403 无权/400 参数),
+// 计 rejected_biz 并原样回 biz 给的帧;5xx 计 upstream_error 回通用错误帧;其余算成功,计 ok 原样回帧。
+// 错误帧一律带 clientMsgId,客户端据此收敛 pending,不用再靠超时重发(26-9-16 根因 E3)。
 func (c *Conn) deliverForwardResult(ctx context.Context, resp []byte, code int32, err error, cid string) {
 	ctx, span := observability.Tracer().Start(ctx, "gateway.message.ack",
 		trace.WithAttributes(attribute.String("client_msg_id", cid)),
@@ -413,6 +440,25 @@ func (c *Conn) deliverForwardResult(ctx context.Context, resp []byte, code int32
 	}
 }
 
+// 【IM-31】这条连接唯一的"写"协程:从 send 队列取下行帧真正写进网络连接,并定时发协议 ping 保活。
+//
+// 【相关名词】
+//   - socket:操作系统给这条 TCP 连接的一个句柄(文件描述符),程序往里写字节就是发给客户端;
+//     这里它被 gorilla/websocket 包成 c.ws,调 WriteMessage 最终就是往这个 socket 写。
+//   - 唯一的写者:gorilla 的 ws 连接不允许两个 goroutine 同时写(帧会交错错乱),所以全网关
+//     只有本协程调 c.ws.WriteMessage;其它协程想发东西只能放进 send 队列,由本协程代写。
+//   - 写截止:SetWriteDeadline 设的是本次写的超时;客户端不读导致 socket 发送缓冲满时,
+//     写会阻塞,10 秒到期就报错退出,不会永久卡住。
+//
+// 【执行流程】ping 间隔 = 心跳超时 × 0.4(默认 60s → 24s),保证一个超时窗口内至少探测一次。
+// 然后 for + select 等三件事:
+//  1. closed 被关闭(连接要收尾)→ return,结束本协程;
+//  2. send 里有帧 → 开 gateway.downlink.write span,设 10 秒写截止,WriteMessage 写成文本帧;
+//     写失败说明连接已坏,直接 return;
+//  3. ticker 到点 → 设 10 秒写截止,发一个协议层 Ping 控制帧(浏览器会自动回 Pong);
+//     发不出去同样 return。
+//
+// (读协程收到客户端 Ping 时自动回 Pong 走的是 WriteControl,gorilla 允许它与这里并发。)
 func (c *Conn) writeLoop() {
 	// 协议 ping 间隔取心跳超时的 ~0.4,确保超时窗口内至少探测一次存活。
 	pingInterval := c.hub.heartbeatTimeout * 2 / 5

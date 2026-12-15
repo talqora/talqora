@@ -74,6 +74,9 @@ func ucKey(uid int64, convID string) string {
 
 // convExistsCache / ucExistsCache:进程内「已确认存在」缓存(会话与关系行均无删除路径,
 // 创建一次后恒存在;多副本下 INSERT ... ON CONFLICT DO NOTHING 幂等,缓存仅省写库往返)。
+// 「进程内」= 每个 biz 副本各自的内存(sync.Map),不跨副本共享;不放 Redis 是因为每条消息都要查它,
+// 放本地命中是 0 次网络往返(放 Redis 仍要 1 次往返,等于没省),且正确性由 DB 的 ON CONFLICT 兜底,
+// 缓存未命中/重启清空只会多跑一次 SQL,不影响结果。
 var (
 	convExistsCache sync.Map // convID -> struct{}
 	ucExistsCache   sync.Map // "userId:convID" -> struct{}
@@ -97,34 +100,19 @@ func ensureConversation(ctx context.Context, convID string) error {
 	return nil
 }
 
-// PersistMessage 落库 + 发号 + 幂等去重。
-// 流程:
-//  1. 会话不存在则建(ON CONFLICT DO NOTHING,原子去重;进程内缓存命中则跳过);
-//  2. 限流 + 幂等 + 发号合并为一次 Redis Lua(见 AllocSeq;Redis 故障降级 DB 行锁);
-//  3. INSERT message 撞 uniq_msg_idem → 取首次结果返回(deduped=true,不重复扇出);
-//  4. 确保参与者 user_conversations 行存在(稳态缓存命中不写;首条消息/新成员才写);
-//  5. 撞 uq_messages_conv_seq(23505)→ 删计数器重建 + 换新号重试(有界 3 次)。
+// 【IM-20】把一条消息落库并拿到会话内 seq;幂等命中时返回首次那条,不重复写。
 //
-// 重试循环包住 AllocSeq 而不是只包 INSERT:每次重试必须重新取号,复用旧号会再次撞同一个
-// 唯一索引。23505 是"这个号真的被占了"的权威证据,比任何进程内时序判断都可靠。
-//
-// 失败模型(DB 没有返回响应时必须知道):
-// 客户端发出语句后只有两种结局——收到响应(成功/ErrorResponse),或没收到。没收到时,
-// 客户端**无法判断这条语句是否已经提交**,这是"不确定提交"(in-doubt):
-//   - 连接被对端关闭(RST/EOF):pgx 立即报错并作废连接;PG 后端检测到断连通常会回滚
-//     未提交事务;但如果 COMMIT 已在服务端完成,提交仍然有效,只是客户端没看到回执;
-//   - 网络黑洞/对端不响应:客户端会一直阻塞到 ctx 超时或 TCP keepalive 发现;
-//     没有超时会永久占住一条池连接。ctx 取消只是尽力而为(pgx 发 CancelRequest,
-//     语句若未干净结束会关闭连接),不保证回滚——COMMIT 进入落盘阶段可能无法取消;
-//   - 服务端崩溃:未落盘的提交丢失,已落盘的提交在恢复后仍在。
-//
-// 因此本函数的正确性不建立在"收到成功响应"上,而建立在三层:
-//  1. 没收到响应就绝不 ack(ack = 已持久化);
-//  2. 客户端用同一 clientMsgId 重试;
-//  3. uniq_msg_idem + ON CONFLICT DO NOTHING 把"其实已提交"的重试收敛为幂等命中。
-//
-// 如果 INSERT 已提交但响应丢失,重试会多占一个 seq 后撞幂等索引 → 返回首次结果,
-// 不会产生第二条消息;跳号无害(seq 只要求单调,不要求连续)。
+// 【执行流程】先校验群消息的发送者是群成员(单聊沿用既有行为),再兜底建会话:查进程内缓存
+// convExistsCache(key=conversationId,value=空 struct{},仅表示"conversations 表里这行已确认存在",
+// 不是消息缓存也不是查询结果缓存),命中就跳过建行;未命中才执行 INSERT ... ON CONFLICT DO NOTHING,
+// 成功后把 key 写进缓存(多副本各有各的缓存,重复插入由 ON CONFLICT 吸收)。
+// 然后循环「取号 → INSERT」最多 3 次:重试循环包住取号而不只包 INSERT,因为复用旧号会再撞
+// 同一个唯一索引。INSERT 是 ON CONFLICT DO NOTHING:返回 ErrNoRows 说明幂等索引命中,
+// 回读首次落库的那条并标 Deduped;撞 seq 唯一索引(23505)说明这个号真被占了,重建计数器后换号。
+// 正确性不建立在"收到成功响应"上:没收到响应绝不 ack(ack = 已持久化),客户端用同一 clientMsgId
+// 重试,uniq_msg_idem 把"其实已提交"的重试收敛成幂等命中;多占的号造成跳号,而 seq 只要求单调。
+// 本函数还会间接用到另外三个进程内缓存:关系行 ucExistsCache(见 IM-21)、seq 初始化标记
+// seqInitialized、幂等标记 idemLocal(均在 seq.go),都只是省一次往返,清掉不影响正确性。
 func PersistMessage(ctx context.Context, input PersistMessageInput) (*PersistMessageResult, error) {
 	ctx, span := observability.Tracer().Start(ctx, "biz.persist_message",
 		trace.WithAttributes(
@@ -268,12 +256,14 @@ func missingParticipants(input PersistMessageInput) []int64 {
 	return missing
 }
 
-// persistWithSeq 用给定 seq 落库。
-//   - 稳态(关系行缓存全命中):单条 INSERT,1 次往返,不开事务;
-//   - 首条消息 / 新成员入群(每会话 1~2 次):显式事务,保住「消息 + 关系行」原子。
+// 【IM-21】用给定的 seq 把消息写进去:能省事就省事,该开事务才开事务。
 //
-// 不用事务保护高频路径的代价是「关系行与消息不再原子」,而关系行缺失会让该用户
-// /user/sync 403,所以低频路径保留事务,而不是简单删掉 BEGIN/COMMIT。
+// 【执行流程】先算哪些参与者还没有 user_conversations 关系行:逐个查进程内缓存 ucExistsCache
+// (key="userId:convID",存在即表示该用户在该会话的关系行已确认写过;新成员/首条消息才缺)。
+// 一条都不缺 —— 稳态,走 persistSingleStatement:一条 INSERT 加一个隐式事务(autocommit),
+// 1 次往返,省掉 BEGIN/COMMIT 的两次往返和连接持有时间。有人缺行 —— 只在首条消息或新成员入群时
+// 出现,走 persistWithTx:同一个事务里先 INSERT 消息再批量插关系行,保住两者原子。
+// 低频路径必须保留事务,因为关系行缺失会让该用户 /user/sync 一直 403。
 func persistWithSeq(ctx context.Context, input PersistMessageInput, seq int64) (*PersistMessageResult, error) {
 	missing := missingParticipants(input)
 	if len(missing) == 0 {

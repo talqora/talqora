@@ -98,7 +98,14 @@ func (s *EdgeServer) GracefulStop() {
 	}
 }
 
-// Stream 双向流:gateway 为每条流按 userId 哈希分片。
+// 【IM-15】和一台网关的 gRPC 双向流:先验内部令牌,再循环收帧、每帧交给 processFrame 处理。
+//
+// 【执行流程】先从 metadata 取 x-gateway-token,缺失或不等于 InternalToken 直接返回 Unauthenticated
+// (这是唯一鉴权点,上行身份只认网关注入的 userId/deviceId)。通过后计连接指标,再取 x-replica-id
+// 把这条流登记进副本注册表,下行定向发送才能找到它,退出时 defer 摘除。
+// 然后死循环 Recv:取消错误直接返回,其它错误记日志返回。每收到一帧就 go 一个 goroutine 交给
+// edge_util.processFrame(校验 JSON、调 HandleUplink、按 status 组 UplinkAck 回网关),
+// 所以帧是并发处理的,单流处理能力不受串行阻塞限制。
 func (s *EdgeServer) Stream(stream edgev1.Realtime_StreamServer) error {
 	// 鉴权:gateway 经 PerRPCCredentials 注入 x-gateway-token。
 	md, _ := metadata.FromIncomingContext(stream.Context())

@@ -143,8 +143,14 @@ func newStreamShard(id int, client edgev1.RealtimeClient, onDownlink DownlinkHan
 	return &streamShard{id: id, client: client, onDownlink: onDownlink, pending: make(map[string]chan *edgev1.UplinkAck)}
 }
 
-// forward 写上行帧并等待确认。ctx 超时(由 conn 层给出,默认 10s)即返回错误。
-// 流不可用(未建立/重建中)时快速失败,不自行拨号——流生命周期统一由 recvLoop 管理,避免并发拨号泄漏。
+// 【IM-12】在分片流上写一帧上行,并阻塞等这一次的 UplinkAck。
+//
+// 【执行流程】先建一个容量 1 的 ack channel,加锁检查分片状态:已关闭或流还没建好就快速失败
+// (不自己拨号,流的生命周期统一归 recvLoop 管,否则并发拨号会泄漏连接),否则把 key→channel
+// 登记进 pending 并解锁。defer 里删登记,所以 ack 晚到、查不到等待者时自然丢弃。
+// 组 UplinkFrame(带 userID/deviceID/clientMsgId/原始帧/traceparent)Send 到流上,
+// 然后 select 等两个结局:ack 到 → 按 Ok/Code 区分业务拒绝与传输错误;ctx.Done() 到 → 返回 ctx 超时
+// (10 秒由 conn 层给),客户端超时后同 clientMsgId 重发,服务端幂等收敛。
 func (s *streamShard) forward(ctx context.Context, key string, userID int64, deviceID string, frame []byte, traceparent string) ([]byte, int32, error) {
 	ch := make(chan *edgev1.UplinkAck, 1)
 	s.mu.Lock()
@@ -212,8 +218,14 @@ func (s *streamShard) send(f *edgev1.EdgeFrame) error {
 	return s.stream.Send(f)
 }
 
-// recvLoop 持续读本分片流:ack 投递给等待者,downlink 由 GrpcClient 回调路由;
-// 流断则拒绝全部在途并退避重建。
+// 【IM-13】死循环读本分片流:把 ack 交给等待者,把下行帧交给 hub 路由;流断就退避重建。
+//
+// 【执行流程】先拨一次流,失败只告警(下面循环会重试)。每轮先加锁取当前流和是否已关闭,
+// 已关闭就退出,没流就睡一个退避时长再拨(dialStream 失败继续下一轮)。
+// 有流就 Recv 阻塞等帧,出错说明流断了:把 s.stream 置空、failAll 拒绝本片全部在途等待
+// (close 掉等待 channel,forward 侧读到零值即返回"上行流中断"),睡退避后重拨。
+// 正常收到帧时:ack 交给 deliverAck;downlink 交 onDownlink 路由,返回 false(本副本无此连接)
+// 就回一条 DownlinkMiss 给 biz,让它改走 pub/sub 兜底(发送失败只记日志,这信号本身就是优化)。
 func (s *streamShard) recvLoop(log *slog.Logger) {
 	if err := s.dialStream(); err != nil {
 		log.Warn("上行流初始建立失败", "shard", s.id, "err", err)

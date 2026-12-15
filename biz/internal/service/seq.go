@@ -37,7 +37,9 @@ import (
 //     因瓶颈在 PG,端到端 p50 不变,收益只记为"Redis 命令量下降",详见 allocScript 注释。
 //
 // 当前实现:
-//   - 键 conv:seq:{conversationId},初始值从 PG conversations.next_seq 装载;
+//   - 键 conv:seq:{conversationId},初始值从 PG 装载:conversations.next_seq 列(BIGINT,默认 0)
+//     语义是"该会话已发放到的最大 seq"(名字叫 next,实际存的是 last,下一条从它 +1);
+//     装载时取 GREATEST(next_seq, max(messages.seq)) 再加安全余量(见 loadNextSeqFromPG);
 //   - 键不存在时经 Lua「GET or SET(装载值) + INCR」原子完成装载与自增(并发安全);
 //   - Redis 不可用降级回 DB 行锁路径(UPDATE ... RETURNING);
 //   - 定期 checkpoint:把 Redis 当前值 GREATEST 写回 PG 兜底(崩溃恢复仍以 Redis 为权威,
@@ -68,7 +70,13 @@ func idemKey(convID string, senderID int64, clientMsgID string) string {
 	return idemKeyPrefix + convID + ":" + strconv.FormatInt(senderID, 10) + ":" + clientMsgID
 }
 
-// NextSeq 取会话下一个 seq(Redis INCR;键缺失时从 PG 装载;Redis 故障降级 DB 行锁)。
+// 【IM-22】取会话的下一个 seq:优先 Redis INCR,键缺失从 PG 装载,Redis 挂了降级 DB 行锁。
+//
+// 【执行流程】把三个能力注入给 nextSeq:Redis 客户端、从 PG 读初始值、DB 行锁发号。
+// nextSeq 先看本进程标记 seqInitialized:已初始化就直接 INCR 一条命令拿到号(省一次 GET 往返),
+// INCR 本身失败才清标记回慢路径;没标记则走慢路径(键已存在就 INCR,不存在就先装载再 Lua 原子自增)。
+// 全程不做跨 goroutine 的"号是否比上次小"判断 —— INCR 已保证同键内值互不相同,
+// 旧实现那套猜测在并发下必然误判(26-11-15 报告问题 01,实测 10.9% 重号)。
 func NextSeq(ctx context.Context, convID string) (int64, error) {
 	return nextSeq(ctx, db.Redis(), convID,
 		func(ctx context.Context) (int64, error) { return loadNextSeqFromPG(ctx, convID) },
@@ -135,14 +143,13 @@ func markSeqInitialized(convID string) {
 	}
 }
 
-// RecoverSeqKey 在「唯一索引确认 seq 已被占用」之后重建该会话的计数器。
+// 【IM-23】在数据库唯一索引确认 seq 已被占用之后,重建这个会话的计数器。
 //
-// 这是「Redis 键丢失」的唯一恢复入口,与旧实现的本质区别在触发条件:
-//   - 旧:用跨 goroutine 的 `seq > last` 猜测键是否被重建 → 并发下必然误判 → 删健康键;
-//   - 新:用数据库唯一索引返回的 23505 作为**权威证据** → 只在真的重号时才删键。
-//
-// 删除后下一次取号会走慢路径,按 GREATEST(next_seq, max(seq)) + 安全余量重新装载,
-// 因此不会再与已提交的 seq 重叠,也不会撞上在途窗口。
+// 【执行流程】计一次 rebuild 指标,删掉本进程的 seqInitialized 标记,再 Del 掉 Redis 的 conv:seq 键;
+// Del 失败只告警 —— 标记已删,下一次取号照样走慢路径。删键的效果是下次取号按
+// GREATEST(next_seq, max(seq)) + 安全余量重新装载,不会再与已提交的 seq 重叠。
+// 触发条件是新旧实现的关键区别:旧实现用跨 goroutine 的 "seq > last" 猜测键被重建,
+// 并发下必然误判(会把健康计数器删掉);这里只有拿到 23505 这份权威证据才删,不会误伤。
 func RecoverSeqKey(ctx context.Context, convID string) {
 	recoverSeqKey(ctx, db.Redis(), convID)
 }
@@ -186,7 +193,8 @@ func nextSeqWith(ctx context.Context, rdb *redis.Client, convID string,
 	return seq, nil
 }
 
-// loadNextSeqFromPG 读 PG 当前 next_seq(会话不存在返回 0,首条消息 INCR 后为 1)。
+// loadNextSeqFromPG 读 PG 高水位(conversations.next_seq 是已发放的最大 seq;会话不存在返回 0,
+// 全新会话装载 0 后经 Lua INCR 得首条 seq=1)。
 func loadNextSeqFromPG(ctx context.Context, convID string) (int64, error) {
 	// 装载值 = GREATEST(conversations.next_seq, messages 表实际最大 seq):
 	// checkpoint 滞后于 Redis 最多一个周期(60s),若 Redis 键丢失后仅按 next_seq 装载,
@@ -276,9 +284,14 @@ var ErrConvRateLimited = errors.New("会话消息频率过高")
 // AllocFallbackEnabled 合并 Lua 是否关闭(MSG_ALLOC_LUA=0 退回三段式,用于同轮 A/B)。
 func AllocFallbackEnabled() bool { return os.Getenv("MSG_ALLOC_LUA") == "0" }
 
-// AllocSeq 一次往返完成「限流判定 + 幂等判定 + 发号」(方向 C:3 RTT → 1 RTT)。
-// deduped=true 表示命中幂等,此时 seq 无意义、调用方应返回首次结果。
-// 脚本失败时**整体回退**到三段式(坑4),不在脚本失败后只补做其中一步。
+// 【IM-19】一次 Redis 往返就完成「限流判定 + 幂等判定 + 发号」,返回本会话的新 seq。
+//
+// 【执行流程】开 biz.alloc_seq span 并在 defer 里把 seq/deduped/error 记上去。回退模式
+// (MSG_ALLOC_LUA=0)走三段式旧路径;否则把三个键(限流计数、幂等键、seq 计数器)交给 allocScript,
+// 由 Lua 在 Redis 内串行执行:先判限流、再判幂等、最后 INCR —— 顺序不能换,否则被限流或被幂等的
+// 消息会白占号。脚本返回 {limited,deduped,seq}:限流返回 ErrConvRateLimited,幂等返回 deduped=true,
+// seq>=0 就是号;seq=-1 表示计数器还不存在,装载 PG 初值后用 seqLua 原子 SET+INCR。
+// 脚本出错或返回结构异常就整体回退三段式(坑4),不在脚本失败后只补做其中一步。
 func AllocSeq(ctx context.Context, convID string, senderID int64, clientMsgID string) (seq int64, deduped bool, err error) {
 	ctx, span := observability.Tracer().Start(ctx, "biz.alloc_seq",
 		trace.WithAttributes(

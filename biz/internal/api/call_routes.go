@@ -17,9 +17,12 @@ func mountCallRoutes(r *gin.Engine) {
 	g.GET("/missed", AuthenticateToken(), handleMissedCalls)
 }
 
-// handleActiveCall 活跃通话探测:读 call:user:<me> 忙线索引 → call:session 摘要。
-// 返回 { call: null } 或摘要 { callId, callType, status, startTime, myRole, peerId }。
-// 客户端按 status/myRole 恢复:ringing+callee → 恢复振铃;connected/reconnecting → 恢复通话并 rejoin。
+// 【AV-24】客户端回前台时探测当前活跃通话,返回通话摘要供前端恢复界面。
+//
+// 【执行流程】先取当前登录用户(未登录回 401);读 call:user:<me> 忙线索引,没有通话回 {call:null};
+// 有索引则读 call:session:<callId> 会话快照,会话不存在同样回 null;存在时按当前用户是主叫还是被叫
+// 计算 myRole 与 peerId,startTime 为空时输出 null,最后返回 callId/callType/status/startTime/myRole/peerId。
+// 前端据此恢复:ringing+callee 恢复振铃,connected/reconnecting 恢复通话并发 call:rejoin。
 func handleActiveCall(c *gin.Context) {
 	user := CurrentUser(c)
 	if user == nil {
@@ -65,7 +68,10 @@ func handleActiveCall(c *gin.Context) {
 	}}})
 }
 
-// handleMissedCalls 未接来电列表(最新在前,最多 20 条)。
+// 【AV-25】客户端回前台时拉取未接来电列表(最多 20 条)。
+//
+// 【执行流程】先取当前登录用户(未登录回 401);调 ListMissedCalls(见 AV-23)读 call:missed:<uid> 队列,
+// 逐条 json.Unmarshal 成 JSON 对象放入数组(解析失败的条目跳过),最后返回 {missed:[...]};出错走 serverError。
 func handleMissedCalls(c *gin.Context) {
 	user := CurrentUser(c)
 	if user == nil {
