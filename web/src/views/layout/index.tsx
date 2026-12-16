@@ -1,4 +1,5 @@
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import axios from 'axios';
 import layoutStyle from './style.module.scss';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
@@ -9,7 +10,8 @@ import useAppResync from '@/hooks/useAppResync';
 import { useLogout } from '@/hooks/useLogout';
 import CallModal from '@/globalComponents/callModal';
 import ConferenceModal from '@/globalComponents/conferenceModal';
-import { buildServerUrl } from '@/utils/runtime';
+import { API_BASE_URL, buildServerUrl } from '@/utils/runtime';
+import { login } from '@/store/userStore';
 import { defaultAvatar } from '@/assets/images';
 import { useLang } from '@/i18n';
 import PopoverMenu from '@/globalComponents/popoverMenu';
@@ -17,12 +19,42 @@ import PopoverMenu from '@/globalComponents/popoverMenu';
 function Layout() {
     const user = useSelector((state: RootState) => state.user);
     const { t } = useLang();
+    const dispatch = useDispatch();
     const handleLogout = useLogout();
     const { pathname } = useLocation();
     const navigate = useNavigate();
+    const [sessionReady, setSessionReady] = useState(false);
     // 进入具体会话(/chat/:id)或用户详情页(/profile/:id)时,移动端隐藏底部 Tab 栏,全屏展示
     const inChatDetail = /^\/(chat\/.+|profile\/.+)/.test(pathname);
-    useGlobalMessageListener(); // 全局消息监听
+    // 用当前 cookie 会话刷新一次用户信息，避免切换账号(如管理后台登录)后沿用本地持久化的旧 userId 调接口导致 403
+    useEffect(() => {
+        let alive = true;
+        (async () => {
+            try {
+                const csrf = decodeURIComponent((document.cookie.match(/(?:^|; )csrfToken=([^;]*)/) || [])[1] || '');
+                const res = await axios.post(`${API_BASE_URL}/api/refresh`, {}, {
+                    withCredentials: true,
+                    timeout: 10000,
+                    headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+                });
+                const u = res.data?.data?.user;
+                if (alive && u && u.id) {
+                    dispatch(login({
+                        id: u.id, username: u.username || '', nickname: u.nickname || '',
+                        email: u.email || '', avatar: u.avatar || '', bio: u.bio || '',
+                        phone: u.phone || '', status: u.status || '', gender: u.gender || '',
+                        createdAt: u.createdAt || '', updatedAt: u.updatedAt || '', lastSeen: u.lastSeen || '',
+                    }));
+                }
+            } catch {
+                // 会话失效时交给后续接口的 401 拦截统一跳登录
+            } finally {
+                if (alive) setSessionReady(true);
+            }
+        })();
+        return () => { alive = false; };
+    }, [dispatch]);
+    useGlobalMessageListener(sessionReady); // 全局消息监听(等会话身份同步后再拉基线)
     useAppResync(); // 回前台重同步:后台挂起后消息/来电的恢复(探测→重连+Resume→resync)
     // 导航栏选项列表(桌面竖栏 / 移动底栏共用)
     const itemList = [

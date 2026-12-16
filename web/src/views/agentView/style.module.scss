@@ -1077,3 +1077,236 @@
   color: var(--text-3);
   line-height: 1.5;
 }
+
+// ── 移动端 UI/UX 优化(仅 ≤768px,桌面端保持不变) ────────────────────
+@media (max-width: 768px) {
+  .sidebar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 12px 6px;
+    max-height: none;
+    overflow: visible;
+  }
+  .sidebarHead {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .userRow {
+    display: none;
+  }
+  .brand {
+    font-size: 0.9375rem;
+    padding: 0;
+    gap: 6px;
+  }
+  .brandIcon {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+  }
+  .sidebarActions {
+    padding: 0;
+    border: 0;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  .newBtn {
+    width: auto;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 0.72rem;
+    border-radius: 8px;
+    gap: 4px;
+  }
+  .newBtn i {
+    font-size: 0.68rem;
+  }
+  .agentList {
+    flex-basis: 100%;
+    flex-direction: row;
+    gap: 6px;
+    padding: 0 0 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .agentList::-webkit-scrollbar {
+    display: none;
+  }
+  .agentItem {
+    width: auto;
+    min-width: 132px;
+    max-width: 190px;
+    flex-shrink: 0;
+    padding: 6px 8px;
+    gap: 8px;
+    border-radius: 11px;
+  }
+  .agentItem :global(.avatarSm) {
+    width: 32px;
+    height: 32px;
+  }
+  .agentName {
+    font-size: 0.78rem;
+  }
+  .agentStatusLine {
+    font-size: 0.64rem;
+  }
+  .listHint {
+    padding: 6px 4px;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+  }
+  .sidebarFoot {
+    display: none;
+  }
+
+  .createdBanner {
+    margin: 8px 12px 0;
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    gap: 8px;
+  }
+
+  .editor {
+    background: var(--main-bg);
+  }
+  .editorHeader {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .editorHeaderMain {
+    flex: 1;
+    min-width: 0;
+    gap: 2px;
+  }
+  .editorTitleRow {
+    gap: 6px;
+  }
+  .editorTitle {
+    font-size: 0.95rem;
+  }
+  .metaText {
+    font-size: 0.68rem;
+  }
+  .editorActions {
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    justify-content: stretch;
+  }
+  .editorActions .ghostBtn,
+  .editorActions .primaryBtn {
+    flex: 1;
+    height: 36px;
+    padding: 0 8px;
+    justify-content: center;
+    border-radius: 9px;
+    font-size: 0.78rem;
+    display: inline-flex;
+    align-items: center;
+  }
+  .editorBody {
+    padding: 10px 12px 20px;
+  }
+  .editorContent {
+    gap: 10px;
+  }
+  .editorCard {
+    padding: 12px;
+    gap: 12px;
+    border-radius: 12px;
+  }
+  .cardHead {
+    gap: 2px;
+  }
+  .profileBody {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .avatarEditor {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .avatarPreviewWrap {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+  }
+  .avatarPreviewWrap :global(.ant-image),
+  .avatarPreviewWrap :global(.ant-image) img {
+    border-radius: 12px;
+  }
+  .avatarPreviewWrap :global(.ant-image) img {
+    width: 60px !important;
+    height: 60px !important;
+  }
+  .avatarChangeBtn {
+    width: auto;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+  }
+  .avatarHint {
+    display: none;
+  }
+  .profileFields {
+    gap: 12px;
+  }
+  .field {
+    gap: 5px;
+  }
+  .label {
+    font-size: 0.78rem;
+  }
+  .input,
+  .textarea {
+    font-size: 16px;
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+  .textarea {
+    min-height: 110px;
+  }
+  .charCount {
+    font-size: 0.65rem;
+  }
+  .knowledgeIntro {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .knowledgeAuthHead {
+    gap: 6px;
+  }
+  .knowledgeAuthList {
+    max-height: 280px;
+    gap: 6px;
+  }
+  .knowledgeAuthItem {
+    padding: 9px 10px;
+    border-radius: 9px;
+  }
+  .emptyDetail {
+    padding: 24px 16px;
+    text-align: center;
+    gap: 12px;
+  }
+}

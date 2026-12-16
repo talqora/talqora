@@ -119,7 +119,7 @@ describe('<KnowledgeView>', () => {
         messages: [{ role: 'user', content: '报销多久提交？' }],
       }),
     );
-    expect(await screen.findByText('报销需在 3 天内提交')).toBeInTheDocument();
+    expect((await screen.findAllByText('报销需在 3 天内提交')).length).toBeGreaterThan(0);
     expect(await screen.findByTestId('kb-chat-citations')).toHaveTextContent('研发规范');
   });
 });

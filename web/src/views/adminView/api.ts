@@ -88,9 +88,17 @@ export interface AgentEvalDataset {
   name: string;
   description: string;
   version: string;
+  schemaVersion?: string;
+  status?: string;
+  language?: string;
+  license?: string;
+  task?: 'rag' | 'retrieval' | string;
   isBuiltin: boolean;
   caseCount: number;
   categories: Record<string, number>;
+  corpusCount?: number;
+  hasCorpus?: boolean;
+  retrievalConfig?: { kValues: number[]; passK: number };
   fixture: AgentEvalDatasetFixture;
   createdAt: string;
   updatedAt: string;
@@ -105,9 +113,18 @@ export interface AgentEvalCase {
   question: string;
   history: Array<{ role: string; content: string }>;
   expectedAnswer: string;
+  acceptedAnswers?: string[];
   checks: Array<Record<string, unknown>>;
   retrievalKeywords: string[][];
   judgeEnabled: boolean;
+  weight?: number;
+  split?: string;
+  relevantDocIds?: string[];
+  relevantDocScores?: Record<string, number>;
+  referenceContextCount?: number;
+  retrievedContextCount?: number | null;
+  hasFixedContexts?: boolean;
+  metadata?: Record<string, unknown>;
   orderIndex: number;
 }
 
@@ -135,30 +152,67 @@ export interface AgentEvalCategoryMetrics {
   avg_score: number;
 }
 
+export interface AgentEvalRetrievalMetrics {
+  applicable?: boolean;
+  count?: number;
+  total_trials?: number;
+  gold_count?: number;
+  retrieved_count?: number;
+  k_values?: number[];
+  pass_k?: number | null;
+  recall?: Record<string, number | null>;
+  precision?: Record<string, number | null>;
+  hit?: Record<string, number | boolean | null>;
+  ndcg?: Record<string, number | null>;
+  mrr?: number | null;
+  context_precision?: number | null;
+  context_recall?: number | null;
+  keyword_hit_rate?: number | null;
+}
+
 export interface AgentEvalMetrics {
   total_cases?: number;
   total_trials?: number;
   pass_rate?: number;
+  pass_rate_ci95?: { low: number; high: number } | null;
+  pass_at_k?: number;
   pass_all_trials_rate?: number;
   overall_score?: number;
   deterministic_pass_rate?: number;
   rule_check_pass_rate?: number;
   retrieval_hit_rate?: number | null;
+  retrieval?: AgentEvalRetrievalMetrics;
   safety_pass_rate?: number | null;
+  abstention_pass_rate?: number | null;
   judge?: AgentEvalJudgeMetrics;
   avg_latency_ms?: number;
   p50_latency_ms?: number;
   p95_latency_ms?: number;
+  avg_judge_latency_ms?: number;
+  avg_total_latency_ms?: number;
+  p95_total_latency_ms?: number;
   avg_prompt_tokens?: number;
   avg_completion_tokens?: number;
   avg_total_tokens?: number;
   total_tokens?: number;
+  judge_tokens?: number;
+  avg_judge_tokens?: number;
+  eval_total_tokens?: number;
+  avg_eval_total_tokens?: number;
   error_count?: number;
   error_rate?: number;
+  retrieval_error_count?: number;
+  valid_trial_rate?: number;
   judge_error_count?: number;
   judge_error_rate?: number;
   answer_model?: string;
   judge_model?: string;
+  judge_independent?: boolean;
+  judge_prompt_hash?: string;
+  dataset_seed_hash?: string | null;
+  dataset_schema_version?: string;
+  dataset_task?: string;
+  retrieval_config?: Record<string, unknown>;
   trials?: number;
   by_category?: Record<string, AgentEvalCategoryMetrics>;
 }
@@ -192,6 +246,11 @@ export interface AgentEvalContext {
   score?: number;
   source_type?: string;
   source_id?: number;
+  kb_id?: number;
+  kb_name?: string;
+  doc_id?: string;
+  context_id?: string;
+  rank?: number;
 }
 
 export interface AgentEvalCheckResult {
@@ -210,6 +269,8 @@ export interface AgentEvalJudgeScores {
   instruction_following?: number;
   model?: string;
   judge_latency_ms?: number;
+  prompt_tokens?: number;
+  completion_tokens?: number;
 }
 
 export interface AgentEvalResult {
@@ -228,6 +289,7 @@ export interface AgentEvalResult {
   deterministicChecks: AgentEvalCheckResult[];
   judgeScores: AgentEvalJudgeScores;
   metrics: Record<string, unknown>;
+  caseSnapshot?: Record<string, unknown> | null;
   errorMsg: string | null;
   createdAt: string;
 }

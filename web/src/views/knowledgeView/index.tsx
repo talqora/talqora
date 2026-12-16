@@ -172,17 +172,23 @@ function KnowledgeView() {
     <div className={styles.kbPage} data-testid="knowledge-panel">
       <aside className={styles.kbSidebar}>
         <div className={styles.kbSidebarHead}>
-          <div>
-            <div className={styles.kbSidebarTitle}>{t('layout.tab.knowledge')}</div>
-            <div className={styles.kbSidebarSub}>{t('knowledge.sidebarDesc')}</div>
+          <div className={styles.kbSidebarTitleRow}>
+            <span className={styles.kbSidebarBrandIcon}>
+              <i className="iconfont icon-book-fill" />
+            </span>
+            <div>
+              <div className={styles.kbSidebarTitle}>{t('layout.tab.knowledge')}</div>
+              <div className={styles.kbSidebarSub}>{t('knowledge.sidebarDesc')}</div>
+            </div>
           </div>
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={`${styles.primaryBtn} ${styles.kbNewBtn}`}
             onClick={openCreate}
             data-testid="kb-new-btn"
           >
-            + {t('knowledge.new')}
+            <i className="iconfont icon-plus" />
+            <span>{t('knowledge.new')}</span>
           </button>
         </div>
 
@@ -229,7 +235,12 @@ function KnowledgeView() {
                 onClick={() => selectKb(kb.id)}
                 data-testid={`kb-item-${kb.id}`}
               >
-                <div className={styles.kbItemName}>{kb.name}</div>
+                <div className={styles.kbItemTop}>
+                  <span className={styles.kbItemIcon}>
+                    <i className="iconfont icon-book-fill" />
+                  </span>
+                  <span className={styles.kbItemName}>{kb.name}</span>
+                </div>
                 {kb.description && <div className={styles.kbItemDesc}>{kb.description}</div>}
                 <div className={styles.kbItemMeta}>
                   <span>{t('knowledge.itemCount', { count: kb.itemCount })}</span>

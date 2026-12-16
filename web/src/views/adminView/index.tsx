@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
+import { login } from '@/store/userStore';
 import { ConfigProvider, Spin, theme as antdTheme } from 'antd';
 import {
   UserOutlined,
@@ -21,7 +23,26 @@ import styles from './admin.module.scss';
 
 type SessionState = 'loading' | 'out' | 'in';
 
+
+function syncAdminUser(dispatch: ReturnType<typeof useDispatch>, profile: AdminProfile) {
+  dispatch(login({
+    id: profile.id,
+    username: profile.username,
+    nickname: profile.nickname ?? '',
+    email: profile.email ?? '',
+    avatar: profile.avatar ?? '',
+    bio: '',
+    phone: '',
+    status: profile.status,
+    gender: '',
+    createdAt: '',
+    updatedAt: '',
+    lastSeen: '',
+  }));
+}
+
 function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
+  const dispatch = useDispatch();
   const toast = useToast();
   const { t } = useLang();
   const [username, setUsername] = useState('');
@@ -38,6 +59,7 @@ function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
     try {
       const res = await adminLogin(username, password);
       if (!res.data?.isAdmin) throw new Error('not admin');
+      syncAdminUser(dispatch, res.data);
       toast.ok(t('admin.login.ok'));
       onSuccess();
     } catch {
@@ -87,6 +109,7 @@ function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
 }
 
 function AdminView() {
+  const dispatch = useDispatch();
   const { t } = useLang();
   const location = useLocation();
   const [state, setState] = useState<SessionState>('loading');
@@ -97,6 +120,7 @@ function AdminView() {
     adminMe().then((profile) => {
       if (!alive) return;
       setProfile(profile);
+      if (profile) syncAdminUser(dispatch, profile);
       setState(profile ? 'in' : 'out');
     });
     return () => {

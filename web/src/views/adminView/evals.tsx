@@ -23,6 +23,7 @@ import {
   type AgentEvalDataset,
   type AgentEvalMetrics,
   type AgentEvalResult,
+  type AgentEvalRetrievalMetrics,
   type AgentEvalRun,
   type AgentEvalRunDetail,
   type AgentEvalTarget,
@@ -77,6 +78,10 @@ function MetricsOverview({ run }: { run: AgentEvalRun | null }) {
   const { t } = useLang();
   const m: AgentEvalMetrics = run?.metrics ?? {};
   const judge = m.judge ?? {};
+  const retrieval = m.retrieval;
+  const hasRetrieval = Boolean(retrieval && (retrieval.count ?? 0) > 0);
+  const ks = retrieval?.k_values ?? [];
+  const mainK = ks.includes(5) ? '5' : ks.includes(10) ? '10' : String(ks[0] ?? '');
   return (
     <div className={styles.evalOverview} data-testid="eval-metrics">
       <div className={styles.evalMetricCard}>
@@ -87,16 +92,47 @@ function MetricsOverview({ run }: { run: AgentEvalRun | null }) {
         </div>
         <div className={styles.evalMetricRow}>
           <span>{t('admin.eval.metrics.passRate')}</span>
-          <span className={valueClass(m.pass_rate, 0.8)}>{fmtPct(m.pass_rate)}</span>
+          <span className={valueClass(m.pass_rate, 0.8)}>
+            {fmtPct(m.pass_rate)}
+            {m.pass_rate_ci95
+              ? ` (${fmtPct(m.pass_rate_ci95.low)}–${fmtPct(m.pass_rate_ci95.high)})`
+              : ''}
+          </span>
         </div>
         <div className={styles.evalMetricRow}>
           <span>{t('admin.eval.metrics.rulePass')}</span>
           <span className={valueClass(m.rule_check_pass_rate, 0.8)}>{fmtPct(m.rule_check_pass_rate)}</span>
         </div>
         <div className={styles.evalMetricRow}>
-          <span>{t('admin.eval.metrics.retrieval')}</span>
+          <span>{t('admin.eval.metrics.keywordHit')}</span>
           <span className={valueClass(m.retrieval_hit_rate, 0.85)}>{fmtPct(m.retrieval_hit_rate)}</span>
         </div>
+        {hasRetrieval && (
+          <>
+            <div className={styles.evalMetricRow}>
+              <span>{mainK ? `Recall@${mainK}` : 'Recall'}</span>
+              <span className={valueClass(retrieval?.recall?.[mainK] ?? undefined, 0.85)}>
+                {fmtPct(retrieval?.recall?.[mainK] ?? undefined)}
+              </span>
+            </div>
+            <div className={styles.evalMetricRow}>
+              <span>MRR</span>
+              <span className={valueClass(retrieval?.mrr ?? undefined, 0.85)}>
+                {fmtPct(retrieval?.mrr ?? undefined)}
+              </span>
+            </div>
+            <div className={styles.evalMetricRow}>
+              <span>nDCG@10</span>
+              <span className={valueClass(retrieval?.ndcg?.['10'] ?? undefined, 0.85)}>
+                {fmtPct(retrieval?.ndcg?.['10'] ?? undefined)}
+              </span>
+            </div>
+            <div className={styles.evalMetricRow}>
+              <span>{t('admin.eval.metrics.contextPrecision')}</span>
+              <span>{fmtPct(retrieval?.context_precision ?? undefined)}</span>
+            </div>
+          </>
+        )}
       </div>
 
       <div className={styles.evalMetricCard}>
@@ -117,6 +153,16 @@ function MetricsOverview({ run }: { run: AgentEvalRun | null }) {
           <span>{t('admin.eval.metrics.instruction')}</span>
           <span className={valueClass(judge.instruction_following, 0.85)}>{fmtPct(judge.instruction_following)}</span>
         </div>
+        <div className={styles.evalMetricRow}>
+          <span>{t('admin.eval.detail.independentJudge')}</span>
+          <span>
+            {m.judge_independent === true
+              ? t('admin.eval.detail.independentJudge')
+              : m.judge_independent === false
+                ? t('admin.eval.detail.sameJudge')
+                : '—'}
+          </span>
+        </div>
       </div>
 
       <div className={styles.evalMetricCard}>
@@ -125,8 +171,16 @@ function MetricsOverview({ run }: { run: AgentEvalRun | null }) {
           {fmtPct(m.safety_pass_rate)}
         </div>
         <div className={styles.evalMetricRow}>
+          <span>{t('admin.eval.metrics.abstention')}</span>
+          <span className={valueClass(m.abstention_pass_rate, 0.9)}>{fmtPct(m.abstention_pass_rate)}</span>
+        </div>
+        <div className={styles.evalMetricRow}>
           <span>pass^k</span>
           <span>{fmtPct(m.pass_all_trials_rate)}</span>
+        </div>
+        <div className={styles.evalMetricRow}>
+          <span>{t('admin.eval.metrics.validRate')}</span>
+          <span>{fmtPct(m.valid_trial_rate)}</span>
         </div>
         <div className={styles.evalMetricRow}>
           <span>{t('admin.eval.metrics.errors')}</span>
@@ -149,6 +203,18 @@ function MetricsOverview({ run }: { run: AgentEvalRun | null }) {
           <span>P50</span>
           <span>{fmtMs(m.p50_latency_ms)}</span>
         </div>
+        {typeof m.avg_total_latency_ms === 'number' && (
+          <div className={styles.evalMetricRow}>
+            <span>{t('admin.eval.metrics.totalLatency')}</span>
+            <span>{fmtMs(m.avg_total_latency_ms)}</span>
+          </div>
+        )}
+        {typeof m.avg_judge_latency_ms === 'number' && m.avg_judge_latency_ms > 0 && (
+          <div className={styles.evalMetricRow}>
+            <span>{t('admin.eval.metrics.judgeLatency')}</span>
+            <span>{fmtMs(m.avg_judge_latency_ms)}</span>
+          </div>
+        )}
       </div>
 
       <div className={styles.evalMetricCard}>
@@ -164,6 +230,18 @@ function MetricsOverview({ run }: { run: AgentEvalRun | null }) {
             {fmtNum(m.avg_prompt_tokens)} / {fmtNum(m.avg_completion_tokens)}
           </span>
         </div>
+        {typeof m.eval_total_tokens === 'number' && m.eval_total_tokens > 0 && (
+          <>
+            <div className={styles.evalMetricRow}>
+              <span>{t('admin.eval.metrics.judgeTokens')}</span>
+              <span>{fmtNum(m.judge_tokens)}</span>
+            </div>
+            <div className={styles.evalMetricRow}>
+              <span>{t('admin.eval.metrics.evalTokens')}</span>
+              <span>{fmtNum(m.eval_total_tokens)}</span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -204,6 +282,7 @@ function ResultDetail({ result }: { result: AgentEvalResult }) {
   const checks = result.deterministicChecks ?? [];
   const contexts = result.retrievedContexts ?? [];
   const metrics = result.metrics ?? {};
+  const retrievalMetrics = (metrics.retrieval_metrics as AgentEvalRetrievalMetrics | undefined) ?? null;
   const judgeEnabled = judge.enabled !== false;
   const dims: Array<{ key: 'correctness' | 'faithfulness' | 'relevance' | 'instruction_following'; label: string }> = [
     { key: 'correctness', label: t('admin.eval.metrics.correctness') },
@@ -269,10 +348,17 @@ function ResultDetail({ result }: { result: AgentEvalResult }) {
         ) : (
           <div className={styles.evalContextList}>
             {contexts.map((ctx, idx) => (
-              <div className={styles.evalContextItem} key={`${ctx.chunk_id ?? idx}`}>
+              <div className={styles.evalContextItem} key={`${ctx.context_id ?? ctx.chunk_id ?? idx}`}>
                 <div className={styles.evalContextHead}>
-                  <strong>{ctx.title || `#${idx + 1}`}</strong>
-                  <span>score {typeof ctx.score === 'number' ? ctx.score.toFixed(4) : '—'}</span>
+                  <strong>
+                    {ctx.rank ? `#${ctx.rank} ` : ''}
+                    {ctx.title || `#${idx + 1}`}
+                  </strong>
+                  <span>
+                    {ctx.doc_id ? `doc ${ctx.doc_id} · ` : ''}
+                    {ctx.context_id ? `${ctx.context_id} · ` : ''}
+                    score {typeof ctx.score === 'number' ? ctx.score.toFixed(4) : '—'}
+                  </span>
                 </div>
                 <div className={styles.evalContextBody}>{ctx.content || ''}</div>
               </div>
@@ -280,18 +366,52 @@ function ResultDetail({ result }: { result: AgentEvalResult }) {
           </div>
         )}
       </div>
+      {retrievalMetrics && (
+        <div>
+          <div className={styles.evalBlockLabel}>{t('admin.eval.detail.retrievalMetrics')}</div>
+          {retrievalMetrics.applicable ? (
+            <div className={styles.evalDetailMeta}>
+              <span>
+                {t('admin.eval.detail.retrievalMode')}: {String(metrics.retrieval_mode ?? '—')}
+              </span>
+              <span>
+                {t('admin.eval.detail.goldCount')}: {Number(retrievalMetrics.gold_count ?? 0)}
+              </span>
+              {(retrievalMetrics.k_values ?? []).map((k) => (
+                <span key={k}>
+                  Recall@{k}: {fmtPct(retrievalMetrics.recall?.[String(k)] ?? undefined)}
+                </span>
+              ))}
+              <span>MRR: {fmtPct(retrievalMetrics.mrr ?? undefined)}</span>
+              {(retrievalMetrics.k_values ?? []).map((k) => (
+                <span key={`ndcg-${k}`}>
+                  nDCG@{k}: {fmtPct(retrievalMetrics.ndcg?.[String(k)] ?? undefined)}
+                </span>
+              ))}
+              <span>
+                {t('admin.eval.metrics.contextPrecision')}: {fmtPct(retrievalMetrics.context_precision ?? undefined)}
+              </span>
+              <span>
+                {t('admin.eval.metrics.contextRecall')}: {fmtPct(retrievalMetrics.context_recall ?? undefined)}
+              </span>
+            </div>
+          ) : (
+            <span className={styles.evalMuted}>{t('admin.eval.detail.noRetrievalMetrics')}</span>
+          )}
+        </div>
+      )}
       <div className={styles.evalDetailMeta}>
         <span>
-          {t('admin.eval.metrics.retrieval')}: {String(metrics.retrieval_hit ?? '—')}
+          {t('admin.eval.metrics.keywordHit')}: {String(metrics.retrieval_hit ?? '—')}
         </span>
         <span>
           {t('admin.eval.detail.score')}: {result.score.toFixed(3)}
         </span>
         <span>
-          {t('admin.eval.metrics.latency')}: {fmtMs(Number(metrics.latency_ms ?? 0))}
+          {t('admin.eval.metrics.latency')}: {fmtMs(Number(metrics.total_latency_ms ?? metrics.latency_ms ?? 0))}
         </span>
         <span>
-          {t('admin.eval.col.tokens')}: {fmtNum(Number(metrics.total_tokens ?? 0))}
+          {t('admin.eval.col.tokens')}: {fmtNum(Number(metrics.eval_total_tokens ?? metrics.total_tokens ?? 0))}
         </span>
       </div>
     </div>
@@ -424,6 +544,13 @@ function Evals() {
     () => datasets.find((d) => d.id === datasetId) ?? null,
     [datasets, datasetId],
   );
+  const isRetrievalDataset = currentDataset?.task === 'retrieval';
+
+  useEffect(() => {
+    if (isRetrievalDataset && targetValue !== 'sandbox') {
+      setTargetValue('sandbox');
+    }
+  }, [isRetrievalDataset, targetValue]);
 
   const datasetCases = datasetId !== null ? casesCache[datasetId] ?? [] : [];
 
@@ -484,12 +611,14 @@ function Evals() {
   const targetOptions = useMemo(
     () => [
       { value: 'sandbox', label: t('admin.eval.targetSandbox') },
-      ...targets.map((a) => ({
-        value: `agent:${a.id}`,
-        label: `${t('admin.eval.targetAgentPrefix')} · ${a.name} (${a.knowledgeCount})`,
-      })),
+      ...(isRetrievalDataset
+        ? []
+        : targets.map((a) => ({
+            value: `agent:${a.id}`,
+            label: `${t('admin.eval.targetAgentPrefix')} · ${a.name} (${a.knowledgeCount})`,
+          }))),
     ],
-    [targets, t],
+    [isRetrievalDataset, targets, t],
   );
 
   const detailResults = useMemo(() => {
@@ -637,6 +766,25 @@ function Evals() {
         </div>
       ),
     },
+    {
+      title: t('admin.eval.detail.evidence'),
+      key: 'evidence',
+      width: 180,
+      render: (_, row) => (
+        <div className={styles.evalTagList}>
+          {(row.relevantDocIds?.length ?? 0) > 0 && (
+            <Tag color="blue">gold {row.relevantDocIds?.length}</Tag>
+          )}
+          {(row.referenceContextCount ?? 0) > 0 && (
+            <Tag>ref {row.referenceContextCount}</Tag>
+          )}
+          {row.hasFixedContexts && (
+            <Tag color="purple">fixed {row.retrievedContextCount ?? 0}</Tag>
+          )}
+          {row.split && <Tag>{row.split}</Tag>}
+        </div>
+      ),
+    },
   ];
 
   const resultColumns: ColumnsType<AgentEvalResult> = [
@@ -713,7 +861,9 @@ function Evals() {
             placeholder={t('admin.eval.datasetLabel')}
             options={datasets.map((d) => ({
               value: d.id,
-              label: `${d.name} · v${d.version} (${d.caseCount})`,
+              label: `${d.name} · v${d.version} · ${
+                d.task === 'retrieval' ? t('admin.eval.taskRetrieval') : t('admin.eval.taskRag')
+              } (${d.caseCount})`,
             }))}
             onChange={(v: number) => setDatasetId(v)}
           />
@@ -721,6 +871,7 @@ function Evals() {
             className={styles.evalSelectWide}
             value={targetValue}
             options={targetOptions}
+            disabled={isRetrievalDataset}
             onChange={(v: string) => setTargetValue(v)}
           />
           <Select
@@ -776,6 +927,7 @@ function Evals() {
               </Tag>
               <span>
                 {t('admin.eval.col.dataset')}: <strong>{currentRun.datasetName}</strong> v{currentRun.datasetVersion}
+                {currentRun.metrics?.dataset_task ? ` · ${currentRun.metrics.dataset_task}` : ''}
               </span>
               <span>
                 {t('admin.eval.col.target')}: <strong>{currentRun.targetAgentName}</strong>
@@ -791,6 +943,17 @@ function Evals() {
               {currentRun.metrics?.judge_model && (
                 <span>
                   {t('admin.eval.detail.judgeModel')}: <strong>{currentRun.metrics.judge_model}</strong>
+                </span>
+              )}
+              {currentRun.metrics?.judge_independent === true && (
+                <Tag color="success">{t('admin.eval.detail.independentJudge')}</Tag>
+              )}
+              {currentRun.metrics?.judge_independent === false && currentRun.metrics?.judge_model && (
+                <Tag color="warning">{t('admin.eval.detail.sameJudge')}</Tag>
+              )}
+              {currentRun.metrics?.dataset_seed_hash && (
+                <span>
+                  {t('admin.eval.detail.seedHash')}: <strong>{currentRun.metrics.dataset_seed_hash}</strong>
                 </span>
               )}
               <span>
@@ -838,6 +1001,20 @@ function Evals() {
                     <p className={styles.evalDatasetDesc}>{currentDataset.description}</p>
                     <div className={styles.evalDetailMeta}>
                       <span>{t('admin.eval.casesDrawer.total', { count: currentDataset.caseCount })}</span>
+                      <span>
+                        {t('admin.eval.detail.task')}:{' '}
+                        {currentDataset.task === 'retrieval'
+                          ? t('admin.eval.taskRetrieval')
+                          : t('admin.eval.taskRag')}
+                      </span>
+                      <span>
+                        {t('admin.eval.detail.schema')}: v{currentDataset.schemaVersion ?? '1.0'}
+                      </span>
+                      {typeof currentDataset.corpusCount === 'number' && currentDataset.corpusCount > 0 && (
+                        <span>
+                          {t('admin.eval.casesDrawer.corpus')}: {currentDataset.corpusCount}
+                        </span>
+                      )}
                       <span>
                         {t('admin.eval.casesDrawer.knowledge')}: {currentDataset.fixture.knowledgeCount}
                       </span>
@@ -897,6 +1074,12 @@ function Evals() {
                 <span>
                   {t('admin.eval.detail.judgeModel')}: {detail.run.metrics.judge_model}
                 </span>
+              )}
+              {detail.run.metrics?.judge_independent === true && (
+                <Tag color="success">{t('admin.eval.detail.independentJudge')}</Tag>
+              )}
+              {detail.run.metrics?.judge_independent === false && detail.run.metrics?.judge_model && (
+                <Tag color="warning">{t('admin.eval.detail.sameJudge')}</Tag>
               )}
             </div>
             {detail.run.status === 'failed' && detail.run.errorMsg && (
@@ -971,6 +1154,11 @@ function Evals() {
                 {currentDataset.fixture.knowledgeTitles.map((title) => (
                   <Tag key={title}>{title}</Tag>
                 ))}
+                {typeof currentDataset.corpusCount === 'number' && currentDataset.corpusCount > 0 && (
+                  <Tag color="blue">
+                    {t('admin.eval.casesDrawer.corpus')}: {currentDataset.corpusCount}
+                  </Tag>
+                )}
               </div>
             </div>
           </div>

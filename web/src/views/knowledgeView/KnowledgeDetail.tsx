@@ -88,6 +88,11 @@ function KnowledgeDetail({ kbId, kbName, kbDescription, onEditKb, onDeleteKb, on
   const [loadError, setLoadError] = useState<'auth' | 'notFound' | 'load' | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
+  const [chatVisited, setChatVisited] = useState(tab === 'chat');
+
+  useEffect(() => {
+    if (tab === 'chat') setChatVisited(true);
+  }, [tab]);
 
   const [itemQuery, setItemQuery] = useState('');
   const [itemFilter, setItemFilter] = useState<ItemFilter>('all');
@@ -655,91 +660,92 @@ function KnowledgeDetail({ kbId, kbName, kbDescription, onEditKb, onDeleteKb, on
         <div className={styles.kbTopbarActions}>
           <button
             type="button"
-            className={styles.secondaryBtn}
+            className={styles.topbarGhostBtn}
             onClick={onEditKb}
+            title={t('knowledge.edit')}
+            aria-label={t('knowledge.edit')}
             data-testid="kb-edit-btn"
           >
-            {t('knowledge.edit')}
+            <i className="iconfont icon-edit" />
+            <span>{t('knowledge.edit')}</span>
           </button>
           <button
             type="button"
-            className={styles.secondaryBtn}
+            className={`${styles.topbarGhostBtn} ${styles.topbarDangerBtn}`}
             onClick={onDeleteKb}
+            title={t('knowledge.delete')}
+            aria-label={t('knowledge.delete')}
             data-testid="kb-delete-btn"
           >
-            {t('knowledge.delete')}
+            <i className="iconfont icon-delete" />
+            <span>{t('knowledge.delete')}</span>
           </button>
           <button
             type="button"
-            className={styles.secondaryBtn}
+            className={styles.topbarGhostBtn}
             onClick={() => void refreshKnowledge()}
             disabled={refreshing}
+            title={t('agent.refresh')}
+            aria-label={t('agent.refresh')}
             data-testid="knowledge-refresh-btn"
           >
-            <i className={`iconfont icon-refresh ${refreshing ? styles.spin : ''}`} />
+            <i className={`iconfont icon-reload ${refreshing ? styles.spin : ''}`} />
             <span>{t('agent.refresh')}</span>
           </button>
         </div>
       </header>
 
       <div className={styles.kbDetailBody}>
-        <section className={styles.statsRow}>
-          <div className={styles.statCard} data-testid="knowledge-stat-items">
-            <div className={styles.statCardLabel}>{t('agent.knowledge.textItems')}</div>
-            <div className={styles.statCardValue}>{knowledge.items.length}</div>
-            <div className={styles.statCardSub}>
-              {t('agent.knowledge.statReadyCount', { count: statusCounts.itemReady })}
-              {statusCounts.itemFailed > 0 && (
-                <span className={styles.statDanger}>
-                  {' · '}
-                  {t('agent.knowledge.statFailedCount', { count: statusCounts.itemFailed })}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className={styles.statCard} data-testid="knowledge-stat-docs">
-            <div className={styles.statCardLabel}>{t('agent.knowledge.documents')}</div>
-            <div className={styles.statCardValue}>{knowledge.documents.length}</div>
-            <div className={styles.statCardSub}>
-              {t('agent.knowledge.statReadyCount', { count: statusCounts.docReady })}
-              {statusCounts.docProcessing > 0 && (
-                <span className={styles.statWarn}>
-                  {' · '}
-                  {t('agent.knowledge.statPendingCount', { count: statusCounts.docProcessing })}
-                </span>
-              )}
-              {statusCounts.docFailed > 0 && (
-                <span className={styles.statDanger}>
-                  {' · '}
-                  {t('agent.knowledge.statFailedCount', { count: statusCounts.docFailed })}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className={styles.statCard} data-testid="knowledge-stat-chunks">
-            <div className={styles.statCardLabel}>{t('agent.knowledge.chunksLabel')}</div>
-            <div className={styles.statCardValue}>{statusCounts.chunks}</div>
-            <div className={styles.statCardSub}>{t('agent.knowledge.chunksHint')}</div>
-          </div>
-          <div
-            className={`${styles.statCard} ${statusCounts.failed + statusCounts.pending > 0 ? styles.statCardWarn : ''}`}
-            data-testid="knowledge-stat-health"
+<div className={styles.detailWorkspace}>
+        <div className={styles.tabs} role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'text'}
+            className={`${styles.tab} ${tab === 'text' ? styles.tabActive : ''}`}
+            onClick={() => setTab('text')}
+            data-testid="knowledge-tab-text"
           >
-            <div className={styles.statCardLabel}>{t('agent.knowledge.healthLabel')}</div>
-            <div className={styles.statCardValue}>
-              {statusCounts.failed > 0
-                ? t('agent.knowledge.healthFailed', { count: statusCounts.failed })
-                : statusCounts.pending > 0
-                  ? t('agent.knowledge.healthPending', { count: statusCounts.pending })
-                  : t('agent.knowledge.healthGood')}
-            </div>
-            <div className={styles.statCardSub}>
-              {statusCounts.failed > 0 || statusCounts.pending > 0
-                ? t('agent.knowledge.healthActionHint')
-                : t('agent.knowledge.healthGoodHint')}
-            </div>
-          </div>
-        </section>
+            <i className="iconfont icon-file-text" />
+            {t('agent.knowledge.textItems')}
+            <span className={styles.tabCount}>{knowledge.items.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'docs'}
+            className={`${styles.tab} ${tab === 'docs' ? styles.tabActive : ''}`}
+            onClick={() => setTab('docs')}
+            data-testid="knowledge-tab-docs"
+          >
+            <i className="iconfont icon-folder-fill" />
+            {t('agent.knowledge.documents')}
+            <span className={styles.tabCount}>{knowledge.documents.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'history'}
+            className={`${styles.tab} ${tab === 'history' ? styles.tabActive : ''}`}
+            onClick={() => setTab('history')}
+            data-testid="knowledge-tab-history"
+          >
+            <i className="iconfont icon-reloadtime" />
+            {t('agent.knowledge.history.tab')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'chat'}
+            className={`${styles.tab} ${tab === 'chat' ? styles.tabActive : ''}`}
+            onClick={() => setTab('chat')}
+            data-testid="knowledge-tab-chat"
+          >
+            <i className="iconfont icon-comment" />
+            {t('knowledge.chat.tab')}
+          </button>
+        </div>
+        <div className={styles.detailRight}>
 
         {(statusCounts.failed > 0 || statusCounts.pending > 0) && (
           <div className={styles.issueBanner} data-testid="knowledge-issue-banner">
@@ -756,51 +762,8 @@ function KnowledgeDetail({ kbId, kbName, kbDescription, onEditKb, onDeleteKb, on
           </div>
         )}
 
-        <div className={styles.tabs} role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'text'}
-            className={`${styles.tab} ${tab === 'text' ? styles.tabActive : ''}`}
-            onClick={() => setTab('text')}
-            data-testid="knowledge-tab-text"
-          >
-            {t('agent.knowledge.textItems')}
-            <span className={styles.tabCount}>{knowledge.items.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'docs'}
-            className={`${styles.tab} ${tab === 'docs' ? styles.tabActive : ''}`}
-            onClick={() => setTab('docs')}
-            data-testid="knowledge-tab-docs"
-          >
-            {t('agent.knowledge.documents')}
-            <span className={styles.tabCount}>{knowledge.documents.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'history'}
-            className={`${styles.tab} ${tab === 'history' ? styles.tabActive : ''}`}
-            onClick={() => setTab('history')}
-            data-testid="knowledge-tab-history"
-          >
-            {t('agent.knowledge.history.tab')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'chat'}
-            className={`${styles.tab} ${tab === 'chat' ? styles.tabActive : ''}`}
-            onClick={() => setTab('chat')}
-            data-testid="knowledge-tab-chat"
-          >
-            {t('knowledge.chat.tab')}
-          </button>
-        </div>
-
+        
+        <div className={styles.detailContent}>
         {tab === 'text' && (
           <section className={styles.panel} data-testid="knowledge-text-panel">
             <div className={styles.toolbar}>
@@ -855,18 +818,7 @@ function KnowledgeDetail({ kbId, kbName, kbDescription, onEditKb, onDeleteKb, on
 
             {knowledge.items.length === 0 ? (
               <div className={styles.emptyState} data-testid="knowledge-items-empty">
-                <div className={styles.emptyIcon}>
-                  <i className="iconfont icon-folder" />
-                </div>
                 <div className={styles.emptyTitle}>{t('agent.knowledge.itemsEmpty')}</div>
-                <div className={styles.emptyDesc}>{t('agent.knowledge.itemsEmptyDesc')}</div>
-                <button
-                  type="button"
-                  className={styles.primaryBtn}
-                  onClick={openCreateItem}
-                >
-                  {t('agent.knowledge.addFirstItem')}
-                </button>
               </div>
             ) : filteredItems.length === 0 ? (
               <div className={styles.emptyState}>
@@ -1026,15 +978,6 @@ function KnowledgeDetail({ kbId, kbName, kbDescription, onEditKb, onDeleteKb, on
                 </div>
                 <div className={styles.dropHint}>{t('agent.knowledge.uploadHint')}</div>
               </div>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                onClick={() => fileInputRef.current?.click()}
-                disabled={Boolean(uploading)}
-                data-testid="knowledge-upload-btn"
-              >
-                {uploading ? t('agent.knowledge.uploading') : t('agent.knowledge.uploadDocument')}
-              </button>
             </div>
 
             <div className={styles.toolbar}>
@@ -1262,7 +1205,17 @@ function KnowledgeDetail({ kbId, kbName, kbDescription, onEditKb, onDeleteKb, on
             )}
           </section>
         )}
-        {tab === 'chat' && <KnowledgeChatPanel kbId={kbId} kbName={kbName} />}
+        {chatVisited && (
+          <div
+            className={`${styles.chatShellWrap} ${tab === 'chat' ? '' : styles.chatShellHidden}`}
+            hidden={tab !== 'chat'}
+          >
+            <KnowledgeChatPanel kbId={kbId} kbName={kbName} />
+          </div>
+        )}
+        </div>
+        </div>
+        </div>
       </div>
 
       <KnowledgeItemModal
