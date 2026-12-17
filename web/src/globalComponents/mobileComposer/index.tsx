@@ -72,6 +72,8 @@ function MobileComposer({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // 输入法合成期间(中文按 Enter 确认候选词)不发送,与 ChatComposer 同规则
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       send();

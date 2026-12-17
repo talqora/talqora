@@ -253,6 +253,8 @@ func handleMessageSend(ctx context.Context, data json.RawMessage, uctx UplinkCon
 				"serverMsgId":    res.Message.ID,
 			})
 		}
+		// Agent 深度融合:落库成功且非去重命中 → 判定并异步派发事件(入队即返回,不阻塞主链路)。
+		service.DispatchAgentEvents(ctx, res.Message, mentioned, participants)
 	}
 
 	return UplinkResult{Status: 200, Body: map[string]any{

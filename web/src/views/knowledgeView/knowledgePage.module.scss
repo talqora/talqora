@@ -1,0 +1,3112 @@
+// Agent 知识管理子页面（文本知识 / 文档 / 变更历史）与编辑抽屉样式。
+// 沿用全局主题 CSS 变量（浅色/深色自动适配）与 WeChat 绿主色。
+.page {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--main-bg, #f5f5f5);
+  color: var(--text-1);
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: 0 $space-6;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background $dur-fast ease;
+
+  &:hover {
+    background: var(--hover);
+  }
+}
+.backIcon {
+  width: 18px;
+  height: 18px;
+}
+.topbarRight {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.content {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: $space-6 $space-6 $space-9;
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-4;
+  padding: 2px 0 4px;
+}
+.heroLeft {
+  display: flex;
+  align-items: center;
+  gap: $space-4;
+  min-width: 0;
+}
+.heroText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.breadcrumbSep {
+  color: var(--text-3);
+  opacity: 0.7;
+}
+.breadcrumbCurrent {
+  color: var(--text-2);
+}
+.pageTitle {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pageTitleSuffix {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.pageDesc {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.heroBadge {
+  flex-shrink: 0;
+}
+
+// ── 统计卡片 ─────────────────────────────────────────────────────
+.statsRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: $space-3;
+}
+.statCard {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: box-shadow $dur-fast ease, border-color $dur-fast ease;
+
+  &:hover {
+    border-color: var(--border);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  }
+}
+.statCardWarn {
+  border-color: rgba($color-warning, 0.35);
+  background: linear-gradient(180deg, rgba($color-warning, 0.06), transparent 70%), var(--surface);
+}
+.statCardLabel {
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+.statCardValue {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.statCardSub {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.statDanger {
+  color: $color-danger;
+}
+.statWarn {
+  color: $color-warning;
+}
+
+.issueBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: 9px 14px;
+  border-radius: $radius-sm;
+  border: 1px solid rgba($color-warning, 0.28);
+  background: rgba($color-warning, 0.09);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+}
+.bannerAction {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-color);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: $radius-xs;
+
+  &:hover {
+    background: var(--hover);
+  }
+}
+
+// ── Tabs ────────────────────────────────────────────────────────
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--divider);
+  margin-top: 2px;
+}
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: color $dur-fast ease;
+
+  &:hover {
+    color: var(--text-1);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background $dur-fast ease;
+  }
+}
+.tabActive {
+  color: var(--text-1);
+  font-weight: 600;
+
+  &::after {
+    background: var(--primary-color);
+  }
+}
+.tabCount {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+}
+.tabActive .tabCount {
+  background: var(--accent-soft, rgba($brand-wechat, 0.12));
+  color: var(--primary-color);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+
+// ── 工具栏/搜索/筛选 ─────────────────────────────────────────────
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $space-2;
+}
+.searchBox {
+  flex: 1 1 220px;
+  max-width: 340px;
+  min-width: 180px;
+  height: 34px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface);
+  transition: border-color $dur-fast ease, box-shadow $dur-fast ease;
+
+  i {
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text-1);
+    font-size: 0.8125rem;
+    font-family: inherit;
+
+    &::placeholder {
+      color: var(--text-3);
+    }
+  }
+  &:focus-within {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 2px rgba($brand-wechat, 0.12);
+  }
+}
+.searchClear {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 50%;
+
+  &:hover {
+    color: var(--text-1);
+    background: var(--hover);
+  }
+  i {
+    font-size: 11px;
+  }
+}
+.filterChips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+.chip {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: $radius-pill;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background $dur-fast ease, color $dur-fast ease;
+
+  &:hover {
+    background: var(--hover);
+    color: var(--text-1);
+  }
+}
+.chipActive {
+  background: var(--accent-soft, rgba($brand-wechat, 0.12));
+  color: var(--primary-color);
+  font-weight: 500;
+  border-color: rgba($brand-wechat, 0.18);
+
+  &:hover {
+    background: var(--accent-soft, rgba($brand-wechat, 0.12));
+    color: var(--primary-color);
+  }
+}
+
+// ── 通用按钮 ─────────────────────────────────────────────────────
+.primaryBtn,
+.secondaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: $radius-sm;
+  font-size: 0.8125rem;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background $dur-fast ease, opacity $dur-fast ease, border-color $dur-fast ease;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+.primaryBtn {
+  border: 0;
+  background: var(--primary-color);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: var(--accent-hover, $brand-wechat-hover);
+  }
+}
+.secondaryBtn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-1);
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+.textBtn {
+  border: 0;
+  background: transparent;
+  color: var(--primary-color);
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: $radius-xs;
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+.iconBtn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  i {
+    font-size: 16px;
+  }
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text-1);
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+// ── 文本知识卡片 ─────────────────────────────────────────────────
+.cardList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.itemCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color $dur-fast ease, box-shadow $dur-fast ease;
+
+  &:hover {
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.05);
+  }
+}
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+.cardTitle {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.cardMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.cardContent {
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cardContentOpen {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.cardError {
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: $color-danger;
+  background: rgba($color-danger, 0.08);
+  border-radius: $radius-xs;
+  padding: 6px 10px;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+.cardFootLeft {
+  min-width: 0;
+}
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.cardBtn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background $dur-fast ease, color $dur-fast ease;
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text-1);
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+.cardBtnAccent {
+  color: var(--primary-color);
+
+  &:hover:not(:disabled) {
+    color: var(--primary-color);
+    background: var(--accent-soft, rgba($brand-wechat, 0.1));
+  }
+}
+.cardBtnDanger {
+  color: $color-danger;
+
+  &:hover:not(:disabled) {
+    color: $color-danger;
+    background: rgba($color-danger, 0.08);
+  }
+}
+
+// ── 状态徽章 ─────────────────────────────────────────────────────
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: $radius-pill;
+  font-size: 0.6875rem;
+  line-height: 1.55;
+  background: var(--hover);
+  color: var(--text-2);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.status_active,
+.status_ready {
+  background: rgba($color-success, 0.14);
+  color: $color-success;
+}
+.status_pending,
+.status_queued,
+.status_processing {
+  background: rgba($color-warning, 0.14);
+  color: $color-warning;
+}
+.status_failed,
+.status_deleted,
+.status_disabled {
+  background: rgba($color-danger, 0.12);
+  color: $color-danger;
+}
+.pillSpinner {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  display: inline-block;
+  animation: spin 0.9s linear infinite;
+}
+
+// ── 文档上传与列表 ───────────────────────────────────────────────
+.uploadRow {
+  display: flex;
+  align-items: stretch;
+  gap: $space-3;
+}
+.dropzone {
+  flex: 1;
+  min-width: 0;
+  border: 1px dashed var(--border-strong, rgba(0, 0, 0, 0.2));
+  border-radius: $radius-md;
+  background: var(--surface);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color $dur-fast ease, background $dur-fast ease;
+
+  &:hover {
+    border-color: var(--primary-color);
+    background: var(--accent-soft, rgba($brand-wechat, 0.04));
+  }
+}
+.dropzoneActive {
+  border-color: var(--primary-color);
+  background: var(--accent-soft, rgba($brand-wechat, 0.08));
+}
+.dropIcon {
+  width: 34px;
+  height: 34px;
+  color: var(--primary-color);
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+}
+.dropText {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.dropHint {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.hiddenInput {
+  display: none;
+}
+.docCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  transition: box-shadow $dur-fast ease;
+
+  &:hover {
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.05);
+  }
+}
+.fileBadge {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.filePdf {
+  background: rgba(229, 72, 77, 0.12);
+  color: #d93d43;
+}
+.fileDoc {
+  background: rgba(64, 119, 214, 0.12);
+  color: #3b6bc4;
+}
+.fileMd {
+  background: rgba(123, 97, 255, 0.12);
+  color: #6f5ae6;
+}
+.fileTxt {
+  background: rgba($brand-wechat, 0.12);
+  color: #079e50;
+}
+.docMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.docActions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.progressTrack {
+  height: 3px;
+  width: 100%;
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.progressBar {
+  display: block;
+  height: 100%;
+  width: 38%;
+  border-radius: $radius-pill;
+  background: var(--primary-color);
+  animation: progressSlide 1.25s ease-in-out infinite;
+}
+
+// ── 空态/加载态 ──────────────────────────────────────────────────
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 54px 16px;
+  border: 1px dashed var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  text-align: center;
+}
+.emptyIcon {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+
+  i {
+    font-size: 22px;
+  }
+}
+.emptyTitle {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.emptyDesc {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.6;
+  max-width: 420px;
+  margin-bottom: 4px;
+}
+.pageState {
+  flex: 1;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+.stateIcon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+
+  i {
+    font-size: 24px;
+  }
+}
+.stateTitle {
+  font-size: 0.875rem;
+  color: var(--text-1);
+  max-width: 420px;
+  text-align: center;
+  line-height: 1.6;
+}
+.stateActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.stateInline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 42px 0;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+.spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary-color);
+  animation: spin 0.8s linear infinite;
+  display: inline-block;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+// ── 变更历史时间线 ───────────────────────────────────────────────
+.historyHint {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+.timelineItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  position: relative;
+}
+.timelineDot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--tone-bg, var(--surface-2));
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+
+  span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--tone-color, var(--text-3));
+  }
+}
+.timelineCard {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.timelineHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.timelineTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.actionBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: $radius-pill;
+  background: var(--tone-bg, var(--surface-2));
+  color: var(--tone-color, var(--text-2));
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.timelineTitle {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.timelineTime {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+.timelineSummary {
+  font-size: 0.75rem;
+  color: var(--text-2);
+  line-height: 1.55;
+  word-break: break-word;
+}
+.timelineFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+}
+.timelineType {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+.tone_success {
+  --tone-color: #07a85a;
+  --tone-bg: rgba(7, 193, 96, 0.12);
+}
+.tone_info {
+  --tone-color: #576b95;
+  --tone-bg: rgba(87, 107, 149, 0.12);
+}
+.tone_warning {
+  --tone-color: #c98a12;
+  --tone-bg: rgba(201, 138, 18, 0.13);
+}
+.tone_danger {
+  --tone-color: #d93d43;
+  --tone-bg: rgba(217, 61, 67, 0.11);
+}
+
+.snapshot {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  word-break: break-word;
+}
+.snapshotCompare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.snapshotBlock {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.snapshotLabel {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+.snapshotTitle {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.snapshotText {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: $radius-xs;
+  background: var(--surface);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.snapshotGrid {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 4px 10px;
+  font-size: 0.75rem;
+  color: var(--text-1);
+}
+.snapshotKey {
+  color: var(--text-3);
+}
+.loadMoreWrap {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+}
+
+// ── 编辑抽屉 ─────────────────────────────────────────────────────
+.modalMask {
+  position: fixed;
+  inset: 0;
+  z-index: $z-modal;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  justify-content: flex-end;
+  animation: maskFade 0.16s ease-out;
+}
+.drawer {
+  width: 540px;
+  max-width: 100vw;
+  height: 100%;
+  background: var(--surface);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  animation: drawerIn 0.2s ease-out;
+}
+.drawerHead {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--divider);
+}
+.drawerTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.drawerSub {
+  margin-top: 3px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+.drawerBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fieldGrow {
+  flex: 1;
+  min-height: 0;
+}
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78125rem;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.fieldRequired {
+  color: $color-danger;
+  font-style: normal;
+}
+.fieldOptional {
+  color: var(--text-3);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 0.6875rem;
+}
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color $dur-fast ease, box-shadow $dur-fast ease;
+
+  &::placeholder {
+    color: var(--text-3);
+  }
+  &:focus {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 2px rgba($brand-wechat, 0.12);
+  }
+}
+.textarea {
+  min-height: 280px;
+  resize: vertical;
+  line-height: 1.65;
+}
+.fieldCount {
+  align-self: flex-end;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+.modalTip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+.modalTipIcon {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-style: normal;
+}
+.drawerFoot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--divider);
+  background: var(--surface);
+}
+.drawerFoot .primaryBtn,
+.drawerFoot .secondaryBtn {
+  min-width: 84px;
+  height: 36px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes progressSlide {
+  0% { transform: translateX(-100%); }
+  60% { transform: translateX(160%); }
+  100% { transform: translateX(260%); }
+}
+@keyframes maskFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes drawerIn {
+  from { transform: translateX(24px); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@include mobile {
+  .topbar {
+    padding: 0 12px;
+  }
+  .content {
+    padding: 14px 12px 28px;
+    gap: 12px;
+  }
+  .hero {
+    align-items: flex-start;
+  }
+  .heroBadge {
+    display: none;
+  }
+  .pageTitle {
+    font-size: 1.0625rem;
+    white-space: normal;
+  }
+  .statsRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .statCard {
+    padding: 11px 12px;
+  }
+  .statCardValue {
+    font-size: 1.125rem;
+  }
+  .toolbar {
+    gap: 8px;
+  }
+  .searchBox {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .filterChips {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    margin-right: 0;
+    padding-bottom: 2px;
+  }
+  .toolbar > .primaryBtn {
+    width: 100%;
+  }
+  .uploadRow {
+    flex-direction: column;
+  }
+  .docCard {
+    flex-wrap: wrap;
+  }
+  .docActions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .snapshotCompare {
+    grid-template-columns: 1fr;
+  }
+  .drawer {
+    width: 100%;
+  }
+  .drawerBody {
+    padding: 14px 14px 18px;
+  }
+  .textarea {
+    min-height: 220px;
+  }
+}
+
+// ── 知识库二级面板(左侧列表 + 右侧详情 + 对话) ─────────────────────
+.kbPage {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  background: var(--main-bg, #f5f5f5);
+  color: var(--text-1);
+}
+
+.kbSidebar {
+  width: 264px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-4 $space-3;
+  background: var(--surface);
+  border-right: 1px solid var(--divider);
+  overflow-y: auto;
+}
+
+.kbSidebarHead {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+
+  .primaryBtn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.kbSidebarTitle {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.kbSidebarSub {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.45;
+}
+
+.kbSidebarState {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-2;
+  padding: $space-5 $space-2;
+  text-align: center;
+}
+
+.kbList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kbItem {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: $radius-md;
+  padding: 10px 12px;
+  background: transparent;
+  color: var(--text-1);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background $dur-fast ease, border-color $dur-fast ease;
+
+  &:hover {
+    background: var(--hover);
+  }
+}
+
+.kbItemActive {
+  background: rgba($brand-wechat, 0.1);
+  border-color: rgba($brand-wechat, 0.35);
+}
+
+.kbItemName {
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kbItemDesc {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.kbItemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.kbMain {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .page {
+    background: transparent;
+    height: 100%;
+  }
+}
+
+.kbEmpty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-3;
+  padding: $space-8 $space-4;
+  text-align: center;
+}
+
+.kbTopbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 64px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: $space-3 $space-6;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+
+.kbTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  min-width: 0;
+}
+
+.kbTitleIcon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: $radius-md;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.12);
+  color: $brand-wechat;
+  font-size: 1.15rem;
+}
+
+.kbTitleText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kbTopbarActions {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-shrink: 0;
+}
+
+.kbDetailBody {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: $space-5 $space-6 $space-9;
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+  overflow-y: auto;
+}
+
+// ── 知识库对话子 tab ─────────────────────────────────────────────
+.chatScopeBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $space-2;
+}
+
+.chatScopeModes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: $radius-md;
+  background: var(--hover);
+}
+
+.chatScopeBtn {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.chatScopeBtnActive {
+  background: var(--surface);
+  color: var(--text-1);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.chatAgentSelect {
+  height: 34px;
+  min-width: 180px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+}
+
+.chatClearBtn {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text-1);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.chatHint {
+  margin-top: -4px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.chatMessages {
+  min-height: 260px;
+  max-height: 480px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-4;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+}
+
+.chatEmpty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: $space-4;
+}
+
+.chatEmptyIcon {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.12);
+  color: $brand-wechat;
+  font-size: 1.4rem;
+}
+
+.chatEmptyTitle {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.chatEmptyDesc {
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  max-width: 460px;
+  line-height: 1.55;
+}
+
+.chatExamples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.chatExampleBtn {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--main-bg);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: rgba($brand-wechat, 0.45);
+    color: var(--text-1);
+  }
+}
+
+.chatRow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.chatRowUser {
+  justify-content: flex-end;
+}
+
+.chatBubble {
+  max-width: min(78%, 680px);
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.chatBubbleUser {
+  background: $brand-wechat;
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.chatBubbleAssistant {
+  background: var(--main-bg);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.chatBubbleText {
+  white-space: pre-wrap;
+}
+
+.chatCitations {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--divider);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chatCitation {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.chatThinking {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.chatComposer {
+  display: flex;
+  align-items: flex-end;
+  gap: $space-2;
+}
+
+.chatInput {
+  flex: 1;
+  min-height: 44px;
+  max-height: 140px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  outline: none;
+
+  &:focus {
+    border-color: rgba($brand-wechat, 0.55);
+  }
+}
+
+// ── 移动端(≤768px):知识库列表收敛为顶部横向条,详情/对话在主区内部滚动,避免被底栏裁切 ──
+@media (max-width: 768px) {
+  .kbPage {
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .kbSidebar {
+    width: 100%;
+    flex-shrink: 0;
+    max-height: none;
+    padding: 10px 12px;
+    gap: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--divider);
+    overflow: visible;
+  }
+
+  .kbSidebarHead {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    .primaryBtn {
+      width: auto;
+      height: 32px;
+      padding: 0 10px;
+      font-size: 0.75rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+  }
+
+  .kbSidebarTitle {
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .kbSidebarSub {
+    display: none;
+  }
+
+  .kbList {
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .kbItem {
+    width: auto;
+    min-width: 148px;
+    max-width: 220px;
+    flex-shrink: 0;
+    padding: 8px 10px;
+    gap: 3px;
+  }
+
+  .kbItemName {
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .kbItemDesc {
+    display: none;
+  }
+
+  .kbItemMeta {
+    gap: 6px;
+    font-size: 0.625rem;
+  }
+
+  .kbSidebarState {
+    padding: 10px 8px;
+  }
+
+  .kbMain {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+
+    .page {
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+  }
+
+  .kbEmpty {
+    overflow-y: auto;
+    padding: $space-5 $space-4;
+  }
+
+  .kbDetailBody {
+    padding: $space-3 $space-3 20px;
+    gap: $space-3;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kbTopbar {
+    position: static;
+    min-height: 0;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .kbTitleWrap {
+    flex: 1;
+    gap: 8px;
+  }
+
+  .kbTitleIcon {
+    width: 32px;
+    height: 32px;
+    font-size: 1rem;
+  }
+
+  .kbTopbarActions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    .secondaryBtn {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 0.75rem;
+    }
+  }
+
+  // 子 tab 允许换行(窄屏 320px 也全部可见),避免「对话」被裁到屏幕外或藏在横向滚动里
+  .tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    row-gap: 0;
+  }
+
+  .tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 0 9px;
+    font-size: 0.8rem;
+    height: 36px;
+
+    &::after {
+      left: 9px;
+      right: 9px;
+    }
+  }
+
+  .panel {
+    gap: $space-2;
+  }
+
+  // 对话 tab:隐藏统计卡片,让对话面板填满主区、消息内部滚动、输入框常驻可见
+  .page[data-tab='chat'] {
+    .kbDetailBody {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .statsRow {
+      display: none;
+    }
+
+    .tabs {
+      flex-shrink: 0;
+    }
+
+    .panel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .chatScopeBar,
+    .chatHint,
+    .chatComposer {
+      flex-shrink: 0;
+    }
+
+    .chatMessages {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+    }
+
+    .chatClearBtn:disabled {
+      display: none;
+    }
+  }
+
+  .chatMessages {
+    min-height: 0;
+    padding: $space-3;
+  }
+
+  .chatBubble {
+    max-width: 90%;
+  }
+
+  .chatScopeBar {
+    gap: 6px;
+  }
+
+  .chatScopeModes {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .chatScopeBtn {
+    flex: 1 1 auto;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .chatAgentSelect {
+    flex: 1 1 100%;
+    min-width: 0;
+    height: 36px;
+  }
+
+  .chatComposer {
+    gap: 8px;
+
+    .primaryBtn {
+      height: 40px;
+      padding: 0 12px;
+      flex-shrink: 0;
+    }
+  }
+
+  // iOS 聚焦字号 <16px 会触发页面自动放大
+  .input,
+  .textarea,
+  .chatInput,
+  .chatAgentSelect {
+    font-size: 16px;
+  }
+
+  .chatInput {
+    min-height: 92px;
+    resize: none;
+  }
+}
+
+// ── 2026-12 布局与对话工作区优化 ────────────────────────────────────
+.kbSidebar {
+  width: 280px;
+  padding: 16px 12px;
+  gap: 12px;
+  background: linear-gradient(180deg, var(--surface), var(--surface-2, var(--surface)));
+}
+.kbSidebarHead {
+  gap: 12px;
+}
+.kbSidebarTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.kbSidebarBrandIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.13);
+  color: $brand-wechat;
+  font-size: 0.95rem;
+}
+.kbSidebarTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.kbSidebarSub {
+  margin-top: 1px;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kbNewBtn {
+  width: 100%;
+  height: 36px;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+}
+.kbNewBtn i {
+  font-size: 0.75rem;
+}
+.kbList {
+  gap: 4px;
+}
+.kbItem {
+  position: relative;
+  padding: 10px 12px;
+  gap: 5px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.kbItem:hover {
+  background: var(--hover);
+}
+.kbItemActive {
+  background: rgba($brand-wechat, 0.09);
+  border-color: rgba($brand-wechat, 0.28);
+}
+.kbItemActive::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: $brand-wechat;
+}
+.kbItemTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.kbItemIcon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hover);
+  color: var(--text-3);
+  font-size: 0.78rem;
+  transition: background $dur-fast ease, color $dur-fast ease;
+}
+.kbItemActive .kbItemIcon {
+  background: rgba($brand-wechat, 0.16);
+  color: $brand-wechat;
+}
+.kbItemName {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8438rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.kbItemDesc {
+  padding-left: 34px;
+  font-size: 0.7188rem;
+  color: var(--text-3);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kbItemMeta {
+  padding-left: 34px;
+  gap: 6px;
+  font-size: 0.6563rem;
+  color: var(--text-3);
+}
+.kbTopbarActions {
+  gap: 4px;
+}
+.topbarGhostBtn {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.78125rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background $dur-fast ease, color $dur-fast ease, border-color $dur-fast ease;
+}
+.topbarGhostBtn i {
+  font-size: 0.8125rem;
+}
+.topbarGhostBtn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-1);
+  border-color: var(--border);
+}
+.topbarGhostBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.topbarDangerBtn:hover:not(:disabled) {
+  background: rgba($color-danger, 0.08);
+  border-color: rgba($color-danger, 0.25);
+  color: $color-danger;
+}
+
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  margin-top: 0;
+}
+.tab {
+  height: 34px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+  white-space: nowrap;
+  transition: background $dur-fast ease, color $dur-fast ease;
+}
+.tab i {
+  font-size: 0.8125rem;
+  opacity: 0.7;
+}
+.tab::after {
+  display: none;
+}
+.tab:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.tabActive {
+  background: rgba($brand-wechat, 0.12);
+  color: var(--primary-color);
+  font-weight: 600;
+}
+.tabActive i {
+  opacity: 1;
+}
+.tabCount {
+  background: var(--hover);
+  color: var(--text-3);
+}
+.tabActive .tabCount {
+  background: rgba($brand-wechat, 0.18);
+  color: var(--primary-color);
+}
+
+.page[data-tab='chat'] .statsRow {
+  display: none;
+}
+.page[data-tab='chat'] .kbDetailBody {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.chatShellWrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chatShellHidden {
+  display: none !important;
+}
+.chatWorkspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.04);
+}
+.chatHeader {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--divider);
+  background: linear-gradient(180deg, rgba($brand-wechat, 0.045), transparent), var(--surface);
+}
+.chatHeaderTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.chatHeaderIcon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.13);
+  color: $brand-wechat;
+  font-size: 1rem;
+}
+.chatHeaderText {
+  min-width: 0;
+}
+.chatHeaderTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.35;
+}
+.chatHeaderSub {
+  margin-top: 1px;
+  font-size: 0.71875rem;
+  color: var(--text-3);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.chatHeaderTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.chatScopeModes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.chatScopeBtn {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background $dur-fast ease, color $dur-fast ease, box-shadow $dur-fast ease;
+}
+.chatScopeBtn i {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+.chatScopeBtnActive {
+  background: var(--surface);
+  color: var(--primary-color);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+.chatScopeBtnActive i {
+  opacity: 1;
+}
+.chatScopeBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.chatAgentSelect {
+  height: 34px;
+  min-width: 170px;
+  max-width: 240px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.78125rem;
+}
+.chatClearBtn {
+  height: 32px;
+  padding: 0 9px;
+  gap: 4px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  margin-left: 0;
+}
+.chatClearBtn i {
+  font-size: 0.78rem;
+}
+.chatClearBtn:hover:not(:disabled) {
+  background: rgba($color-danger, 0.07);
+  color: $color-danger;
+}
+.chatMessages {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+.chatRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+.chatRowUser {
+  justify-content: flex-end;
+}
+.chatAvatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+}
+.chatAvatarAssistant {
+  background: rgba($brand-wechat, 0.12);
+  color: $brand-wechat;
+  border: 1px solid rgba($brand-wechat, 0.18);
+}
+.chatAvatarUser {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.chatMessageCol {
+  min-width: 0;
+  max-width: min(78%, 760px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chatRow:not(.chatRowUser) .chatMessageCol {
+  width: min(calc(100% - 40px), 760px);
+  max-width: 100%;
+}
+.chatRowUser .chatMessageCol {
+  align-items: flex-end;
+}
+.chatBubble {
+  max-width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  word-break: break-word;
+}
+.chatBubbleUser {
+  background: $brand-wechat;
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.chatBubbleAssistant {
+  background: var(--main-bg);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-top-left-radius: 4px;
+}
+.chatBubbleText {
+  white-space: pre-wrap;
+}
+.chatSources {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chatSourcesTitle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.71875rem;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.chatSourcesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.chatSourceCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.chatSourceIndex {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.12);
+  color: var(--primary-color);
+  font-size: 0.6563rem;
+  font-weight: 600;
+  margin-top: 1px;
+}
+.chatSourceBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chatSourceTitle {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chatSourceKb {
+  font-size: 0.6563rem;
+  color: var(--text-3);
+}
+.chatSourceExcerpt {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chatMessageActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chatActionBtn {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 0.71875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.chatActionBtn:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.chatThinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+.chatTypingDots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.chatTypingDots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: $brand-wechat;
+  opacity: 0.35;
+  animation: chatDot 1.2s infinite ease-in-out;
+}
+.chatTypingDots i:nth-child(2) { animation-delay: 0.15s; }
+.chatTypingDots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes chatDot {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+.chatEmpty {
+  margin: auto;
+  width: 100%;
+  max-width: 680px;
+  padding: 24px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  text-align: center;
+}
+.chatHero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.chatHeroIcon {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba($brand-wechat, 0.18), rgba($brand-wechat, 0.05));
+  color: $brand-wechat;
+  font-size: 1.5rem;
+  margin-bottom: 2px;
+}
+.chatEmptyTitle {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.chatEmptyDesc {
+  margin: 0;
+  max-width: 480px;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  line-height: 1.65;
+}
+.chatSuggestions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.chatSuggestionCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--main-bg);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: border-color $dur-fast ease, background $dur-fast ease, box-shadow $dur-fast ease, transform $dur-fast ease;
+}
+.chatSuggestionCard:hover:not(:disabled) {
+  border-color: rgba($brand-wechat, 0.42);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  transform: translateY(-1px);
+}
+.chatSuggestionCard:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.chatSuggestionIcon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.1);
+  color: $brand-wechat;
+  font-size: 0.85rem;
+}
+.chatSuggestionText {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.chatSuggestionArrow {
+  color: var(--text-3);
+  font-size: 0.72rem;
+}
+.chatEmptyTips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  font-size: 0.71875rem;
+  color: var(--text-3);
+}
+.chatEmptyTips span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.chatEmptyTips i {
+  color: $brand-wechat;
+}
+.chatComposerWrap {
+  flex-shrink: 0;
+  padding: 12px 16px 10px;
+  border-top: 1px solid var(--divider);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chatComposer {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--main-bg);
+  transition: border-color $dur-fast ease, background $dur-fast ease, box-shadow $dur-fast ease;
+}
+.chatComposer:focus-within {
+  border-color: rgba($brand-wechat, 0.55);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px rgba($brand-wechat, 0.08);
+}
+.chatInput {
+  flex: 1;
+  min-height: 24px;
+  max-height: 160px;
+  resize: none;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  font-family: inherit;
+  outline: none;
+}
+.chatInput::placeholder {
+  color: var(--text-3);
+}
+.chatSendBtn {
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: $brand-wechat;
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity $dur-fast ease, transform $dur-fast ease;
+}
+.chatSendBtn:hover:not(:disabled) { opacity: 0.92; }
+.chatSendBtn:active:not(:disabled) { transform: scale(0.98); }
+.chatSendBtn:disabled { opacity: 0.42; cursor: not-allowed; }
+.chatComposerFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+.chatCharCount,
+.chatCharDanger { font-variant-numeric: tabular-nums; }
+.chatCharDanger { color: $color-danger; font-weight: 600; }
+
+// ── 移动端覆盖(新知识库布局与对话工作区) ───────────────────────────
+@media (max-width: 768px) {
+  .kbSidebar {
+    width: 100%;
+    padding: 10px 12px;
+    gap: 8px;
+    background: var(--surface);
+    flex-shrink: 0;
+    max-height: none;
+  }
+  .kbSidebarHead {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .kbSidebarTitleRow {
+    gap: 8px;
+  }
+  .kbSidebarBrandIcon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+  }
+  .kbSidebarTitle {
+    font-size: 0.9375rem;
+  }
+  .kbSidebarSub {
+    display: none;
+  }
+  .kbNewBtn {
+    width: auto;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .kbList {
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .kbList::-webkit-scrollbar {
+    display: none;
+  }
+  .kbItem {
+    width: auto;
+    min-width: 140px;
+    max-width: 210px;
+    flex-shrink: 0;
+    padding: 8px 10px;
+    gap: 3px;
+  }
+  .kbItemActive::before {
+    top: 8px;
+    bottom: 8px;
+  }
+  .kbItemIcon {
+    width: 22px;
+    height: 22px;
+    font-size: 0.68rem;
+  }
+  .kbItemTop {
+    gap: 6px;
+  }
+  .kbItemName {
+    font-size: 0.78125rem;
+    white-space: nowrap;
+  }
+  .kbItemDesc {
+    display: none;
+  }
+  .kbItemMeta {
+    padding-left: 28px;
+    gap: 5px;
+    font-size: 0.5938rem;
+  }
+  .kbTopbarActions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .topbarGhostBtn {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 0.75rem;
+  }
+  .tabs {
+    width: 100%;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 2px;
+    padding: 3px;
+  }
+  .tab {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 0.75rem;
+    gap: 4px;
+  }
+  .tab i {
+    display: none;
+  }
+  .page[data-tab='chat'] .kbDetailBody {
+    padding: 8px 12px 12px;
+    gap: 8px;
+  }
+  .chatWorkspace {
+    border-radius: 14px;
+  }
+  .chatHeader {
+    align-items: flex-start;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .chatHeaderIcon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 0.9rem;
+  }
+  .chatHeaderTitle {
+    font-size: 0.8125rem;
+  }
+  .chatHeaderSub {
+    font-size: 0.68rem;
+  }
+  .chatHeaderTools {
+    width: 100%;
+    gap: 6px;
+  }
+  .chatScopeModes {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .chatScopeBtn {
+    flex: 1 1 auto;
+    justify-content: center;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+    gap: 4px;
+  }
+  .chatAgentSelect {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 36px;
+    font-size: 16px;
+  }
+  .chatClearBtn {
+    margin-left: auto;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 0.7rem;
+  }
+  .chatMessages {
+    padding: 14px 12px;
+    gap: 16px;
+  }
+  .chatAvatar {
+    width: 26px;
+    height: 26px;
+    font-size: 0.78rem;
+  }
+  .chatMessageCol {
+    max-width: calc(100% - 36px);
+  }
+  .chatBubble {
+    font-size: 0.84375rem;
+    padding: 9px 12px;
+    line-height: 1.65;
+  }
+  .chatSourcesGrid {
+    grid-template-columns: 1fr;
+  }
+  .chatEmpty {
+    margin: 0;
+    padding: 8px 0 4px;
+    gap: 14px;
+  }
+  .chatHeroIcon {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    font-size: 1.25rem;
+  }
+  .chatEmptyTitle {
+    font-size: 1.05rem;
+  }
+  .chatEmptyDesc {
+    font-size: 0.78125rem;
+  }
+  .chatSuggestions {
+    grid-template-columns: 1fr;
+  }
+  .chatSuggestionCard {
+    padding: 10px 12px;
+  }
+  .chatEmptyTips {
+    gap: 6px 10px;
+    font-size: 0.68rem;
+  }
+  .chatComposerWrap {
+    padding: 8px 10px;
+  }
+  .chatComposer {
+    padding: 6px 6px 6px 12px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+  .chatInput {
+    font-size: 16px;
+    min-height: 24px;
+    max-height: 120px;
+    padding: 6px 0;
+  }
+  .chatSendBtn {
+    height: 36px;
+    padding: 0 10px;
+  }
+  .chatSendBtn span {
+    display: none;
+  }
+  .chatComposerFoot {
+    font-size: 0.625rem;
+  }
+}
+
+// ── 左侧竖向选项 + 右侧功能页 ──────────────────────────────────────
+.detailWorkspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.detailWorkspace .tabs {
+  flex-direction: column;
+  align-items: stretch;
+  width: 150px;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 6px;
+  margin-top: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+}
+.detailWorkspace .tab {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  justify-content: flex-start;
+  gap: 8px;
+  border-radius: 8px;
+}
+.detailWorkspace .tabCount {
+  margin-left: auto;
+}
+.detailContent {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.page[data-tab='chat'] .detailWorkspace {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.page[data-tab='chat'] .detailContent {
+  flex: 1;
+  min-height: 0;
+}
+@media (max-width: 768px) {
+  .detailWorkspace {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .detailWorkspace .tabs {
+    flex-direction: row;
+    width: 100%;
+    flex-wrap: wrap;
+    position: static;
+    padding: 3px;
+  }
+  .detailWorkspace .tab {
+    width: auto;
+    height: 32px;
+    padding: 0 8px;
+    justify-content: center;
+    gap: 4px;
+  }
+  .detailWorkspace .tabCount {
+    margin-left: 0;
+  }
+}
+
+// ── 统计卡片移入右侧内容列，与左侧选项容器左右并列 ───────────────
+.detailWorkspace { flex: 0 0 auto; align-items: flex-start; }
+.detailRight { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.detailContent { flex: 0 0 auto; }
+.page[data-tab='chat'] .detailWorkspace { flex: 1; min-height: 0; align-items: flex-start; }
+.page[data-tab='chat'] .detailRight { flex: 1; min-height: 0; }
+.page[data-tab='chat'] .detailContent { flex: 1; min-height: 0; }
+@media (max-width: 768px) {
+  .detailWorkspace { flex: 0 0 auto; align-items: stretch; }
+  .detailRight { flex: 0 0 auto; width: 100%; gap: 10px; }
+  .page[data-tab='chat'] .detailWorkspace { flex: 1; min-height: 0; align-items: stretch; }
+  .page[data-tab='chat'] .detailRight { flex: 1; min-height: 0; }
+  .page[data-tab='chat'] .detailContent { flex: 1; min-height: 0; }
+}
+.page[data-tab='chat'] .detailRight { align-self: stretch; }
+
+// ── 移动端 UI/UX 优化(仅 ≤768px 生效,桌面端保持不变) ──────────────
+@media (max-width: 768px) {
+  .kbSidebar { padding: 8px 12px 7px; gap: 6px; }
+  .kbSidebarHead { gap: 8px; }
+  .kbSidebarTitleRow { gap: 6px; }
+  .kbSidebarBrandIcon { width: 24px; height: 24px; border-radius: 7px; font-size: 0.72rem; }
+  .kbSidebarTitle { font-size: 0.875rem; }
+  .kbNewBtn { height: 30px; padding: 0 10px; font-size: 0.72rem; border-radius: 8px; }
+  .kbList { gap: 6px; padding-bottom: 0; }
+  .kbItem { min-width: 132px; max-width: 190px; padding: 7px 9px; border-radius: 12px; }
+  .kbItemIcon { width: 20px; height: 20px; font-size: 0.62rem; border-radius: 6px; }
+  .kbItemTop { gap: 6px; }
+  .kbItemName { font-size: 0.75rem; }
+  .kbItemMeta { padding-left: 26px; gap: 5px; font-size: 0.57rem; }
+
+  .kbDetailBody { padding: 10px 12px 20px; gap: 9px; }
+  .kbTopbar { padding: 9px 12px; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .kbTitleWrap { flex: 1; min-width: 0; gap: 8px; }
+  .kbTitleIcon { width: 28px; height: 28px; border-radius: 8px; font-size: 0.85rem; }
+  .kbTitleText { min-width: 0; flex: 1; }
+  .pageTitle { font-size: 0.9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pageDesc { font-size: 0.7rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kbTopbarActions { width: auto; flex-shrink: 0; flex-wrap: nowrap; gap: 2px; }
+  .topbarGhostBtn { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 8px; }
+  .topbarGhostBtn span { display: none; }
+  .topbarGhostBtn i { font-size: 0.95rem; }
+
+  .detailWorkspace { gap: 8px; }
+  .detailWorkspace .tabs { padding: 3px; gap: 2px; border-radius: 10px; }
+  .detailWorkspace .tab { height: 32px; padding: 0 8px; font-size: 0.75rem; border-radius: 7px; }
+  .detailWorkspace .tabCount { height: 16px; min-width: 16px; line-height: 16px; font-size: 0.625rem; }
+
+  .toolbar { gap: 8px; align-items: center; }
+  .searchBox { flex: 1 1 100%; height: 38px; }
+  .searchBox input { font-size: 16px; }
+  .filterChips { flex: 1; min-width: 0; overflow-x: auto; flex-wrap: nowrap; gap: 6px; padding-bottom: 2px; scrollbar-width: none; }
+  .filterChips::-webkit-scrollbar { display: none; }
+  .chip { height: 30px; padding: 0 10px; font-size: 0.75rem; flex-shrink: 0; }
+  .toolbar > .primaryBtn { width: auto; height: 32px; padding: 0 10px; font-size: 0.75rem; flex-shrink: 0; gap: 4px; border-radius: 9px; }
+  .toolbar > .primaryBtn i { font-size: 0.7rem; }
+
+  .cardList { gap: 10px; }
+  .itemCard { padding: 12px; gap: 7px; border-radius: 12px; }
+  .cardHead { gap: 6px; }
+  .cardMeta { width: 100%; gap: 8px; font-size: 0.65rem; }
+  .cardTitle { font-size: 0.84375rem; }
+  .cardContent { font-size: 0.8125rem; line-height: 1.6; }
+  .cardFoot { padding-top: 4px; }
+  .cardActions { gap: 2px; }
+  .cardBtn { height: 34px; padding: 0 12px; font-size: 0.78rem; border-radius: 8px; }
+
+  .uploadRow { gap: 0; }
+  .dropzone { padding: 16px 12px; border-radius: 12px; }
+  .docCard { padding: 12px; gap: 8px; }
+  .docActions { gap: 2px; }
+
+  .chatHeader { padding: 9px 12px; gap: 7px; }
+  .chatHeaderIcon { width: 28px; height: 28px; border-radius: 8px; font-size: 0.86rem; }
+  .chatHeaderTitle { font-size: 0.8125rem; }
+  .chatHeaderSub { font-size: 0.66rem; -webkit-line-clamp: 1; }
+  .chatHeaderTools { gap: 6px; }
+  .chatScopeBtn { height: 32px; }
+  .chatMessages { padding: 12px; gap: 14px; }
+  .chatComposerWrap { padding: 8px 10px; }
+}

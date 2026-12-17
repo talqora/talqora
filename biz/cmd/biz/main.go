@@ -113,6 +113,15 @@ func run(logger *slog.Logger) error {
 	service.SetRingTimeout(cfg.RingTimeout)
 	// token 计费单价装配(agent-server 上报的 tokens 按此折价)
 	service.SetTokenPricing(cfg.Billing.PromptPricePer1K, cfg.Billing.CompletionPricePer1K)
+	// Agent 深度融合:事件派发器装配(cfg.Agent.URL 为空则整体关闭)+ 后台推送 worker。
+	// pusherCtx 随进程退出取消,worker 立即停止(见优雅关闭段)。
+	service.SetAgentServer(cfg.Agent.URL, cfg.Agent.Token)
+	pusherCtx, stopPusher := context.WithCancel(ctx)
+	service.StartAgentEventPusher(pusherCtx, 2, logger)
+	defer stopPusher()
+	if cfg.Agent.URL != "" {
+		logger.Info("agent-server 事件通道已启用", "url", cfg.Agent.URL)
+	}
 	// 管理员账号 seed(env:ADMIN_USERNAME/ADMIN_PASSWORD,来自 GitHub Secrets;
 	// 未配置时管理端登录不可用,不影响其它功能)
 	if err := service.SeedAdminAccount(ctx, cfg.AdminUsername, cfg.AdminPassword); err != nil {

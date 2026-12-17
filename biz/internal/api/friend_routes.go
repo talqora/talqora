@@ -98,7 +98,10 @@ func handleSearchUser(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "查询用户信息失败"})
 		return
 	}
-	info := gin.H{"id": u.ID, "avatar": u.Avatar, "username": u.Username, "gender": u.Gender}
+	info := gin.H{
+		"id": u.ID, "avatar": u.Avatar, "username": u.Username,
+		"nickname": u.Nickname, "bio": u.Bio, "gender": u.Gender,
+	}
 	if isFriend {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,

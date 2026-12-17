@@ -60,6 +60,7 @@ func NewRouter(cfg *config.Config, logger *slog.Logger) *gin.Engine {
 	mountRumRoutes(r)                // /api/rum
 	mountAdminRoutes(r, cfg)         // /api/admin/* + /api/internal/billing/*
 	mountOAuthRoutes(r, cfg, logger) // /.well-known/* + /oauth/*
+	mountAgentRoutes(r, cfg)         // /api/internal/agent: agent-server 内部端点(Agent 身份/事件/群内读写)
 
 	// 错误处理(注册在所有路由之后)
 	r.Use(errorHandler())

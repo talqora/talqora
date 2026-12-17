@@ -1,0 +1,188 @@
+// 统一确认弹窗：与 createGroupModal / addMembersModal 同一套弹窗视觉语言。
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: $z-modal;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $space-4;
+  background: rgba(0, 0, 0, 0.42);
+  animation: maskFade 0.16s ease-out;
+}
+
+.panel {
+  position: relative;
+  width: 360px;
+  max-width: 100%;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--popover-shadow);
+  padding: 22px 22px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: panelIn 0.18s ease-out;
+}
+
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: $radius-xs;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background $dur-fast ease, color $dur-fast ease;
+
+  i {
+    font-size: 15px;
+  }
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text-1);
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.body {
+  display: flex;
+  align-items: flex-start;
+  gap: $space-3;
+  padding-right: 14px;
+}
+
+.iconWrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.iconInfo {
+  background: rgba($color-warning, 0.14);
+  color: $color-warning;
+}
+.iconDanger {
+  background: rgba($color-danger, 0.12);
+  color: $color-danger;
+}
+.icon {
+  width: 21px;
+  height: 21px;
+}
+
+.text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 1px;
+}
+.title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-1);
+  word-break: break-word;
+}
+.desc {
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: var(--text-2);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: $space-2;
+}
+.cancel,
+.confirm {
+  min-width: 72px;
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: $radius-xs;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background $dur-fast ease, opacity $dur-fast ease;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+.cancel {
+  background: var(--surface-2);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+.confirm {
+  background: var(--primary-color);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+}
+.confirmDanger {
+  background: $color-danger;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+}
+
+@keyframes maskFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes panelIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@include mobile {
+  .mask {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .panel {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 14px 14px 0 0;
+    padding: 20px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+    animation: sheetIn 0.2s ease-out;
+  }
+  .footer {
+    .cancel,
+    .confirm {
+      flex: 1;
+      height: 38px;
+    }
+  }
+}
+
+@keyframes sheetIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}

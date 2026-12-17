@@ -118,7 +118,7 @@ export function createMessageHandler(
   };
 }
 
-export default function useGlobalMessageListener() {
+export default function useGlobalMessageListener(ready = true) {
     const userId = useSelector((state: RootState) => state.user.id);
     // 会话基线引用:createMessageHandler 用它判断"会话是否已存在",
     // 曾是永远为空的常量 {},导致每条消息都走一次 searchUser 兜底。这里跟随 store 同步。
@@ -143,9 +143,10 @@ export default function useGlobalMessageListener() {
 
     // 首次启动应用先从后端获取会话列表和全局消息存到本地(与回前台 resync 共用同一函数)
     useEffect(() => {
+      if (!ready || userId <= 0) return;
       void refreshChatBaseline(userId, dispatch, baselineRefs());
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [ready, userId]);
 
     // store 里的会话表变化时同步到 ref(handler 闭包通过同一个 ref 对象读最新值)
     useEffect(() => {
@@ -154,6 +155,7 @@ export default function useGlobalMessageListener() {
     }, [globalConversations]);
 
     useEffect(() => {
+       if (!ready || userId <= 0) return;
        // 连接 gateway(原生 WS /ws;网关无房间概念,身份由 JWT 派生,无需 join)
        wsClient.connect('/ws');
        // 新消息处理函数(seq 幂等 + redux 更新 + 提示音)
@@ -203,5 +205,5 @@ export default function useGlobalMessageListener() {
           wsClient.disconnect(); // 断开 ws 连接
        };
 
-  }, [userId, dispatch, baselineRefs]);
+  }, [ready, userId, dispatch, baselineRefs]);
 }

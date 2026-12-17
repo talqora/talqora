@@ -13,23 +13,31 @@ import (
 // .well-known/openid-configuration、jwks.json + /oauth 下 6 个端点。
 // 密钥装载/seed client 在 main 启动时完成(fail-fast),此处只挂端点。
 func mountOAuthRoutes(r *gin.Engine, cfg *config.Config, logger *slog.Logger) {
+	env, ok := loadOAuthEnv(cfg, logger)
+	if !ok {
+		return
+	}
+	oauth.Mount(r, env, AuthenticateToken())
+	logger.Info("OAuth IdP 已挂载", "issuer", env.Issuer.Issuer, "active_kid", env.Store.Active.Kid)
+}
+
+// loadOAuthEnv 装载密钥库与 issuer 配置;失败时记录日志并返回 ok=false(端点整体不挂载)。
+func loadOAuthEnv(cfg *config.Config, logger *slog.Logger) (*oauth.HandlerEnv, bool) {
 	keyOpts, err := oauth.ReadKeyOptionsFromEnv()
 	if err != nil {
 		logger.Error("OAuth 密钥配置缺失,IdP 端点不挂载", "err", err)
-		return
+		return nil, false
 	}
 	store, err := oauth.LoadKeyStore(keyOpts)
 	if err != nil {
 		logger.Error("OAuth 密钥装载失败,IdP 端点不挂载", "err", err)
-		return
+		return nil, false
 	}
-	env := &oauth.HandlerEnv{
+	return &oauth.HandlerEnv{
 		Store:      store,
 		Issuer:     oauth.ReadIssuerConfigFromEnv(cfg.OAuth.IssuerBaseURL, cfg.OAuth.ATTtlSec, cfg.OAuth.RTTtlSec, cfg.OAuth.IDTtlSec),
 		CodeTTLSec: cfg.OAuth.CodeTTLSec,
 		LoginPath:  "/login",
 		JWTSecret:  cfg.JWTSecret,
-	}
-	oauth.Mount(r, env, AuthenticateToken())
-	logger.Info("OAuth IdP 已挂载", "issuer", env.Issuer.Issuer, "active_kid", store.Active.Kid)
+	}, true
 }

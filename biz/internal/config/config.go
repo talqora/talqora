@@ -50,6 +50,13 @@ type BillingConfig struct {
 	CompletionPricePer1K float64
 }
 
+// AgentServerConfig Agent 深度融合:biz → agent-server 的事件推送通道。
+// URL 为空表示事件派发整体关闭(webhook 风暴/排障时可整体降级)。
+type AgentServerConfig struct {
+	URL   string // 形如 http://localhost:3101,不带尾部斜杠
+	Token string // 与 agent-server 共享的内部令牌(X-Agent-Token)
+}
+
 type Config struct {
 	Port                string
 	IsProduction        bool
@@ -74,6 +81,7 @@ type Config struct {
 	AdminUsername       string
 	AdminPassword       string
 	Billing             BillingConfig
+	Agent               AgentServerConfig
 }
 
 // Load 装载全部配置。JWT_SECRET 缺失 fail-fast(与 gateway 同语义)。
@@ -149,6 +157,11 @@ func Load() (*Config, error) {
 			InternalToken:        envOr("BILLING_INTERNAL_TOKEN", "dev-billing-token"),
 			PromptPricePer1K:     envFloat("TOKEN_PRICE_PROMPT_PER_1K", 0.001),
 			CompletionPricePer1K: envFloat("TOKEN_PRICE_COMPLETION_PER_1K", 0.002),
+		},
+		// 默认关闭:未配置 AGENT_SERVER_URL 时事件派发整体不生效。
+		Agent: AgentServerConfig{
+			URL:   strings.TrimRight(os.Getenv("AGENT_SERVER_URL"), "/"),
+			Token: os.Getenv("AGENT_SERVER_TOKEN"),
 		},
 	}
 

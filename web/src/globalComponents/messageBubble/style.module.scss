@@ -22,6 +22,8 @@
 .bubbleSelf {
   background: var(--bubble-self);
   color: var(--bubble-self-text);
+  // @ 提及高亮配色：仅高亮文本，无背景覆盖；绿底气泡用高对比蓝字
+  --mention-color: #0b4f9c;
   &::after {
     right: -10px;
     border-left-color: var(--bubble-self);
@@ -32,8 +34,17 @@
 .bubbleOther {
   background: var(--bubble-other);
   color: var(--bubble-other-text);
+  // @ 提及高亮配色：白底/深底气泡用微信蓝灰或亮蓝，仅文本高亮
+  --mention-color: #576b95;
   &::after {
     left: -10px;
     border-right-color: var(--bubble-other);
   }
+}
+
+:global(:root[data-theme='dark']) .bubbleSelf {
+  --mention-color: #062f6b;
+}
+:global(:root[data-theme='dark']) .bubbleOther {
+  --mention-color: #8ab4ff;
 }

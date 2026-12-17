@@ -90,6 +90,8 @@ func PersistAndBroadcastMessage(ctx context.Context, input PersistMessageInput) 
 			"serverMsgId":    res.Message.ID,
 		})
 	}
+	// Agent 深度融合:机器发消息(官方账号/群助手)也走同一条事件派发判定。
+	DispatchAgentEvents(ctx, res.Message, mentioned, participants)
 	return res, nil
 }
 

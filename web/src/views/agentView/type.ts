@@ -1,58 +1,48 @@
-// agent 契约类型来自 agent-server 发布的类型包(权威是 agent-server 的 proto,本端只消费)。
-// 不再从 our-chat 本地 gen 引入——agent 域已从本仓 proto 移除,统一由 agent-server 维护。
-import type { Citation, RunEvent } from '@talqora/agent-contracts';
+// Agent 面板契约类型(与 agent-server /api/agents 接口对齐)。
+//
+// 旧的单助手契约(文档库/对话/主动中心/记忆/聊天索引)已随旧面板整体删除;
+// 现在面板只管理「我的 Agent」:基础信息 + 要求(instructions) + 知识(文本条目/文档)。
 
-export type {
-  AgentUser,
-  AgentDocument,
-  UploadDocResp,
-  Citation,
-  AgentMessage,
-  AgentConversation,
-  AgentRunDetail,
-  RunEvent,
-  RunEventRow,
-  AgentRun,
-  ChatDoneEvent,
-  UnifiedChatReq,
-  ChatRunCreatedEvent,
-} from '@talqora/agent-contracts';
+export interface AgentUser {
+  id: number;
+  username: string;
+  displayName: string;
+  roleCode?: string;
+}
 
-export type DocStatus =
-  | 'uploaded'
-  | 'parsing'
-  | 'chunking'
-  | 'embedding'
-  | 'ready'
-  | 'failed';
+export type AgentStatus = 'active' | 'pending' | 'disabled' | 'deleted';
 
-export type MessageRole = 'user' | 'assistant' | 'system';
+export interface Agent {
+  id: number;
+  name: string;
+  avatar?: string | null;
+  description?: string | null;
+  instructions: string;
+  bizUserId?: number | null;
+  status: AgentStatus;
+  knowledgeBaseCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
-export type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
+export interface AgentKnowledgeBaseGrant {
+  kbId: number;
+  name: string;
+  description: string;
+  permission: 'query' | string;
+  updatedAt: string;
+}
 
-// 统一入口 /api/chat 的 SSE 事件(前端归一形状):
-//   token        — fast path 逐字(直答)
-//   done         — fast path 完成(messageId + 引用)
-//   run_created  — agent path 首帧(告知 runId)
-//   run_event    — agent path 的 run 事件(tool_called/tool_result/final_answer/
-//                  run_completed/run_failed…),evt.data 是整条 run_event 行
-//   error        — 出错收尾
-export type UnifiedChatEvent =
-  | { type: 'token'; value: string }
-  | { type: 'done'; messageId: number; citations: Citation[] }
-  | { type: 'run_created'; runId: string }
-  | { type: 'run_event'; evt: RunEvent }
-  | { type: 'error'; message: string };
+export interface CreateAgentInput {
+  name: string;
+  avatar?: string;
+  description?: string;
+  instructions?: string;
+}
 
-// Run 事件类型(SSE event 名):run 生命周期 + agent 工具调用 + 摄取步骤
-export type RunEventType =
-  | 'run_started'
-  | 'run_completed'
-  | 'run_failed'
-  | 'progress'
-  | 'tool_called'
-  | 'tool_result'
-  | 'final_answer'
-  | 'ingestion_parsed'
-  | 'ingestion_chunked'
-  | 'ingestion_embedded';
+export interface UpdateAgentInput {
+  name?: string;
+  avatar?: string;
+  description?: string;
+  instructions?: string;
+}

@@ -373,10 +373,13 @@ sequenceDiagram
 
 | 能力 | 前端入口 | 后端执行 | 治理点 |
 |---|---|---|---|
-| RAG 知识库 | `agentView` 统一对话 | 摄取/检索/流式生成，引用回传 | 检索按用户过滤；调用前后各一次计费钩子 |
+| RAG 知识库 / 用户自建 Agent | `agentView`（我的 Agent 面板） | 面板 CRUD + 知识库（文本/文档 RAG）；邀请进群后仅结构化 @ 触发群内应答，不做主动行为 | 属主校验；知识按 `agent_id` 隔离；biz 侧 bot 身份 + `group_members` 群成员鉴权；LLM 计费归 Agent 所有者 |
 | H5 小游戏 | `gameView` 生成与试玩 | 入队生成、SSE 进度、iframe 试玩 | 产物按属主校验；分享令牌免登录但限流、可撤销 |
 | 用量治理 | 管理员面板 | 按用户日聚合 token 成本 | 每日限额以 0 表示不限额，超限返回 402 |
+| Agent 评测 | 管理员面板 `/admin/evals` | 内置 30 例质量基准 + 真实 Agent 回归；规则/检索/LLM 裁判量化指标、分类表现、历史运行与逐题证据 | 管理员会话鉴权；biz 带 `X-Agent-Token` 代理 agent-server；评测不占用户额度；无新增必填 Secret（详见 agent-server `docs/技术方案/19-Agent效果评测平台实施记录与验收.md`） |
 | 反代 | 同源 `/agent/` `/game/` | nginx 剥前缀、`proxy_buffering off`、长读超时 | 指标端点不对公网暴露，监控直连容器 |
+
+> 上图是历史「统一对话 + game SSE」链路示意；当前用户自建 Agent 已改为面板直连 agent-server API（知识同步摄取）+ biz 群 @ 事件 webhook（`group_mention`，经 Pulsar 异步应答），不再走 `create_run` + SSE。详细架构、BFF `agent_accounts` 身份映射、群邀请权限与关键决策见 agent-server 仓库 `apps/rag-server/docs/架构/05-用户自建Agent与群聊交互架构设计.md`，实现与验收见 `技术方案/18-用户自建Agent实施记录与验收.md`。
 
 ## 9. 部署形态与可观测
 

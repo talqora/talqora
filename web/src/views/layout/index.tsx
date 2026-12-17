@@ -1,6 +1,7 @@
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import axios from 'axios';
 import layoutStyle from './style.module.scss';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
 import SettingView from '@/views/settingView';
 import type { RootState } from '@/store/rootStore';
@@ -9,20 +10,51 @@ import useAppResync from '@/hooks/useAppResync';
 import { useLogout } from '@/hooks/useLogout';
 import CallModal from '@/globalComponents/callModal';
 import ConferenceModal from '@/globalComponents/conferenceModal';
-import { buildServerUrl } from '@/utils/runtime';
+import { API_BASE_URL, buildServerUrl } from '@/utils/runtime';
+import { login } from '@/store/userStore';
 import { defaultAvatar } from '@/assets/images';
 import { useLang } from '@/i18n';
-import ProfileCard from '@/globalComponents/profileCard';
 import PopoverMenu from '@/globalComponents/popoverMenu';
 
 function Layout() {
     const user = useSelector((state: RootState) => state.user);
     const { t } = useLang();
+    const dispatch = useDispatch();
     const handleLogout = useLogout();
     const { pathname } = useLocation();
-    // 进入具体会话(/chat/:id)时,移动端隐藏底部 Tab 栏,聊天页全屏(微信交互)
-    const inChatDetail = /^\/chat\/.+/.test(pathname);
-    useGlobalMessageListener(); // 全局消息监听
+    const navigate = useNavigate();
+    const [sessionReady, setSessionReady] = useState(false);
+    // 进入具体会话(/chat/:id)或用户详情页(/profile/:id)时,移动端隐藏底部 Tab 栏,全屏展示
+    const inChatDetail = /^\/(chat\/.+|profile\/.+)/.test(pathname);
+    // 用当前 cookie 会话刷新一次用户信息，避免切换账号(如管理后台登录)后沿用本地持久化的旧 userId 调接口导致 403
+    useEffect(() => {
+        let alive = true;
+        (async () => {
+            try {
+                const csrf = decodeURIComponent((document.cookie.match(/(?:^|; )csrfToken=([^;]*)/) || [])[1] || '');
+                const res = await axios.post(`${API_BASE_URL}/api/refresh`, {}, {
+                    withCredentials: true,
+                    timeout: 10000,
+                    headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+                });
+                const u = res.data?.data?.user;
+                if (alive && u && u.id) {
+                    dispatch(login({
+                        id: u.id, username: u.username || '', nickname: u.nickname || '',
+                        email: u.email || '', avatar: u.avatar || '', bio: u.bio || '',
+                        phone: u.phone || '', status: u.status || '', gender: u.gender || '',
+                        createdAt: u.createdAt || '', updatedAt: u.updatedAt || '', lastSeen: u.lastSeen || '',
+                    }));
+                }
+            } catch {
+                // 会话失效时交给后续接口的 401 拦截统一跳登录
+            } finally {
+                if (alive) setSessionReady(true);
+            }
+        })();
+        return () => { alive = false; };
+    }, [dispatch]);
+    useGlobalMessageListener(sessionReady); // 全局消息监听(等会话身份同步后再拉基线)
     useAppResync(); // 回前台重同步:后台挂起后消息/来电的恢复(探测→重连+Resume→resync)
     // 导航栏选项列表(桌面竖栏 / 移动底栏共用)
     const itemList = [
@@ -40,6 +72,11 @@ function Layout() {
             name: 'agent',
             icon: 'icon-robot-fill',
             path: '/agent'
+        },
+        {
+            name: 'knowledge',
+            icon: 'icon-book-fill',
+            path: '/knowledge'
         },
         // [2026-12-13 下线] 互动小游戏入口隐藏；恢复时取消注释即可（路由见 router/index.tsx）。
         // {
@@ -61,9 +98,6 @@ function Layout() {
     const menuRef = useRef<HTMLDivElement>(null);
     // 设置中心
     const [settingVisible, setSettingVisible] = useState(false);
-    // 个人信息浮层(点头像弹出)
-    const [profileVisible, setProfileVisible] = useState(false);
-    const profileRef = useRef<HTMLDivElement>(null);
     // 点击外部关闭
     useEffect(() => {
         if (!menuVisible) return;
@@ -78,18 +112,6 @@ function Layout() {
         };
     }, [menuVisible]);
 
-    // 点击外部关闭个人信息浮层
-    useEffect(() => {
-        if (!profileVisible) return;
-        const handleClickOutside = (event: MouseEvent) => {
-            if (profileRef.current && !profileRef.current.contains(event.target as Node)) setProfileVisible(false);
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-        };
-    }, [profileVisible]);
-
     // 关闭设置中心(给子组件)
     const handleCloseSetting = () => {
         setSettingVisible(false);
@@ -103,9 +125,21 @@ function Layout() {
     const handleMenu = () => {
         setMenuVisible(!menuVisible);
     };
-    // 点击头像 → 弹出个人信息浮层
+    // 点击头像 → 进入本人详情页
     const handleProfile = () => {
-        setProfileVisible(!profileVisible);
+        setMenuVisible(false);
+        navigate(`/profile/${user.id}`, {
+            state: {
+                userId: user.id,
+                username: user.username,
+                nickname: user.nickname || null,
+                avatar: user.avatar || null,
+                gender: user.gender || null,
+                bio: user.bio || null,
+                type: 'user',
+                fromPath: pathname,
+            },
+        });
     };
     // 菜单选项
     const menuItems = [
@@ -130,20 +164,6 @@ function Layout() {
                 <div className={layoutStyle.left_nav_item_avatar} onClick={handleProfile}>
                         <img src={user.avatar ? buildServerUrl(user.avatar) : defaultAvatar} alt="" />
                 </div>
-                {/* 个人信息浮层:自己的资料卡(只读;设置/退出走左下角菜单) */}
-                {profileVisible && (
-                    <div className={layoutStyle.profile_anchor} ref={profileRef}>
-                        <ProfileCard
-                            avatar={user.avatar ? buildServerUrl(user.avatar) : ''}
-                            name={user.nickname || user.username}
-                            rows={[
-                                { label: t('profile.wxid'), value: String(user.id) },
-                                ...(user.email ? [{ label: t('profile.email'), value: user.email }] : []),
-                            ]}
-                            actions={[]}
-                        />
-                    </div>
-                )}
                 {/* 选项 */}
                 {
                     itemList.map(item => {
@@ -151,6 +171,7 @@ function Layout() {
                             <NavLink
                                 key={item.name}
                                 to={item.path}
+                                data-testid={`nav-${item.name}`}
                                 className={({isActive}) =>
                                     `${layoutStyle.left_nav_item} ${item.mobileOnly ? layoutStyle.mobile_only : ''} ${isActive ? layoutStyle.active : ''}`
                                 }

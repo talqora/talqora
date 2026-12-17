@@ -60,12 +60,26 @@ const router = createBrowserRouter([
                 lazy: lazyComponent(() => import("@/views/chatView/index.tsx")),
             },
             {
+                path: "profile/:userId",
+                lazy: lazyComponent(() => import("@/views/userDetailView/index.tsx")),
+            },
+            {
                 path: "directory",
                 lazy: lazyComponent(() => import("@/views/directoryView/index.tsx")),
             },
             {
                 path: "agent",
                 lazy: lazyComponent(() => import("@/views/agentView/index.tsx")),
+            },
+            {
+                // 知识库二级面板(知识库管理 + 对话)
+                path: "knowledge",
+                lazy: lazyComponent(() => import("@/views/knowledgeView/index.tsx")),
+            },
+            {
+                // 旧 Agent 知识管理路径已废弃，统一引导到知识库面板
+                path: "agent/:agentId/knowledge",
+                element: <Navigate to="/knowledge" replace />,
             },
             {
                 // 互动 H5 小游戏模块已下线(2026-12):保留路径重定向,避免旧书签停在空页。
@@ -104,6 +118,10 @@ const router = createBrowserRouter([
             {
                 path: "tokens",
                 lazy: lazyComponent(() => import("@/views/adminView/tokens.tsx")),
+            },
+            {
+                path: "evals",
+                lazy: lazyComponent(() => import("@/views/adminView/evals.tsx")),
             },
         ],
     },

@@ -22,11 +22,13 @@ type Friend struct {
 	Remark   *string
 }
 
-// UserCard 用户公开资料(搜索结果/陌生人)。
+// UserCard 用户公开资料(搜索结果/陌生人/详情页)。
 type UserCard struct {
 	ID       int64
 	Username string
+	Nickname *string
 	Avatar   *string
+	Bio      *string
 	Gender   *string
 }
 
@@ -69,8 +71,9 @@ func (friendRepo) ListFriends(ctx context.Context, uid int64, p Page) (Result[Fr
 	if p.Limit > 0 {
 		p = p.Normalize(50, 200)
 	}
+	// 只返回已通过的好友关系；sent/pending/blocked 行属于好友申请/拒绝留痕，不能进入联系人列表。
 	q := "SELECT f.friend_id, u.username, u.avatar, u.gender, f.remark FROM friendships f " +
-		"JOIN users u ON u.id = f.friend_id WHERE f.user_id = $1"
+		"JOIN users u ON u.id = f.friend_id WHERE f.user_id = $1 AND f.status = 'accepted'"
 	args := []any{uid}
 	if p.After > 0 {
 		q += " AND f.friend_id > $2"
@@ -110,6 +113,7 @@ func (friendRepo) SearchFriends(ctx context.Context, uid int64, keyword string, 
 	q := `SELECT f.friend_id, u.username, u.avatar, u.gender, f.remark
 		FROM friendships f JOIN users u ON u.id = f.friend_id
 		WHERE f.user_id = $1
+		  AND f.status = 'accepted'
 		  AND (u.username ILIKE $2
 		       OR COALESCE(u.nickname, '') ILIKE $2
 		       OR COALESCE(f.remark, '') ILIKE $2
@@ -171,10 +175,12 @@ func (friendRepo) SearchUser(ctx context.Context, keyword string) (UserCard, err
 		idKw = n
 	}
 	var u UserCard
+	// type <> 'bot':群助手等机器账号不进入用户搜索(不可加好友)。
 	err := db.RO().QueryRow(ctx, `
-		SELECT id, username, avatar, gender FROM users
-		WHERE ($1::bigint IS NOT NULL AND id = $1) OR phone = $2 OR username = $2
-		LIMIT 1`, idKw, keyword).Scan(&u.ID, &u.Username, &u.Avatar, &u.Gender)
+		SELECT id, username, nickname, avatar, bio, gender FROM users
+		WHERE (($1::bigint IS NOT NULL AND id = $1) OR phone = $2 OR username = $2)
+		  AND type <> 'bot'
+		LIMIT 1`, idKw, keyword).Scan(&u.ID, &u.Username, &u.Nickname, &u.Avatar, &u.Bio, &u.Gender)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UserCard{}, ErrNotFound
 	}
@@ -184,7 +190,7 @@ func (friendRepo) SearchUser(ctx context.Context, keyword string) (UserCard, err
 func (friendRepo) HasRelation(ctx context.Context, uid, fid int64) (bool, error) {
 	var id int64
 	err := db.RO().QueryRow(ctx,
-		"SELECT id FROM friendships WHERE user_id = $1 AND friend_id = $2", uid, fid).Scan(&id)
+		"SELECT id FROM friendships WHERE user_id = $1 AND friend_id = $2 AND status = 'accepted'", uid, fid).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -194,8 +200,8 @@ func (friendRepo) HasRelation(ctx context.Context, uid, fid int64) (bool, error)
 func (friendRepo) UserBrief(ctx context.Context, uid int64) (UserCard, error) {
 	var u UserCard
 	err := db.RO().QueryRow(ctx,
-		"SELECT id, username, avatar, gender FROM users WHERE id = $1", uid).
-		Scan(&u.ID, &u.Username, &u.Avatar, &u.Gender)
+		"SELECT id, username, nickname, avatar, bio, gender FROM users WHERE id = $1", uid).
+		Scan(&u.ID, &u.Username, &u.Nickname, &u.Avatar, &u.Bio, &u.Gender)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UserCard{}, ErrNotFound
 	}

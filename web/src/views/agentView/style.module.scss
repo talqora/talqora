@@ -17,36 +17,44 @@
 
 // ── 左侧 sidebar ─────────────────────────────────────────────────
 .sidebar {
-  width: 180px;
+  width: 236px;
   height: 100%;
   background-color: var(--surface-2);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .sidebarHead {
-  padding: $space-4 $space-3 $space-3;
+  padding: 16px 16px 12px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: $space-2;
+  gap: 6px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: $space-2;
-  font-size: 0.9375rem;
+  gap: 9px;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--text-1);
 }
 .brandIcon {
-  font-size: 1.125rem;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba($brand-wechat, 0.14);
   color: var(--primary-color);
+  font-size: 15px;
 }
 .brandText {
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
 }
 
 .userRow {
@@ -55,113 +63,1250 @@
   align-items: center;
   font-size: 0.75rem;
   color: var(--text-2);
+  padding-left: 37px;
 }
 .userName {
-  max-width: 70%;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.logoutBtn {
-  background: transparent;
-  border: 0;
-  font-size: 0.75rem;
-  color: var(--primary-color);
-  cursor: pointer;
-  padding: 0;
-  &:hover { text-decoration: underline; }
+
+.sidebarActions {
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--border);
 }
 
-// ── tab 选项 ────────────────────────────────────────────────────
-.tabList {
-  display: flex;
-  flex-direction: column;
-  padding: $space-2 0;
-}
-.tabBtn {
+.newBtn {
+  width: 100%;
+  height: 36px;
   display: flex;
   align-items: center;
-  gap: $space-3;
-  padding: $space-3 $space-4;
-  background: transparent;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
   border: 0;
-  font-size: 0.875rem;
-  color: var(--text-1);
+  border-radius: 8px;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity $dur-fast ease, transform $dur-fast ease;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+  &:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.agentList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.listHint {
+  padding: $space-3 $space-2;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $space-2;
+}
+
+.agentItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background $dur-base $ease-out;
+  transition: background $dur-fast ease, border-color $dur-fast ease, box-shadow $dur-fast ease;
 
-  &:hover { background: var(--hover); }
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--primary-color);
+    opacity: 0;
+    transition: opacity $dur-fast ease;
+  }
+
+  &:hover {
+    background: var(--hover);
+  }
 }
-.tabBtnActive {
+.agentItemActive {
   background: var(--surface);
-  color: var(--primary-color);
-  font-weight: 500;
-  border-left: 3px solid var(--primary-color);
-  padding-left: calc(#{$space-4} - 3px);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+
+  &::before {
+    opacity: 1;
+  }
 }
-.tabIcon {
-  font-size: 1rem;
+
+.agentMeta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.agentName {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agentStatusLine {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-3);
+}
+.dotActive { background: $color-success; }
+.dotPending { background: $color-warning; }
+.dotMuted { background: var(--text-3); }
+
+.sidebarFoot {
+  padding: $space-2 $space-3;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-start;
+}
+
+// ── 头像 ──────────────────────────────────────────────────────────
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--surface-3, var(--hover));
+  color: var(--text-1);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.avatarSm {
+  width: 36px;
+  height: 36px;
+}
+.avatarLg {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.avatarPhoto {
+  display: block;
 }
 
 // ── 右侧主区 ─────────────────────────────────────────────────────
 .main {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--surface);
   overflow: hidden;
-  min-width: 0;
-  min-height: 0;
 }
 
-// tab 面板:常驻挂载,active 撑满、其余 display:none。
-// 自身是 flex 容器(列方向),让 tab 根(.wrap flex:1)正常定高并把 min-height:0 传下去(滚动前提)。
-.pane {
+.createdBanner {
+  flex-shrink: 0;
+  margin: $space-3 $space-5 0;
+  padding: $space-3 $space-4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  border-radius: $radius-sm;
+  background: rgba($color-success, 0.12);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+}
+.createdBannerActions {
+  display: flex;
+  gap: $space-3;
+  flex-shrink: 0;
+}
+
+.emptyDetail {
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  gap: $space-4;
+  color: var(--text-3);
+
+  i {
+    font-size: 3rem;
+    opacity: 0.35;
+  }
 }
-.paneHidden {
+.emptyDetailText {
+  font-size: 0.875rem;
+}
+
+// ── 编辑器 ────────────────────────────────────────────────────────
+.editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.editorHeader {
+  flex-shrink: 0;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-4;
+}
+.editorHeaderMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.editorTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.editorTitle {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editorMeta {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-wrap: wrap;
+}
+.metaText {
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+.editorActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.editorBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 28px 36px;
+  background: var(--main-bg);
+}
+.editorContent {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.notice {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba($color-warning, 0.25);
+  background: rgba($color-warning, 0.1);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.editorCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+.cardHead {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profileBody {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.avatarEditor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.avatarPreviewWrap {
+  width: 88px;
+  height: 88px;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: opacity $dur-fast ease;
+
+  :global(.ant-image) {
+    display: block;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+}
+.avatarUploading {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.avatarPreview {
+  display: block;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.avatarChangeBtn {
+  width: 104px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background $dur-fast ease, color $dur-fast ease, border-color $dur-fast ease;
+
+  &:hover:not(:disabled) {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #fff;
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+.avatarResetBtn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--primary-color);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+.avatarHint {
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--text-3);
+  text-align: center;
+}
+.profileFields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.knowledgeIntro {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+.knowledgeIntroText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.formGrid {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.label {
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+.required {
+  color: $color-danger;
+  font-style: normal;
+}
+
+.input,
+.textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: $space-2 $space-3;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  font-family: inherit;
+  outline: none;
+
+  &::placeholder {
+    color: var(--text-3);
+  }
+  &:focus {
+    border-color: var(--primary-color);
+  }
+}
+.textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.charCount {
+  align-self: flex-end;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.primaryBtn,
+.ghostBtn {
+  padding: $space-2 $space-4;
+  border-radius: $radius-sm;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background $dur-fast ease, opacity $dur-fast ease;
+  white-space: nowrap;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+.primaryBtn {
+  border: 0;
+  background: var(--primary-color);
+  color: #fff;
+  &:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+}
+.ghostBtn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-1);
+  &:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+.dangerBtn,
+.dangerLink {
+  color: $color-danger;
+}
+
+.linkBtn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--primary-color);
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.mutedText {
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+.errorText {
+  font-size: 0.75rem;
+  color: $color-danger;
+  word-break: break-word;
+}
+
+// ── 状态徽章 ──────────────────────────────────────────────────────
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: $radius-pill;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  background: var(--hover);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.status_active,
+.status_ready {
+  background: rgba($color-success, 0.14);
+  color: $color-success;
+}
+.status_pending,
+.status_queued,
+.status_processing {
+  background: rgba($color-warning, 0.14);
+  color: $color-warning;
+}
+.status_failed,
+.status_deleted,
+.status_disabled {
+  background: rgba($color-danger, 0.14);
+  color: $color-danger;
+}
+
+// ── 知识库 ────────────────────────────────────────────────────────
+.knowledge {
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+  padding-top: $space-4;
+  border-top: 1px solid var(--border);
+}
+.knowledgeHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-3;
+}
+.sectionTitle {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.sectionDesc {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.subSection {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+}
+.subHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+}
+.subTitle {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+.itemForm {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+  padding: $space-3;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+}
+.formActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: $space-2;
+  .charCount {
+    margin-right: auto;
+  }
+}
+
+.knowledgeList {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+}
+.knowledgeRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: $space-3;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+}
+.rowMain {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rowTitleLine {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  min-width: 0;
+}
+.rowTitle {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowContent {
+  font-size: 0.75rem;
+  color: var(--text-2);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rowMeta {
+  display: flex;
+  gap: $space-3;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  flex-shrink: 0;
+}
+.hiddenInput {
   display: none;
 }
 
-// ─── 移动端(≤768px):180px 左侧栏 → 顶部横向 Tab 条,内容区占满 ───
+// ─── 移动端(≤768px):左侧栏 → 顶部横向列表,主区占满 ───
 @include mobile {
   .container {
     flex-direction: column;
   }
-  // 侧栏改为顶部条:横排、占满宽、底边分隔
   .sidebar {
     width: 100%;
     height: auto;
-    flex-direction: row;
+    max-height: 38%;
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
-  // 品牌/用户/退出头为桌面专属(退出已在「我」页),移动端隐藏腾出空间
   .sidebarHead {
     display: none;
   }
-  .tabList {
-    flex: 1;
+  .sidebarActions {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .agentList {
     flex-direction: row;
-    padding: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px 10px;
   }
-  // 等分横向 Tab;预留透明下边框,避免激活时高度跳动
-  .tabBtn {
-    flex: 1;
+  .agentItem {
+    width: auto;
+    max-width: 170px;
+    flex-shrink: 0;
+  }
+  .sidebarFoot {
+    display: none;
+  }
+  .editorHeader {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  .editorActions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .editorBody {
+    padding: 12px 12px 28px;
+  }
+  .editorContent {
+    gap: 12px;
+  }
+  .editorCard {
+    padding: 16px;
+    border-radius: 10px;
+  }
+  .profileBody {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .avatarEditor {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .avatarPreviewWrap {
+    width: 72px;
+    height: 72px;
+
+    :global(.ant-image) img {
+      width: 72px !important;
+      height: 72px !important;
+    }
+  }
+  .avatarChangeBtn {
+    width: auto;
+    padding: 0 12px;
+  }
+  .avatarHint {
+    flex-basis: 100%;
+    text-align: left;
+    margin-top: 2px;
+  }
+}
+
+// ── 知识库概览卡片（Agent 编辑器内 → 跳转独立知识管理子页面）──
+.knowledgeSummary {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-4;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: linear-gradient(135deg, rgba($brand-wechat, 0.06), transparent 58%), var(--surface-2);
+  overflow: hidden;
+}
+.summaryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+}
+.summaryTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  min-width: 0;
+}
+.summaryIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba($brand-wechat, 0.12);
+  color: var(--primary-color);
+
+  i {
+    font-size: 19px;
+  }
+}
+.summaryTitleText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.summaryAction {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba($brand-wechat, 0.35);
+  border-radius: $radius-sm;
+  background: var(--surface);
+  color: var(--primary-color);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background $dur-fast ease, border-color $dur-fast ease;
+
+  &:hover {
+    background: var(--accent-soft, rgba($brand-wechat, 0.1));
+    border-color: var(--primary-color);
+  }
+}
+.summaryActionArrow {
+  font-size: 0.875rem;
+  transition: transform $dur-fast ease;
+}
+.summaryAction:hover .summaryActionArrow {
+  transform: translateX(2px);
+}
+.summaryStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $space-2;
+}
+.summaryStat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: $radius-sm;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.summaryStatNum {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.3;
+}
+.summaryStatLabel {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+.summaryFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  min-height: 18px;
+}
+.summaryWarn {
+  color: $color-danger;
+}
+.summaryPending {
+  color: $color-warning;
+}
+.summaryTime {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+@include mobile {
+  .knowledgeSummary {
+    padding: $space-3;
+  }
+  .summaryHead {
+    flex-wrap: wrap;
+  }
+  .summaryAction {
+    width: 100%;
     justify-content: center;
-    padding: $space-3 $space-2;
-    border-bottom: 2px solid transparent;
   }
-  // 横向 Tab:激活指示从左边框改为下边框
-  .tabBtnActive {
-    border-left: 0;
-    border-bottom: 2px solid var(--primary-color);
-    padding-left: $space-2;
+  .summaryStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .summaryStat {
+    padding: 8px;
+  }
+  .summaryTime {
+    margin-left: 0;
+  }
+}
+
+// ── Agent 知识库授权卡片 ────────────────────────────────────────────
+.knowledgeAuthHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  flex-wrap: wrap;
+}
+
+.knowledgeAuthHint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $space-2;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.knowledgeAuthMeta {
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.knowledgeAuthList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.knowledgeAuthItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color $dur-fast ease, background $dur-fast ease;
+
+  input {
+    margin-top: 3px;
+    accent-color: $brand-wechat;
+  }
+
+  &:hover {
+    border-color: rgba($brand-wechat, 0.35);
+  }
+}
+
+.knowledgeAuthItemOn {
+  border-color: rgba($brand-wechat, 0.45);
+  background: rgba($brand-wechat, 0.06);
+}
+
+.knowledgeAuthItemBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.knowledgeAuthItemName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.knowledgeAuthBadge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba($brand-wechat, 0.12);
+  color: $brand-wechat;
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.knowledgeAuthItemDesc {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.45;
+}
+
+.knowledgeAuthItemMeta {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.knowledgeAuthFootnote {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+// ── 移动端 UI/UX 优化(仅 ≤768px,桌面端保持不变) ────────────────────
+@media (max-width: 768px) {
+  .sidebar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 12px 6px;
+    max-height: none;
+    overflow: visible;
+  }
+  .sidebarHead {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .userRow {
+    display: none;
+  }
+  .brand {
+    font-size: 0.9375rem;
+    padding: 0;
+    gap: 6px;
+  }
+  .brandIcon {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+  }
+  .sidebarActions {
+    padding: 0;
+    border: 0;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  .newBtn {
+    width: auto;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 0.72rem;
+    border-radius: 8px;
+    gap: 4px;
+  }
+  .newBtn i {
+    font-size: 0.68rem;
+  }
+  .agentList {
+    flex-basis: 100%;
+    flex-direction: row;
+    gap: 6px;
+    padding: 0 0 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .agentList::-webkit-scrollbar {
+    display: none;
+  }
+  .agentItem {
+    width: auto;
+    min-width: 132px;
+    max-width: 190px;
+    flex-shrink: 0;
+    padding: 6px 8px;
+    gap: 8px;
+    border-radius: 11px;
+  }
+  .agentItem :global(.avatarSm) {
+    width: 32px;
+    height: 32px;
+  }
+  .agentName {
+    font-size: 0.78rem;
+  }
+  .agentStatusLine {
+    font-size: 0.64rem;
+  }
+  .listHint {
+    padding: 6px 4px;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+  }
+  .sidebarFoot {
+    display: none;
+  }
+
+  .createdBanner {
+    margin: 8px 12px 0;
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    gap: 8px;
+  }
+
+  .editor {
+    background: var(--main-bg);
+  }
+  .editorHeader {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .editorHeaderMain {
+    flex: 1;
+    min-width: 0;
+    gap: 2px;
+  }
+  .editorTitleRow {
+    gap: 6px;
+  }
+  .editorTitle {
+    font-size: 0.95rem;
+  }
+  .metaText {
+    font-size: 0.68rem;
+  }
+  .editorActions {
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    justify-content: stretch;
+  }
+  .editorActions .ghostBtn,
+  .editorActions .primaryBtn {
+    flex: 1;
+    height: 36px;
+    padding: 0 8px;
+    justify-content: center;
+    border-radius: 9px;
+    font-size: 0.78rem;
+    display: inline-flex;
+    align-items: center;
+  }
+  .editorBody {
+    padding: 10px 12px 20px;
+  }
+  .editorContent {
+    gap: 10px;
+  }
+  .editorCard {
+    padding: 12px;
+    gap: 12px;
+    border-radius: 12px;
+  }
+  .cardHead {
+    gap: 2px;
+  }
+  .profileBody {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .avatarEditor {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .avatarPreviewWrap {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+  }
+  .avatarPreviewWrap :global(.ant-image),
+  .avatarPreviewWrap :global(.ant-image) img {
+    border-radius: 12px;
+  }
+  .avatarPreviewWrap :global(.ant-image) img {
+    width: 60px !important;
+    height: 60px !important;
+  }
+  .avatarChangeBtn {
+    width: auto;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+  }
+  .avatarHint {
+    display: none;
+  }
+  .profileFields {
+    gap: 12px;
+  }
+  .field {
+    gap: 5px;
+  }
+  .label {
+    font-size: 0.78rem;
+  }
+  .input,
+  .textarea {
+    font-size: 16px;
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+  .textarea {
+    min-height: 110px;
+  }
+  .charCount {
+    font-size: 0.65rem;
+  }
+  .knowledgeIntro {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .knowledgeAuthHead {
+    gap: 6px;
+  }
+  .knowledgeAuthList {
+    max-height: 280px;
+    gap: 6px;
+  }
+  .knowledgeAuthItem {
+    padding: 9px 10px;
+    border-radius: 9px;
+  }
+  .emptyDetail {
+    padding: 24px 16px;
+    text-align: center;
+    gap: 12px;
   }
 }

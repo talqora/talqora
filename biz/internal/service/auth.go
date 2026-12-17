@@ -129,12 +129,12 @@ type UserProfile struct {
 	IsAdmin  bool    `json:"isAdmin"`
 }
 
-// FindActiveUser 按 id 查未删除用户。不存在返回 nil。
+// FindActiveUser 按 id 查未删除用户(过滤 bot:机器账号不参与会话鉴权)。不存在返回 nil。
 func FindActiveUser(ctx context.Context, id int64) (*UserProfile, error) {
 	var u UserProfile
 	err := db.RO().QueryRow(ctx, `
 		SELECT id, username, email, nickname, avatar, status, is_admin
-		FROM users WHERE id = $1 AND status <> 'deleted'`, id,
+		FROM users WHERE id = $1 AND status <> 'deleted' AND type <> 'bot'`, id,
 	).Scan(&u.ID, &u.Username, &u.Email, &u.Nickname, &u.Avatar, &u.Status, &u.IsAdmin)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

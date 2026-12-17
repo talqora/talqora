@@ -25,6 +25,8 @@ type GroupMember struct {
 	Nickname *string `json:"nickname"` // 我在本群的昵称(为空则用 username)
 	Avatar   *string `json:"avatar"`
 	Role     string  `json:"role"`
+	Type     string  `json:"type"`              // user / bot
+	AgentID  *int64  `json:"agentId,omitempty"` // type=bot 时为对应 Agent 的 agent_id
 }
 
 // GroupRepo 群聊数据访问:建群需要跨四张表的一次事务,故收在 repo 内。
@@ -92,6 +94,11 @@ func (groupRepo) Create(ctx context.Context, name string, ownerID int64, memberI
 // GroupConvID 会话 id 约定:group_<id>。
 func GroupConvID(groupID int64) string { return "group_" + itoa64(groupID) }
 
+// 【AG-43】查询群基本信息和完整成员列表(带 bot 类型与所属 Agent id)。
+//
+// 【执行流程】先从 user_groups 查群名/头像/群主,查不到返回 ErrNotFound;再从 group_members
+// 出发 JOIN users(取用户名/昵称/头像/类型),LEFT JOIN agent_accounts 取 bot 对应的 agent_id,
+// 按入群时间排序扫描成 GroupMember 列表,并把成员数填回 Group.MemberCount。
 func (groupRepo) Info(ctx context.Context, groupID int64) (Group, []GroupMember, error) {
 	var g Group
 	err := db.RO().QueryRow(ctx,
@@ -104,8 +111,10 @@ func (groupRepo) Info(ctx context.Context, groupID int64) (Group, []GroupMember,
 		return Group{}, nil, err
 	}
 	rows, err := db.RO().Query(ctx, `
-		SELECT m.user_id, u.username, m.nickname, u.avatar, m.role::text
-		FROM group_members m JOIN users u ON u.id = m.user_id
+		SELECT m.user_id, u.username, m.nickname, u.avatar, m.role::text, u.type, a.agent_id
+		FROM group_members m
+		JOIN users u ON u.id = m.user_id
+		LEFT JOIN agent_accounts a ON a.user_id = u.id
 		WHERE m.group_id = $1 ORDER BY m.joined_at ASC`, groupID)
 	if err != nil {
 		return Group{}, nil, err
@@ -114,7 +123,7 @@ func (groupRepo) Info(ctx context.Context, groupID int64) (Group, []GroupMember,
 	members := []GroupMember{}
 	for rows.Next() {
 		var m GroupMember
-		if err := rows.Scan(&m.UserID, &m.Username, &m.Nickname, &m.Avatar, &m.Role); err != nil {
+		if err := rows.Scan(&m.UserID, &m.Username, &m.Nickname, &m.Avatar, &m.Role, &m.Type, &m.AgentID); err != nil {
 			return Group{}, nil, err
 		}
 		members = append(members, m)
