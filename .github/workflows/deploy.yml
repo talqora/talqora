@@ -81,13 +81,13 @@ jobs:
       # 注意与下方 scp source 清单保持一致，新增源码目录时同步加到这里。
       - name: 清理服务器旧源码目录
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/our-chat' }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          env:
-            DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/our-chat' }}
           envs: DEPLOY_PATH
           script: |
             set -euo pipefail
