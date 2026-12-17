@@ -74,12 +74,32 @@ jobs:
           fi
           echo "✅ 所有必填 Secret 齐全（environment: pro 读取正常）"
 
+      # 先清掉服务器上旧的源码目录，再 scp 新源码。
+      # 原因：scp-action 只覆盖同名文件，不会删除仓库里已移除的文件；残留文件会被 Dockerfile 的
+      # `COPY . .` 带进构建上下文，导致编译已删除的旧文件失败（如旧 agentView/tabs/* 残留引发 tsc 报错）。
+      # 只清纯源码目录 biz/gateway/web；docker/ 含服务器侧生成物(.env/keys/logs/certbot-www)不能整目录删除。
+      # 注意与下方 scp source 清单保持一致，新增源码目录时同步加到这里。
+      - name: 清理服务器旧源码目录
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          env:
+            DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/our-chat' }}
+          envs: DEPLOY_PATH
+          script: |
+            set -euo pipefail
+            mkdir -p "${DEPLOY_PATH}"
+            rm -rf "${DEPLOY_PATH}/biz" "${DEPLOY_PATH}/gateway" "${DEPLOY_PATH}/web"
+
       # 把构建上下文(biz/gateway/web 三服务源码 + docker/) scp 到服务器部署目录。
       # 清单必须与 docker/docker-compose.prod.yml 的 build.context 一一对应：
       #   biz ← ../biz、gateway ← ../gateway、web ← ../web。
       # 新增/改名服务时两处同步改，否则服务器构建会失败或用旧源码“假成功”。
-      # 仅 git 跟踪的文本源码(无 node_modules/dist),~MB 级,经 SSH 通道很稳。overwrite 覆盖旧源码;
-      # 不删服务器侧专属文件(.env/keys/certbot-www 不在源码里,scp 不动它们)。
+      # 仅 git 跟踪的文本源码(无 node_modules/dist),~MB 级,经 SSH 通道很稳。
+      # 不删服务器侧专属文件(.env/keys/certbot-www 都在 docker/ 下,scp 不动它们)。
       - name: 同步构建上下文到服务器
         uses: appleboy/scp-action@v0.1.7
         with:
