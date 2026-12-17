@@ -30,6 +30,14 @@ import (
 // agentEventMaxContentChars 事件携带原文上限(多字节安全截断)。
 const agentEventMaxContentChars = 2000
 
+// agentEventHeadChars/agentEventTailChars 超长消息保留头尾的字符数:
+// 原实现只保留前 2000 runes 会把末尾问题/关键指令丢掉;这里改为头 1200 + 固定省略标记 + 尾 800。
+const (
+	agentEventHeadChars = 1200
+	agentEventTailChars = 800
+	agentEventEllipsis  = "\n…（中间截断）…\n"
+)
+
 // truncateRunes 按 rune 截断(多字节安全),超长仅截断不报错。
 func truncateRunes(s string, max int) string {
 	r := []rune(s)
@@ -37,6 +45,38 @@ func truncateRunes(s string, max int) string {
 		return s
 	}
 	return string(r[:max])
+}
+
+// truncateRunesHeadTail 超长时保留头部 1200 + 省略标记 + 尾部 800 rune(多字节安全)。
+// 事件载荷只是叫醒信号与检索 query 兜底;responder 仍优先从 biz DB 按 serverMsgId 取完整正文。
+func truncateRunesHeadTail(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	marker := []rune(agentEventEllipsis)
+	available := max - len(marker)
+	if available <= 0 {
+		return string(r[:max])
+	}
+	headLen := agentEventHeadChars
+	if headLen > available {
+		headLen = available
+	}
+	tailLen := agentEventTailChars
+	if headLen+tailLen > available {
+		tailLen = available - headLen
+	}
+	if headLen < 0 {
+		headLen = 0
+	}
+	if tailLen < 0 {
+		tailLen = 0
+	}
+	return string(r[:headLen]) + agentEventEllipsis + string(r[len(r)-tailLen:])
 }
 
 // AgentEvent 推送给 agent-server 的事件载荷(JSON 契约,agent-server 按此解析)。
@@ -126,7 +166,7 @@ func DispatchAgentEvents(ctx context.Context, msg *Message, mentioned, participa
 		SenderID:       msg.SenderID,
 		GroupID:        gid,
 		BotUserIDs:     bots,
-		Content:        truncateRunes(msg.Content, agentEventMaxContentChars),
+		Content:        truncateRunesHeadTail(msg.Content, agentEventMaxContentChars),
 		MsgType:        msg.Type,
 		Timestamp:      time.Now().Unix(),
 	})
