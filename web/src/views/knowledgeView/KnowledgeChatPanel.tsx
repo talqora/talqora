@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLang } from '@/i18n';
 import { useToast } from '@/globalComponents/toast';
+import Select from '@/globalComponents/select';
 import { listAgents } from '@/views/agentView/api';
 import type { Agent } from '@/views/agentView/type';
 import { chatWithKnowledge } from './api';
@@ -177,25 +178,24 @@ function KnowledgeChatPanel({ kbId, kbName }: Props) {
             </button>
           </div>
           {mode === 'agent' && (
-            <select
+            <Select<string>
               className={styles.chatAgentSelect}
-              value={agentId ?? ''}
-              onChange={(e) => setAgentId(Number(e.target.value) || null)}
-              data-testid="kb-chat-agent-select"
-            >
-              {agents.length === 0 ? (
-                <option value="">{t('knowledge.chat.noAgent')}</option>
-              ) : (
-                agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name}
-                    {typeof agent.knowledgeBaseCount === 'number'
-                      ? ` · ${t('knowledge.chat.agentKbCount', { count: agent.knowledgeBaseCount })}`
-                      : ''}
-                  </option>
-                ))
-              )}
-            </select>
+              size="sm"
+              value={agentId == null ? '' : String(agentId)}
+              options={agents.map((agent) => ({
+                value: String(agent.id),
+                label:
+                  agent.name +
+                  (typeof agent.knowledgeBaseCount === 'number'
+                    ? ` · ${t('knowledge.chat.agentKbCount', { count: agent.knowledgeBaseCount })}`
+                    : ''),
+              }))}
+              onChange={(raw) => setAgentId(Number(raw) || null)}
+              placeholder={t('knowledge.chat.noAgent')}
+              emptyText={t('knowledge.chat.noAgent')}
+              disabled={agents.length === 0}
+              testId="kb-chat-agent-select"
+            />
           )}
           <button
             type="button"

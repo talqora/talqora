@@ -1,0 +1,194 @@
+// Select 样式。色值走 --surface/--border/--text-*/--hover/--popover-* 等 CSS 变量,
+// 随主题(浅色/暗色)自动换肤;几何与间距走 SCSS token($space-* / $radius-*)。
+// 参考 textInput / button 的视觉语言与微信风格的弹层。
+
+.root {
+  display: inline-flex;
+  flex-direction: column;
+  gap: $space-1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.label {
+  font-size: 0.8125rem;
+  color: var(--text-2);
+  letter-spacing: 0.03em;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  color: var(--text-1);
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition:
+    border-color $dur-base $ease-out,
+    background $dur-base $ease-out,
+    box-shadow $dur-base $ease-out;
+
+  &:hover:not(.triggerDisabled) {
+    background: var(--hover);
+    border-color: var(--ui-border-strong, var(--border));
+  }
+
+  &:focus-visible,
+  &.triggerOpen {
+    border-color: $brand-wechat;
+    box-shadow: 0 0 0 0.1875rem var(--brand-wechat-soft, rgba(7, 193, 96, 0.16));
+  }
+}
+
+.triggerSm {
+  height: 2rem; // 32px
+  padding: 0 $space-3;
+  font-size: 0.8125rem;
+  border-radius: $radius-sm;
+}
+
+.triggerMd {
+  height: 2.5rem; // 40px
+  padding: 0 $space-3;
+  font-size: 0.875rem;
+}
+
+.triggerPlaceholder {
+  .value {
+    color: var(--text-3);
+  }
+}
+
+.triggerDisabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--surface-2);
+}
+
+.triggerOpen {
+  .chevron {
+    transform: rotate(180deg);
+  }
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  line-height: 1.4;
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-2);
+  transition: transform $dur-base $ease-out;
+}
+
+// ── portal 浮层 ───────────────────────────────────────────────────────────
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: $z-dropdown;
+}
+
+.menu {
+  position: fixed;
+  z-index: $z-dropdown + 1;
+  min-width: 120px;
+  padding: $space-1;
+  background: var(--popover-bg);
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  box-shadow: var(--popover-shadow);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  @include wc-scrollbar;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  padding: $space-2 $space-3;
+  border-radius: $radius-sm;
+  color: var(--text-1);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background $dur-fast ease, color $dur-fast ease;
+
+  &:hover {
+    background: var(--hover);
+  }
+}
+
+.optionActive {
+  background: var(--hover);
+}
+
+.optionSelected {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.optionDisabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  &:hover {
+    background: transparent;
+  }
+}
+
+.optionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.optionLabel {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.optionDesc {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: $brand-wechat;
+}
+
+.empty {
+  padding: $space-3;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}

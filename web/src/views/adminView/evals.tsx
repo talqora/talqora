@@ -1,7 +1,7 @@
 // 管理后台「Agent 评测」页:评测集/目标选择、发起评测、量化指标卡片、分类表现、历史运行与逐题证据。
 // 数据全部来自 agent-server 评测引擎(biz 管理员代理),页面只负责展示与轮询运行状态。
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Drawer, Progress, Select, Space, Spin, Table, Tag, Tooltip } from 'antd';
+import { Drawer, Progress, Space, Spin, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   ExperimentOutlined,
@@ -10,6 +10,7 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import Button from '@/globalComponents/button';
+import Select from '@/globalComponents/select';
 import { useToast } from '@/globalComponents/toast';
 import { useLang } from '@/i18n';
 import {
@@ -855,9 +856,10 @@ function Evals() {
           <p className={styles.pageSub}>{t('admin.eval.sub')}</p>
         </div>
         <div className={styles.evalToolbar}>
-          <Select
+          <Select<number>
             className={styles.evalSelectWide}
-            value={datasetId ?? undefined}
+            size="sm"
+            value={datasetId}
             placeholder={t('admin.eval.datasetLabel')}
             options={datasets.map((d) => ({
               value: d.id,
@@ -865,23 +867,28 @@ function Evals() {
                 d.task === 'retrieval' ? t('admin.eval.taskRetrieval') : t('admin.eval.taskRag')
               } (${d.caseCount})`,
             }))}
-            onChange={(v: number) => setDatasetId(v)}
+            onChange={(v) => setDatasetId(v)}
+            testId="eval-dataset-select"
           />
-          <Select
+          <Select<string>
             className={styles.evalSelectWide}
+            size="sm"
             value={targetValue}
             options={targetOptions}
             disabled={isRetrievalDataset}
-            onChange={(v: string) => setTargetValue(v)}
+            onChange={(v) => setTargetValue(v)}
+            testId="eval-target-select"
           />
-          <Select
+          <Select<number>
             className={styles.evalSelect}
+            size="sm"
             value={trials}
             options={[
               { value: 1, label: t('admin.eval.trials1') },
               { value: 3, label: t('admin.eval.trials3') },
             ]}
-            onChange={(v: number) => setTrials(v)}
+            onChange={(v) => setTrials(v)}
+            testId="eval-trials-select"
           />
           <Button
             variant="ghost"
@@ -1091,20 +1098,23 @@ function Evals() {
               <MetricsOverview run={detail.run.status === 'completed' ? detail.run : null} />
             </div>
             <div className={styles.evalFilterBar}>
-              <Select
+              <Select<'all' | 'failed' | 'passed'>
                 className={styles.evalSelect}
+                size="sm"
                 value={resultFilter}
-                onChange={(v: 'all' | 'failed' | 'passed') => setResultFilter(v)}
+                onChange={(v) => setResultFilter(v)}
                 options={[
                   { value: 'all', label: t('admin.eval.col.filterAll') },
                   { value: 'failed', label: t('admin.eval.col.filterFailed') },
                   { value: 'passed', label: t('admin.eval.col.filterPassed') },
                 ]}
+                testId="eval-filter-select"
               />
-              <Select
+              <Select<string>
                 className={styles.evalSelect}
+                size="sm"
                 value={resultCategory}
-                onChange={(v: string) => setResultCategory(v)}
+                onChange={(v) => setResultCategory(v)}
                 options={[
                   { value: 'all', label: t('admin.eval.col.allCategories') },
                   ...CATEGORY_ORDER.map((cat) => ({
@@ -1112,6 +1122,7 @@ function Evals() {
                     label: t(`admin.eval.cat.${cat}` as const),
                   })),
                 ]}
+                testId="eval-category-select"
               />
               <span className={styles.evalMuted}>
                 {detailResults.length}/{detail.results.length}
