@@ -73,6 +73,35 @@ func TestAgentMessagesRequiresBotUserID(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "botUserId")
 }
 
+func TestAgentMessagesAfterSeqValidation(t *testing.T) {
+	r := newAgentTestRouter()
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/internal/agent/messages?conversationId=group_1&botUserId=9&afterSeq=-1", nil)
+	req.Header.Set("X-Agent-Token", "test-token")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "afterSeq")
+
+	req2 := httptest.NewRequest(http.MethodGet,
+		"/api/internal/agent/messages?conversationId=group_1&botUserId=9&beforeSeq=10&afterSeq=3", nil)
+	req2.Header.Set("X-Agent-Token", "test-token")
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+	assert.Equal(t, http.StatusBadRequest, w2.Code)
+	assert.Contains(t, w2.Body.String(), "不能同时使用")
+}
+
+func TestAgentBotGroupsValidation(t *testing.T) {
+	r := newAgentTestRouter()
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/agent/groups", nil)
+	req.Header.Set("X-Agent-Token", "test-token")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "botUserId")
+}
+
 func TestAgentSendMessageValidation(t *testing.T) {
 	r := newAgentTestRouter()
 	req := httptest.NewRequest(http.MethodPost, "/api/internal/agent/send-message",

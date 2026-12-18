@@ -100,6 +100,23 @@ func TestDispatchAgentEvents_ContentTruncated(t *testing.T) {
 	events := drainQueue()
 	require.Len(t, events, 1)
 	assert.Equal(t, agentEventMaxContentChars, len([]rune(events[0].Content)))
+	assert.True(t, events[0].Truncated, "超长事件应标记 truncated")
+	assert.Equal(t, 2500, events[0].OriginalLength, "应携带原文 rune 总长")
+}
+
+func TestDispatchAgentEvents_ContentNotTruncated(t *testing.T) {
+	resetAgentState()
+	SetAgentServer("http://agent.local", "tok")
+	agentSenderIsBot = func(_ context.Context, _ int64) bool { return false }
+	agentBotsFinder = func(_ context.Context, ids []int64) []int64 { return ids }
+
+	msg := &Message{ID: 431, ConversationID: "group_7", Seq: 41, SenderID: 2, Content: "短消息", Type: "text"}
+	DispatchAgentEvents(context.Background(), msg, []int64{9}, []int64{2, 9})
+
+	events := drainQueue()
+	require.Len(t, events, 1)
+	assert.False(t, events[0].Truncated)
+	assert.Equal(t, 3, events[0].OriginalLength)
 }
 
 func TestDispatchAgentEvents_BotSenderNoDispatch(t *testing.T) {

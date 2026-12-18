@@ -81,6 +81,24 @@ func AgentGroupInfo(ctx context.Context, botID, groupID int64) (*AgentGroupInfoD
 	return out, nil
 }
 
+// 【AG-61】校验 bot 存活后列出它所在的全部群 id(摘要定时补扫用于发现需要追平的群)。
+//
+// 【执行流程】先调 FindBotByID(见 AG-40)确认该用户是未删除的 type='bot',查不到返回 ErrBotNotFound;
+// 再调 groupRepo.ListUserGroupIDs(见 AG-62)查 group_members JOIN user_groups 的群 id 升序列表并返回。
+//
+// 【潜在问题/优化方向】先查 bot 再查群是两次独立查询,期间 bot 可能被注销导致返回旧结果;
+// 定时补扫场景可接受,若做权限接口建议合并成一次查询。
+func AgentBotGroups(ctx context.Context, botID int64) ([]int64, error) {
+	bot, err := FindBotByID(ctx, botID)
+	if err != nil {
+		return nil, err
+	}
+	if bot == nil {
+		return nil, ErrBotNotFound
+	}
+	return groupRepo.ListUserGroupIDs(ctx, botID)
+}
+
 // 【AG-40】按用户 id 查询存活 bot(未注销的 type='bot' 用户)。
 //
 // 【执行流程】从只读副本查 users 表,条件 id 匹配、type='bot' 且 status 不等于 'deleted';

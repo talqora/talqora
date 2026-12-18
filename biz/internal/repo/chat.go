@@ -12,6 +12,7 @@ type ChatRepo interface {
 	UserConversations(ctx context.Context, userID string) ([]UserConversation, error)
 	ConversationsByIDs(ctx context.Context, ids []string) ([]Conversation, error)
 	Messages(ctx context.Context, convID string, beforeSeq int64, limit int) ([]Message, error)
+	MessagesAfter(ctx context.Context, convID string, afterSeq int64, limit int) ([]Message, error)
 	MessagesSince(ctx context.Context, convID string, sinceSeq int64, limit int) ([]Message, error)
 	LastMessages(ctx context.Context, convIDs []string) ([]Message, error)
 	TouchConversation(ctx context.Context, convID string) error
@@ -111,6 +112,21 @@ func (chatRepo) Messages(ctx context.Context, convID string, beforeSeq int64, li
 	where += " ORDER BY seq DESC LIMIT $" + strconv.Itoa(len(args)+1)
 	args = append(args, limit+1)
 	return queryMessages(ctx, msgColumns, where, args...)
+}
+
+// 【AG-63】按 seq 正向增量分页读取会话消息:seq > afterSeq 升序,多取 1 条用于判断 hasMore。
+//
+// 【执行流程】调用 queryMessages 执行 WHERE conversation_id=$1 AND seq>$2 ORDER BY seq ASC
+// LIMIT $3(limit 传入时加 1,多查的那条只给调用方判 hasMore);返回包含已删除/非文本消息,
+// 由调用方过滤以保持 seq 覆盖完整。与 Messages(见 chat.go 原有说明)一样保留 conversation_id
+// 等值条件以命中分区裁剪,供 agent-server 从摘要水位+1 连续追平而不是只拉最近一页。
+//
+// 【潜在问题/优化方向】limit 只由调用方控制,直接调本方法传极大值会一次拉取整段历史;
+// HTTP 入口已限制 1~200,仓库层未兜底,后续若有新调用方需自行约束上限。
+func (chatRepo) MessagesAfter(ctx context.Context, convID string, afterSeq int64, limit int) ([]Message, error) {
+	return queryMessages(ctx, msgColumns,
+		"WHERE conversation_id = $1 AND seq > $2 ORDER BY seq ASC LIMIT $3",
+		convID, afterSeq, limit+1)
 }
 
 // MessagesSince 增量同步:seq 大于游标、未删除、升序、限流。

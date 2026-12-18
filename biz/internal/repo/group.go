@@ -38,6 +38,8 @@ type GroupRepo interface {
 	AddMembers(ctx context.Context, groupID int64, memberIDs []int64) ([]int64, error)
 	SetMemberNickname(ctx context.Context, groupID, userID int64, nickname *string) error
 	IsMember(ctx context.Context, groupID, userID int64) (bool, error)
+	// ListUserGroupIDs 列出用户加入的全部群 id(升序;供摘要定时补扫发现 bot 所在群)。
+	ListUserGroupIDs(ctx context.Context, userID int64) ([]int64, error)
 }
 
 type groupRepo struct{}
@@ -191,6 +193,30 @@ func (groupRepo) IsMember(ctx context.Context, groupID, userID int64) (bool, err
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// 【AG-62】查询用户仍在的群 id 列表(JOIN user_groups 过滤已删群),按 group_id 升序。
+//
+// 【执行流程】用 db.RO() 只读连接查询 group_members 并 JOIN user_groups(内连接,群被删则成员行被过滤),
+// 条件 m.user_id = $1;逐行 Scan group_id 到切片,defer rows.Close() 释放游标,最后返回 rows.Err()。
+func (groupRepo) ListUserGroupIDs(ctx context.Context, userID int64) ([]int64, error) {
+	rows, err := db.RO().Query(ctx, `
+		SELECT m.group_id FROM group_members m
+		JOIN user_groups g ON g.id = m.group_id
+		WHERE m.user_id = $1 ORDER BY m.group_id ASC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var gid int64
+		if err := rows.Scan(&gid); err != nil {
+			return nil, err
+		}
+		out = append(out, gid)
+	}
+	return out, rows.Err()
 }
 
 func itoa64(v int64) string { return Sprintf("%d", v) }

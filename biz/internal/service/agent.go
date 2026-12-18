@@ -91,9 +91,11 @@ type AgentEvent struct {
 	GroupID    int64   `json:"groupId,omitempty"`    // 所属群
 	BotUserIDs []int64 `json:"botUserIds,omitempty"` // 被 @ 的 bot 用户
 
-	Content   string `json:"content,omitempty"` // 触发消息原文(截断 2000)
-	MsgType   string `json:"msgType,omitempty"` // 触发消息类型
-	Timestamp int64  `json:"timestamp"`         // unix 秒
+	Content        string `json:"content,omitempty"`        // 触发消息原文(截断 2000)
+	MsgType        string `json:"msgType,omitempty"`        // 触发消息类型
+	Truncated      bool   `json:"truncated,omitempty"`      // 事件壳正文是否发生中间截断
+	OriginalLength int    `json:"originalLength,omitempty"` // 原文 rune 总长(便于降级透明提示)
+	Timestamp      int64  `json:"timestamp"`                // unix 秒
 }
 
 // ---- 进程级配置与发送器注入(可单测) ----
@@ -136,7 +138,8 @@ func agentConfig() (url, token string) {
 // 【执行流程】在 handleUplink(用户上行)和 PersistAndBroadcastMessage(机器发消息)两处调用点进入;
 // 没配置 agent-server 地址、没有 mentioned(ParseMentionIDs 过滤后的被 @ 会话成员 id)或不是群会话直接返回;
 // 发送者是 bot 也直接返回(防 Agent 互触发死循环);再用 findBotsAmong(见 AG-03)筛出被 @ 的 bot,
-// 筛到才调 enqueueAgentEvent(见 AG-04)入队。推送全异步,本函数永不返回错误;participants 已不参与判定。
+// 筛到才调 enqueueAgentEvent(见 AG-04)入队。入队前用 truncateRunesHeadTail 保留头尾并记录 truncated/originalLength,
+// 供消费端判断是否降级提示;推送全异步,本函数永不返回错误,participants 已不参与判定。
 func DispatchAgentEvents(ctx context.Context, msg *Message, mentioned, participants []int64) {
 	url, _ := agentConfig()
 	if url == "" {
@@ -158,6 +161,7 @@ func DispatchAgentEvents(ctx context.Context, msg *Message, mentioned, participa
 	if len(bots) == 0 {
 		return // 仅 @ 真人:不产生任何 Agent 行为
 	}
+	originalLen := len([]rune(msg.Content))
 	enqueueAgentEvent(&AgentEvent{
 		Type:           "group_mention",
 		ServerMsgID:    msg.ID,
@@ -168,6 +172,8 @@ func DispatchAgentEvents(ctx context.Context, msg *Message, mentioned, participa
 		BotUserIDs:     bots,
 		Content:        truncateRunesHeadTail(msg.Content, agentEventMaxContentChars),
 		MsgType:        msg.Type,
+		Truncated:      originalLen > agentEventMaxContentChars,
+		OriginalLength: originalLen,
 		Timestamp:      time.Now().Unix(),
 	})
 }
