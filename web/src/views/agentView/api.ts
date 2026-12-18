@@ -17,7 +17,15 @@
 
 import type {
   Agent,
+  AgentConversationSummaries,
+  AgentFacts,
   AgentKnowledgeBaseGrant,
+  AgentMemoryItem,
+  AgentMemoryOverview,
+  AgentMessageChunks,
+  AgentSummaryTrees,
+  AgentThreadDetail,
+  AgentThreads,
   AgentUser,
   CreateAgentInput,
   UpdateAgentInput,
@@ -146,4 +154,183 @@ export async function updateAgentKnowledgeBases(
     },
   );
   return Array.isArray(data) ? data : [];
+}
+
+// ── 响应形状校验（仅记忆相关新接口） ────────────────────────────────
+// 审查要求：畸形响应不能被静默兜底成「空数据」，否则用户会误以为确实没有数据。
+// 形状不符直接抛错，由面板进入可重试的错误态。
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function shapeError(endpoint: string): Error {
+  return new Error(`记忆接口响应格式异常: ${endpoint}`);
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+const OVERVIEW_TOTAL_KEYS = [
+  'summaryNodes',
+  'summaries',
+  'memoryActiveCount',
+  'memoryTotalCount',
+  'factActiveCount',
+  'factTotalCount',
+  'threads',
+  'chunkActiveCount',
+  'chunkStaleCount',
+  'chunkTotalCount',
+] as const;
+
+// ── 持久化记忆:分层摘要树(只读展示) ────────────────────────────────
+// 不传 groupId 返回群摘要元数据列表;传 groupId 返回该群按 childIds 组装好的嵌套树。
+export async function getAgentSummaryTrees(
+  agentId: number,
+  groupId?: number,
+): Promise<AgentSummaryTrees> {
+  const query = groupId != null ? `?groupId=${encodeURIComponent(String(groupId))}` : '';
+  const data = await requestData<AgentSummaryTrees>(`/agents/${agentId}/summary-trees${query}`);
+  if (!isPlainObject(data) || !Array.isArray(data.groups)) {
+    throw shapeError('/summary-trees');
+  }
+  if (!isNumber(data.groupCount) || !isNumber(data.nodeCount)) {
+    throw shapeError('/summary-trees');
+  }
+  return data as unknown as AgentSummaryTrees;
+}
+
+// ── 查询串拼装 ─────────────────────────────────────────────────────
+type QueryValue = string | number | undefined | null;
+
+function buildQuery(params: Record<string, QueryValue>): string {
+  const usp = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue;
+    usp.set(key, String(value));
+  }
+  const query = usp.toString();
+  return query ? `?${query}` : '';
+}
+
+// 分页信封校验:必须是合法对象 + items 为数组 + total/limit/offset 为数字,
+// 否则抛错(不把畸形响应伪装成空列表/0 条)。原样回显服务端字段。
+function parsePaged<T>(data: unknown, endpoint: string): {
+  agentId: number;
+  total: number;
+  limit: number;
+  offset: number;
+  items: T[];
+} {
+  if (!isPlainObject(data)) throw shapeError(endpoint);
+  if (!Array.isArray(data.items)) throw shapeError(endpoint);
+  if (!isNumber(data.total) || !isNumber(data.limit) || !isNumber(data.offset)) {
+    throw shapeError(endpoint);
+  }
+  return data as unknown as { agentId: number; total: number; limit: number; offset: number; items: T[] };
+}
+
+// ── 持久化记忆总览 ─────────────────────────────────────────────────
+export async function getAgentMemoryOverview(agentId: number): Promise<AgentMemoryOverview> {
+  const data = await requestData<AgentMemoryOverview>(`/agents/${agentId}/memory-overview`);
+  if (!isPlainObject(data)) throw shapeError('/memory-overview');
+  if (!Array.isArray(data.groups)) throw shapeError('/memory-overview');
+  if (!isNumber(data.groupCount)) throw shapeError('/memory-overview');
+  if (!isPlainObject(data.totals)) throw shapeError('/memory-overview');
+  for (const key of OVERVIEW_TOTAL_KEYS) {
+    if (!isNumber(data.totals[key])) throw shapeError('/memory-overview');
+  }
+  for (const group of data.groups) {
+    if (!isPlainObject(group) || !isNumber(group.groupId)) throw shapeError('/memory-overview');
+  }
+  return data as unknown as AgentMemoryOverview;
+}
+
+// ── 会话滚动摘要 ───────────────────────────────────────────────────
+export async function getAgentConversationSummaries(
+  agentId: number,
+  opts: { groupId?: number; limit?: number; offset?: number } = {},
+): Promise<AgentConversationSummaries> {
+  const limit = opts.limit ?? 20;
+  const offset = opts.offset ?? 0;
+  const query = buildQuery({ groupId: opts.groupId, limit, offset });
+  const data = await requestData<AgentConversationSummaries>(
+    `/agents/${agentId}/conversation-summaries${query}`,
+  );
+  return parsePaged(data, '/conversation-summaries');
+}
+
+// ── 时序事实 ───────────────────────────────────────────────────────
+export async function getAgentFacts(
+  agentId: number,
+  opts: { groupId?: number; status?: string; limit?: number; offset?: number } = {},
+): Promise<AgentFacts> {
+  const limit = opts.limit ?? 20;
+  const offset = opts.offset ?? 0;
+  const query = buildQuery({
+    groupId: opts.groupId,
+    status: opts.status,
+    limit,
+    offset,
+  });
+  const data = await requestData<AgentFacts>(`/agents/${agentId}/facts${query}`);
+  return parsePaged(data, '/facts');
+}
+
+// ── 话题线程 ───────────────────────────────────────────────────────
+export async function getAgentThreads(
+  agentId: number,
+  opts: { groupId?: number; limit?: number; offset?: number } = {},
+): Promise<AgentThreads> {
+  const limit = opts.limit ?? 20;
+  const offset = opts.offset ?? 0;
+  const query = buildQuery({ groupId: opts.groupId, limit, offset });
+  const data = await requestData<AgentThreads>(`/agents/${agentId}/threads${query}`);
+  return parsePaged(data, '/threads');
+}
+
+export async function getAgentThreadDetail(
+  agentId: number,
+  threadId: string,
+): Promise<AgentThreadDetail> {
+  const data = await requestData<AgentThreadDetail>(
+    `/agents/${agentId}/threads/${encodeURIComponent(threadId)}`,
+  );
+  if (!isPlainObject(data)) throw shapeError('/threads/:threadId');
+  if (!isPlainObject(data.thread)) throw shapeError('/threads/:threadId');
+  if (!Array.isArray(data.messages)) throw shapeError('/threads/:threadId');
+  if (!isNumber(data.groupId)) throw shapeError('/threads/:threadId');
+  return { ...(data as unknown as AgentThreadDetail), agentId };
+}
+
+// ── 原文分块 ───────────────────────────────────────────────────────
+export async function getAgentMessageChunks(
+  agentId: number,
+  opts: { groupId?: number; status?: string; limit?: number; offset?: number } = {},
+): Promise<AgentMessageChunks> {
+  const limit = opts.limit ?? 20;
+  const offset = opts.offset ?? 0;
+  const query = buildQuery({
+    groupId: opts.groupId,
+    status: opts.status,
+    limit,
+    offset,
+  });
+  const data = await requestData<AgentMessageChunks>(
+    `/agents/${agentId}/message-chunks${query}`,
+  );
+  return parsePaged(data, '/message-chunks');
+}
+
+// ── 群级长期记忆 ───────────────────────────────────────────────────
+// 后端返回数组(无分页信封);分页在前端按当前筛选结果切片。
+export async function getAgentMemories(
+  agentId: number,
+  opts: { groupId?: number; status?: string } = {},
+): Promise<AgentMemoryItem[]> {
+  const query = buildQuery({ groupId: opts.groupId, status: opts.status });
+  const data = await requestData<AgentMemoryItem[]>(`/agents/${agentId}/memories${query}`);
+  if (!Array.isArray(data)) throw shapeError('/memories');
+  return data;
 }

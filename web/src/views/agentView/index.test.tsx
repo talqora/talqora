@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { renderWithProviders, screen, waitFor } from '@/test/render';
 
 vi.mock('./agentAuth', () => ({
@@ -20,6 +20,7 @@ vi.mock('./api', () => ({
   disableAgent: vi.fn(),
   getAgentKnowledgeBases: vi.fn(),
   updateAgentKnowledgeBases: vi.fn(),
+  getAgentSummaryTrees: vi.fn(),
 }));
 
 vi.mock('@/views/knowledgeView/api', () => ({
@@ -62,6 +63,7 @@ import {
   disableAgent,
   enableAgent,
   getAgentKnowledgeBases,
+  getAgentSummaryTrees,
   listAgents,
   updateAgent,
   updateAgentKnowledgeBases,
@@ -74,6 +76,7 @@ import {
   agentFixture,
   agentPendingFixture,
   authMeFixture,
+  summaryTreesFixture,
 } from './__fixtures__/agentServer';
 
 const mEnsure = vi.mocked(ensureAgentToken);
@@ -85,6 +88,7 @@ const mDelete = vi.mocked(deleteAgent);
 const mDisable = vi.mocked(disableAgent);
 const mEnable = vi.mocked(enableAgent);
 const mGrants = vi.mocked(getAgentKnowledgeBases);
+const mSummaryTrees = vi.mocked(getAgentSummaryTrees);
 const mListKb = vi.mocked(listKnowledgeBases);
 const mUpdateGrants = vi.mocked(updateAgentKnowledgeBases);
 const mUploadImg = vi.mocked(uploadImg);
@@ -99,6 +103,7 @@ beforeEach(() => {
   mDisable.mockReset();
   mEnable.mockReset();
   mGrants.mockReset();
+  mSummaryTrees.mockReset();
   mListKb.mockReset();
   mUpdateGrants.mockReset();
   mUploadImg.mockReset();
@@ -107,6 +112,7 @@ beforeEach(() => {
   mMe.mockResolvedValue(authMeFixture);
   mList.mockResolvedValue([agentFixture]);
   mGrants.mockResolvedValue([]);
+  mSummaryTrees.mockResolvedValue(summaryTreesFixture);
   mListKb.mockResolvedValue([
     {
       id: 3,
@@ -139,8 +145,50 @@ describe('<AgentView>', () => {
     // Agent 面板只展示知识库授权卡片，不再提供文件上传入口
     await waitFor(() => expect(mGrants).toHaveBeenCalledWith(agentFixture.id));
     expect(await screen.findByTestId('agent-knowledge-auth-card')).toBeInTheDocument();
+    // 持久化记忆改为入口卡片，内嵌完整摘要树已移除
+    expect(await screen.findByTestId('agent-memory-entry')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-memory-entry-btn')).toBeInTheDocument();
+    expect(mSummaryTrees).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('agent-memory-tree-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('knowledge-doc-input')).not.toBeInTheDocument();
     expect(screen.queryByTestId('knowledge-upload-btn')).not.toBeInTheDocument();
+  });
+
+  it('持久化记忆入口卡片：点击「查看记忆」跳转到 /agent/:id/memory', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/agent']}>
+        <Routes>
+          <Route path="/agent" element={<AgentView />} />
+          <Route
+            path="/agent/:agentId/memory"
+            element={<div data-testid="memory-page-stub">memory</div>}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText(authMeFixture.displayName);
+
+    const entry = await screen.findByTestId('agent-memory-entry');
+    expect(entry).toBeInTheDocument();
+    // 6 个功能标签都在入口卡片上展示
+    expect(entry).toHaveTextContent('分层摘要树');
+    expect(entry).toHaveTextContent('原文分块');
+    await user.click(screen.getByTestId('agent-memory-entry-btn'));
+
+    expect(await screen.findByTestId('memory-page-stub')).toBeInTheDocument();
+  });
+
+  it('新建态不显示持久化记忆入口卡片', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<MemoryRouter><AgentView /></MemoryRouter>);
+    await screen.findByText(authMeFixture.displayName);
+
+    await user.click(screen.getAllByRole('button', { name: /新建 Agent/ })[0]);
+    expect(await screen.findByPlaceholderText('给 Agent 起个名字')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-memory-entry')).not.toBeInTheDocument();
   });
 
   it('铸 token 失败(our-chat 会话失效)→ 显示 authError,不调 agentMe', async () => {

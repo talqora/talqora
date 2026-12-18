@@ -1310,3 +1310,312 @@
     gap: 12px;
   }
 }
+
+// ── Agent 持久化记忆：分层摘要树（只读） ──────────────────────────────
+.memoryTreeHint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $space-2;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.memoryTreeToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.memoryGroupPicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.memoryGroupPickerLabel {
+  flex-shrink: 0;
+}
+
+.memoryGroupSelect {
+  height: 32px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  outline: none;
+  cursor: pointer;
+
+  &:focus {
+    border-color: $brand-wechat;
+  }
+}
+
+.memoryTreeStats {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.memoryStat {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.memoryGroupMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.memoryMetaItem {
+  white-space: nowrap;
+}
+
+.memoryTreeList,
+.memoryNodeChildren {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.memoryTreeList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.memoryNode {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.memoryNodeMain {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+}
+
+.memoryToggle {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background $dur-fast ease, color $dur-fast ease;
+
+  &:hover {
+    background: rgba($brand-wechat, 0.14);
+    color: $brand-wechat;
+  }
+}
+
+.memoryTogglePlaceholder {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+}
+
+.memoryNodeBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.memoryNodeTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.memoryLevel {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba($brand-wechat, 0.12);
+  color: $brand-wechat;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.memoryNodeTitle {
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.memorySeq {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.memoryNodeDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.memoryNodeContent {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.memoryStructuredGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.memoryStructuredLabel {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.memoryStructuredList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.75rem;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.memoryChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.memoryChip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+}
+
+.memoryNodeChildren {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 10px 8px 20px;
+  padding-left: 12px;
+  border-left: 1px dashed var(--border);
+}
+
+.memoryTreeFootnote {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .memoryTreeToolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .memoryGroupPicker {
+    width: 100%;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .memoryGroupSelect {
+    width: 100%;
+  }
+  .memoryNodeTitleRow {
+    align-items: flex-start;
+  }
+  .memorySeq {
+    width: 100%;
+    margin-left: 0;
+  }
+  .memoryNodeChildren {
+    margin-left: 12px;
+    padding-left: 8px;
+  }
+}
+
+// ── Agent 面板：持久化记忆入口卡片（点击进入记忆总览页）──
+.memoryEntryTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.memoryEntryTag {
+  padding: 2px 9px;
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.memoryEntryActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .memoryEntryActions {
+    justify-content: stretch;
+  }
+  .memoryEntryActions .primaryBtn {
+    flex: 1;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    font-size: 0.78rem;
+  }
+}

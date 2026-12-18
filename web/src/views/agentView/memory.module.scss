@@ -1,0 +1,1712 @@
+// 持久化记忆总览页 + 6 个功能子页样式。
+// 复用 style.module.scss 的 tokens(CSS 变量 + SCSS 变量),不引入新依赖。
+
+.page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--main-bg);
+  overflow: hidden;
+}
+
+// ── 顶部栏 ─────────────────────────────────────────────────────────
+.header {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.headerTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  flex-wrap: wrap;
+}
+
+.headerTitleWrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.headerEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.headerTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.headerTitleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerSubtitle {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.backBtn,
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background $dur-fast ease, border-color $dur-fast ease, color $dur-fast ease;
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    border-color: rgba($brand-wechat, 0.4);
+    color: $brand-wechat;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity $dur-fast ease;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.ownerNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: $radius-pill;
+  background: rgba($brand-wechat, 0.1);
+  color: $brand-wechat;
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+// 所有者提示前的小圆点（纯 CSS，替代 emoji 徽标）。
+.ownerNoteDot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px rgba($brand-wechat, 0.18);
+}
+
+// ── 主体滚动区 ─────────────────────────────────────────────────────
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 28px 40px;
+}
+
+.inner {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+// ── 通用状态块 ─────────────────────────────────────────────────────
+.stateBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-3;
+  padding: 40px 20px;
+  border: 1px dashed var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.stateBlockError {
+  border-color: rgba($color-danger, 0.4);
+  background: rgba($color-danger, 0.06);
+  color: var(--text-1);
+}
+
+.stateIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+
+// loading：纯 CSS 旋转圆环（无 emoji）。
+.stateSpinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba($brand-wechat, 0.22);
+  border-top-color: $brand-wechat;
+  border-radius: 50%;
+  animation: memorySpin 0.8s linear infinite;
+}
+
+@keyframes memorySpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// empty / error：纯 CSS 图形（空心圆 + 内符号），不使用 emoji 字符。
+.stateGlyph {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.75;
+
+  &[data-kind='empty']::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 2px;
+    background: currentColor;
+    border-radius: 1px;
+    transform: translate(-50%, -50%);
+  }
+
+  &[data-kind='error'] {
+    color: $color-danger;
+    opacity: 1;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 8px;
+      height: 2px;
+      background: currentColor;
+      border-radius: 1px;
+    }
+    &::before {
+      transform: translate(-50%, -50%) rotate(45deg);
+    }
+    &::after {
+      transform: translate(-50%, -50%) rotate(-45deg);
+    }
+  }
+}
+
+.stateTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.stateDesc {
+  max-width: 460px;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--text-3);
+}
+
+.stateActions {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+// ── 总览统计 ───────────────────────────────────────────────────────
+.overviewIntro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-4;
+  flex-wrap: wrap;
+}
+
+.overviewTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.overviewDesc {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.failedHint {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid rgba($color-danger, 0.3);
+  border-radius: $radius-sm;
+  background: rgba($color-danger, 0.08);
+  font-size: 0.75rem;
+  color: var(--text-1);
+}
+
+.inlineLoading {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: 6px 2px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.statRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 10px;
+}
+
+.statCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  min-width: 0;
+}
+
+.statValue {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.3;
+}
+
+.statLabel {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ── 功能卡片网格 ───────────────────────────────────────────────────
+.featureGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
+  gap: 14px;
+}
+
+.featureCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+  transition: border-color $dur-fast ease, box-shadow $dur-base ease, transform $dur-fast ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: var(--card-accent, $brand-wechat);
+    opacity: 0.75;
+  }
+
+  &:hover {
+    border-color: rgba($brand-wechat, 0.45);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    transform: translateY(-1px);
+  }
+  &:focus-visible {
+    outline: 2px solid $brand-wechat;
+    outline-offset: 2px;
+  }
+}
+
+.featureCard_accent_tree { --card-accent: #06b6d4; }
+.featureCard_accent_rolling { --card-accent: #6366f1; }
+.featureCard_accent_memory { --card-accent: #f59e0b; }
+.featureCard_accent_fact { --card-accent: #10b981; }
+.featureCard_accent_thread { --card-accent: #ec4899; }
+.featureCard_accent_chunk { --card-accent: #8b5cf6; }
+
+.featureCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  min-width: 0;
+}
+
+.featureCardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.featureCardIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  font-size: 0.95rem;
+  background: color-mix(in srgb, var(--card-accent, $brand-wechat) 14%, transparent);
+  color: var(--card-accent, $brand-wechat);
+  font-weight: 700;
+}
+
+.featureCardCount {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.featureCardDesc {
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--text-3);
+  min-height: 2.3em;
+}
+
+.featureCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  margin-top: auto;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.featureCardLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: $brand-wechat;
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+
+// ── 工具栏 / 筛选器 ────────────────────────────────────────────────
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  flex-wrap: wrap;
+}
+
+.toolbarGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  min-width: 0;
+}
+
+.select {
+  height: 32px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  outline: none;
+  cursor: pointer;
+
+  &:focus {
+    border-color: $brand-wechat;
+  }
+}
+
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  flex-wrap: wrap;
+}
+
+.tab {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: $radius-pill;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background $dur-fast ease, color $dur-fast ease;
+
+  &:hover {
+    color: var(--text-1);
+  }
+}
+
+.tabActive {
+  background: var(--surface);
+  color: $brand-wechat;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.toolbarSpacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.toolbarMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  flex-wrap: wrap;
+}
+
+// ── 分页 ───────────────────────────────────────────────────────────
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $space-3;
+  flex-wrap: wrap;
+  padding: 6px 0 2px;
+}
+
+.pagerBtn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.75rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: rgba($brand-wechat, 0.45);
+    color: $brand-wechat;
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.pagerInfo {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+// ── 徽标 / 标签 ────────────────────────────────────────────────────
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: $radius-pill;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badgeGreen {
+  background: rgba($color-success, 0.14);
+  color: $color-success;
+}
+.badgeAmber {
+  background: rgba($color-warning, 0.14);
+  color: #b45309;
+}
+.badgeRed {
+  background: rgba($color-danger, 0.14);
+  color: $color-danger;
+}
+.badgeBlue {
+  background: rgba($color-info, 0.14);
+  color: $color-info;
+}
+.badgeIndigo {
+  background: rgba($brand-indigo, 0.14);
+  color: $brand-indigo;
+}
+.badgeMuted {
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+
+// 徽标里的小圆点：用于「所有者保护」等标记，替代 emoji 图标。
+.badgeDot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chip {
+  padding: 1px 7px;
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.linkBtn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--primary-color);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+// ── 1) 分层摘要树 ─────────────────────────────────────────────────
+.treeMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.treeMetaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.treeMetaValue {
+  color: var(--text-1);
+  font-weight: 500;
+}
+
+// 树状架构图：父节点在上、子节点横排、连接线用伪元素绘制，按层配色。
+// 连接线长度 $tree-connector 与各 branch 的上下 padding 严格一致，保证线条对齐。
+$tree-connector: 12px;
+
+.treeCanvas {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface-2);
+}
+
+// 多根森林并排（横向不换行，窄屏在 treeCanvas 内横向滚动）。
+.treeForest {
+  display: flex;
+  align-items: flex-start;
+  gap: 26px;
+  width: max-content;
+  min-width: 100%;
+  padding: 14px 18px;
+
+  > .branchItem {
+    padding-top: 0;
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}
+
+// 每个节点：padding-top 预留连接线高度，::after 画从 trunk 落到卡片顶部的竖线。
+.branchItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: $tree-connector;
+  min-width: 0;
+  // 连接线颜色随自身层级（由 data-level 覆写），未匹配时退回默认边框色。
+  --tree-link: var(--border);
+
+  // 上半段竖线：从 trunk 连到卡片顶部。
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 1px;
+    height: $tree-connector;
+    margin-left: -0.5px;
+    background: var(--tree-link, var(--border));
+    pointer-events: none;
+  }
+}
+
+// 父卡片底部到 trunk 横线的竖线（紧贴在 branchChildren 之前）。
+.linkStem {
+  width: 1px;
+  height: $tree-connector;
+  background: var(--tree-link, var(--border));
+  pointer-events: none;
+}
+
+// 子节点横排区：每个 branchItem 的 ::before 负责「从上一个子节点中心到自己中心」的横线。
+// 首个子节点不画左半段，末个子节点只画左半段，竖线由 ::after 统一绘制。
+.branchChildren {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding-top: $tree-connector;
+  margin-top: $tree-connector;
+
+  > .branchItem {
+    // 默认（含首个子节点）：从自己中心向右延伸到下一个节点左边缘（超出自身 50% + gap/2）。
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: calc(50% + 4px);
+      height: 1px;
+      background: var(--tree-link, var(--border));
+      pointer-events: none;
+    }
+
+    // 非首个：左侧补齐「上一个节点右半段」（gap/2）与自身左半段。
+    &:not(:first-child)::before {
+      left: -4px;
+      width: calc(50% + 4px);
+    }
+
+    // 末尾：不再向右延伸。
+    &:last-child::before {
+      width: 50%;
+    }
+
+    // 唯一的子节点：没有兄弟，无需横线。
+    &:only-child::before {
+      display: none;
+    }
+  }
+}
+
+// ── 节点卡片 ──
+.treeCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 168px;
+  min-width: 168px;
+  padding: 8px 10px;
+  border: 1px solid var(--tree-link, var(--border));
+  border-radius: $radius-md;
+  background: var(--tree-card-bg, var(--surface));
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color $dur-fast ease, box-shadow $dur-base ease, transform $dur-fast ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--tree-accent, $brand-wechat);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+    transform: translateY(-1px);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--tree-accent, $brand-wechat);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    cursor: default;
+  }
+  &[data-selected] {
+    border-color: var(--tree-accent, $brand-wechat);
+    box-shadow: 0 0 0 2px rgba($brand-wechat, 0.18);
+  }
+}
+
+// 按层配色：L0 青、L1 蓝、L2 紫、L3 橙、L4+ 绿（同时作用于卡片与连接线）。
+@mixin tree-level-color($accent) {
+  --tree-accent: #{$accent};
+  --tree-link: #{rgba($accent, 0.55)};
+  --tree-card-bg: #{rgba($accent, 0.07)};
+}
+
+.branchItem[data-level='0'] { @include tree-level-color(#06b6d4); }
+.branchItem[data-level='1'] { @include tree-level-color(#3b82f6); }
+.branchItem[data-level='2'] { @include tree-level-color(#8b5cf6); }
+.branchItem[data-level='3'] { @include tree-level-color(#f59e0b); }
+.branchItem:not([data-level='0']):not([data-level='1']):not([data-level='2']):not([data-level='3']) {
+  @include tree-level-color(#10b981);
+}
+
+.treeCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+}
+
+.treeCardChevron {
+  color: var(--tree-accent, $brand-wechat);
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+
+.treeLevel {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: $radius-pill;
+  background: color-mix(in srgb, var(--tree-accent, $brand-wechat) 14%, transparent);
+  color: var(--tree-accent, $brand-wechat);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.treeNodeTitle {
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.treeSeq {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+// ── 节点详情（树图下方） ──
+.treeDetailPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  min-width: 0;
+}
+
+.treeDetailContent {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.structuredGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.structuredLabel {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.structuredList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.75rem;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.treeNodeMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+// ── 2) 会话滚动摘要时间线 ────────────────────────────────────────
+.summaryList {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 20px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    bottom: 6px;
+    width: 2px;
+    background: linear-gradient(to bottom, rgba($brand-indigo, 0.5), rgba($brand-indigo, 0.08));
+    border-radius: 1px;
+  }
+}
+
+.summaryCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  min-width: 0;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: -18px;
+    top: 20px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: $brand-indigo;
+    box-shadow: 0 0 0 3px var(--surface);
+  }
+}
+
+.summaryHead {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.summaryConvId {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summaryCoverage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+// 覆盖区间条：只做「有/无覆盖」的视觉表达，不承载百分比语义。
+.coverageTrack {
+  position: relative;
+  height: 8px;
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.coverageBar {
+  position: absolute;
+  inset: 0;
+  border-radius: $radius-pill;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba($brand-indigo, 0.16) 0,
+    rgba($brand-indigo, 0.16) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+
+  &[data-active='true'] {
+    background: linear-gradient(90deg, rgba($brand-indigo, 0.55), rgba($brand-indigo, 0.95));
+  }
+}
+
+.coverageLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  flex-wrap: wrap;
+}
+
+.summaryText {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.summaryTextClamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.summaryMetaRow {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+// ── 3) 群级长期记忆便签网格 ────────────────────────────────────────
+.memoryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.memoryNote {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid $color-success;
+  border-radius: $radius-sm;
+  background: rgba($color-success, 0.04);
+  min-width: 0;
+}
+
+.memoryNoteHistorical {
+  border-left-color: var(--text-3);
+  background: var(--surface-2);
+  opacity: 0.72;
+}
+
+.memoryNoteDisputed {
+  border-left-color: $color-warning;
+  background: rgba($color-warning, 0.05);
+}
+
+.memoryNoteHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.memoryNoteContent {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.memoryNoteMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.memoryNoteDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.memoryNoteDetailRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.memoryNoteDetailKey {
+  flex-shrink: 0;
+  min-width: 68px;
+  color: var(--text-3);
+}
+
+.memoryNoteDetailVal {
+  min-width: 0;
+  color: var(--text-2);
+}
+
+// ── 4) 时序事实泳道 ────────────────────────────────────────────────
+.factLanes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.factLane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.factLaneHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.factLaneCount {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.factLaneTrack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 16px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    background: var(--border);
+    border-radius: 1px;
+  }
+}
+
+.factItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  min-width: 0;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: -16px;
+    top: 18px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: $color-success;
+    box-shadow: 0 0 0 3px var(--surface);
+  }
+}
+
+.factItemDisputed {
+  border-color: rgba($color-warning, 0.4);
+
+  &::before { background: $color-warning; }
+}
+.factItemSuperseded {
+  opacity: 0.72;
+
+  &::before { background: var(--text-3); }
+}
+
+.factHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.factText {
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  line-height: 1.5;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.factPredicate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  font-size: 0.75rem;
+  color: var(--text-2);
+  word-break: break-word;
+  align-self: flex-start;
+}
+
+.factConfidence {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+}
+
+.factConfidenceTrack {
+  flex: 1;
+  height: 6px;
+  border-radius: $radius-pill;
+  background: var(--surface-2);
+  overflow: hidden;
+  min-width: 48px;
+}
+
+.factConfidenceFill {
+  height: 100%;
+  border-radius: $radius-pill;
+  background: linear-gradient(90deg, rgba($color-success, 0.6), $color-success);
+}
+
+.factConfidenceText {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.factMetaRow {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.factLineage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  color: $brand-indigo;
+}
+
+.factDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.factDetailRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  word-break: break-word;
+}
+
+.factDetailKey {
+  flex-shrink: 0;
+  min-width: 82px;
+}
+
+.factDetailVal {
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.codeBlock {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: $font-mono;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+// ── 5) 话题线程 ────────────────────────────────────────────────────
+.threadList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.threadCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  min-width: 0;
+}
+
+.threadHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.threadTitle {
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-1);
+  word-break: break-word;
+}
+
+.threadSummary {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.threadSummaryClamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.threadTrack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 14px;
+  margin-top: 4px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 6px;
+    bottom: 6px;
+    width: 2px;
+    background: rgba($brand-wechat, 0.35);
+    border-radius: 1px;
+  }
+}
+
+.threadNode {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  min-width: 0;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: -14px;
+    top: 14px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: $brand-wechat;
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+}
+
+.threadNodeHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--text-1);
+}
+
+.threadNodeMeta {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.threadStructured {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+// ── 6) 原文分块阅读流 ──────────────────────────────────────────────
+.chunkStream {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chunkRow {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.chunkSeqRail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 12px;
+  min-width: 0;
+
+  &::after {
+    content: '';
+    flex: 1;
+    width: 2px;
+    min-height: 18px;
+    background: var(--border);
+    border-radius: 1px;
+  }
+}
+
+.chunkSeqBadge {
+  padding: 1px 6px;
+  border-radius: $radius-pill;
+  background: rgba(#8b5cf6, 0.14);
+  color: #6d28d9;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chunkCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: $radius-md;
+  background: var(--surface);
+  min-width: 0;
+}
+
+.chunkCardStale {
+  opacity: 0.7;
+  background: var(--surface-2);
+}
+
+.chunkHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.chunkId {
+  font-family: $font-mono;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  word-break: break-all;
+}
+
+.chunkContent {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chunkContentClamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.chunkMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.chunkDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+.chunkDetailRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  word-break: break-word;
+}
+
+.chunkDetailKey {
+  flex-shrink: 0;
+  min-width: 76px;
+}
+
+.chunkDetailVal {
+  min-width: 0;
+  color: var(--text-2);
+  font-family: $font-mono;
+  word-break: break-all;
+}
+
+.chunkDetailValText {
+  font-family: inherit;
+}
+
+// ── 响应式 ─────────────────────────────────────────────────────────
+@include mobile {
+  .header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .headerActions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .backBtn,
+  .ghostBtn,
+  .primaryBtn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.78rem;
+  }
+  .body {
+    padding: 12px 12px 28px;
+  }
+  .inner {
+    gap: 12px;
+  }
+  .featureGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .statRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .toolbarGroup {
+    width: 100%;
+  }
+  .select {
+    width: 100%;
+  }
+  .tabs {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .stateBlock {
+    padding: 28px 14px;
+  }
+  .treeForest {
+    gap: 18px;
+    padding: 12px 10px;
+  }
+  .treeCard {
+    width: 150px;
+    min-width: 150px;
+  }
+  .memoryGrid {
+    grid-template-columns: 1fr;
+  }
+  .chunkRow {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .summaryList {
+    padding-left: 14px;
+  }
+  .summaryCard::before {
+    left: -12px;
+  }
+  .factLaneTrack {
+    padding-left: 12px;
+  }
+  .factItem::before {
+    left: -12px;
+  }
+  .threadTrack {
+    padding-left: 12px;
+  }
+  .threadNode::before {
+    left: -12px;
+  }
+}

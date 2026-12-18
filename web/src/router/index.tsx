@@ -72,6 +72,15 @@ const router = createBrowserRouter([
                 lazy: lazyComponent(() => import("@/views/agentView/index.tsx")),
             },
             {
+                // 持久化记忆总览页与功能子页（6 个子页共用同一页面组件）
+                path: "agent/:agentId/memory",
+                lazy: lazyComponent(() => import("@/views/agentView/AgentMemoryPage.tsx")),
+            },
+            {
+                path: "agent/:agentId/memory/:feature",
+                lazy: lazyComponent(() => import("@/views/agentView/AgentMemoryPage.tsx")),
+            },
+            {
                 // 知识库二级面板(知识库管理 + 对话)
                 path: "knowledge",
                 lazy: lazyComponent(() => import("@/views/knowledgeView/index.tsx")),

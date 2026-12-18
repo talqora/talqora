@@ -3,6 +3,7 @@
 
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Image as AntdImage } from 'antd';
+import { useNavigate } from 'react-router-dom';
 import { useLang } from '@/i18n';
 import { useToast } from '@/globalComponents/toast';
 import CropperModal from '@/globalComponents/cropperModal/cropperModal';
@@ -39,6 +40,7 @@ function statusLabelKey(status: string): string {
 function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
   const { t } = useLang();
   const toast = useToast();
+  const navigate = useNavigate();
   const isCreate = !agent;
 
   const [name, setName] = useState(agent?.name ?? '');
@@ -374,6 +376,35 @@ function AgentEditor({ agent, onSaved, onDeleted, onRefresh }: Props) {
           </section>
 
           <AgentKnowledgeCard agentId={isCreate ? null : (agent?.id ?? null)} />
+
+          {!isCreate && (
+            <section className={styles.editorCard} data-testid="agent-memory-entry">
+              <div className={styles.cardHead}>
+                <div className={styles.sectionTitle}>{t('agent.memory.entry.title')}</div>
+                <div className={styles.sectionDesc}>{t('agent.memory.entry.desc')}</div>
+              </div>
+              <div className={styles.memoryEntryTags}>
+                <span className={styles.memoryEntryTag}>{t('agent.memory.features.summary-tree.name')}</span>
+                <span className={styles.memoryEntryTag}>{t('agent.memory.features.summaries.name')}</span>
+                <span className={styles.memoryEntryTag}>
+                  {t('agent.memory.features.group-memories.name')}
+                </span>
+                <span className={styles.memoryEntryTag}>{t('agent.memory.features.facts.name')}</span>
+                <span className={styles.memoryEntryTag}>{t('agent.memory.features.threads.name')}</span>
+                <span className={styles.memoryEntryTag}>{t('agent.memory.features.chunks.name')}</span>
+              </div>
+              <div className={styles.memoryEntryActions}>
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => navigate(`/agent/${agent!.id}/memory`)}
+                  data-testid="agent-memory-entry-btn"
+                >
+                  {t('agent.memory.entry.action')} →
+                </button>
+              </div>
+            </section>
+          )}
         </div>
       </div>
 

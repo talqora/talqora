@@ -16,7 +16,15 @@ import {
   deleteAgent,
   disableAgent,
   enableAgent,
+  getAgentConversationSummaries,
+  getAgentFacts,
   getAgentKnowledgeBases,
+  getAgentMemories,
+  getAgentMemoryOverview,
+  getAgentMessageChunks,
+  getAgentSummaryTrees,
+  getAgentThreadDetail,
+  getAgentThreads,
   getToken,
   listAgents,
   setToken,
@@ -27,6 +35,14 @@ import {
   agentFixture,
   agentPendingFixture,
   authMeFixture,
+  conversationSummariesFixture,
+  factsFixture,
+  memoriesFixture,
+  memoryOverviewFixture,
+  chunksFixture,
+  summaryTreesFixture,
+  threadDetailFixture,
+  threadsFixture,
 } from './__fixtures__/agentServer';
 
 const jsonResponse = (body: unknown, status = 200) =>
@@ -224,6 +240,182 @@ describe('agent knowledge access API', () => {
 });
 
 // agentPendingFixture 仅用于保证 fixture 形状可用;此处顺带校验 status 契约可读
+it('getAgentSummaryTrees GET /agents/:id/summary-trees(列表/按群详情)', async () => {
+  const mock = vi.fn().mockImplementation(async () => okEnvelope(summaryTreesFixture));
+  vi.stubGlobal('fetch', mock);
+
+  const trees = await getAgentSummaryTrees(agentFixture.id);
+  const detail = await getAgentSummaryTrees(agentFixture.id, 251);
+
+  expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/${agentFixture.id}/summary-trees`);
+  expect(mock.mock.calls[0][1].method).toBeUndefined();
+  expect(trees).toEqual(summaryTreesFixture);
+  expect(mock.mock.calls[1][0]).toBe(`${BASE}/agents/${agentFixture.id}/summary-trees?groupId=251`);
+  expect(detail).toEqual(summaryTreesFixture);
+});
+
+it('getAgentSummaryTrees 畸形响应(groups 非数组/缺计数)抛错，不再静默返回空 groups', async () => {
+  const bad: unknown[] = [{}, { groups: 'nope', groupCount: 0, nodeCount: 0 }, { groups: [] }];
+  for (const payload of bad) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope(payload)));
+    await expect(getAgentSummaryTrees(agentFixture.id)).rejects.toThrow(
+      /记忆接口响应格式异常: \/summary-trees/,
+    );
+  }
+});
+
 it('pending Agent fixture 形状', () => {
   expect(agentPendingFixture.status).toBe('pending');
+});
+
+// ── 持久化记忆 API ──────────────────────────────────────────────────
+describe('agent memory API', () => {
+  beforeEach(() => {
+    setToken('TEST_TOKEN');
+  });
+
+  it('getAgentMemoryOverview GET /agents/:id/memory-overview，合法响应原样解析', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(memoryOverviewFixture));
+    vi.stubGlobal('fetch', mock);
+
+    await expect(getAgentMemoryOverview(11)).resolves.toEqual(memoryOverviewFixture);
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/11/memory-overview`);
+  });
+
+  it('getAgentMemoryOverview 畸形响应(空对象/缺 totals/缺计数/groups 元素无 groupId)直接抛错', async () => {
+    const bad: unknown[] = [
+      {},
+      { ...memoryOverviewFixture, groups: 'nope' },
+      { ...memoryOverviewFixture, groupCount: undefined },
+      { ...memoryOverviewFixture, totals: undefined },
+      { ...memoryOverviewFixture, totals: { ...memoryOverviewFixture.totals, threads: undefined } },
+      { ...memoryOverviewFixture, groups: [{ conversationId: 'no_group_id' }] },
+    ];
+    for (const payload of bad) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope(payload)));
+      await expect(getAgentMemoryOverview(11)).rejects.toThrow(/记忆接口响应格式异常/);
+    }
+  });
+
+  it('getAgentConversationSummaries GET /agents/:id/conversation-summaries 带 groupId/limit/offset', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(conversationSummariesFixture));
+    vi.stubGlobal('fetch', mock);
+
+    const res = await getAgentConversationSummaries(11, { groupId: 250, limit: 20, offset: 40 });
+    expect(res).toEqual(conversationSummariesFixture);
+    expect(mock.mock.calls[0][0]).toBe(
+      `${BASE}/agents/11/conversation-summaries?groupId=250&limit=20&offset=40`,
+    );
+  });
+
+  it('getAgentConversationSummaries 默认 limit=20 offset=0；畸形响应(缺 items/缺 total)抛错', async () => {
+    const mock = vi.fn().mockResolvedValue(
+      okEnvelope({ agentId: 11, total: 0, limit: 20, offset: 0, items: [] }),
+    );
+    vi.stubGlobal('fetch', mock);
+    const res = await getAgentConversationSummaries(11);
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/11/conversation-summaries?limit=20&offset=0`);
+    expect(res.items).toEqual([]);
+    expect(res.total).toBe(0);
+
+    // 缺 items / 非数组 / 缺 total / 缺 limit / 缺 offset 都不得伪装成空数据
+    const bad: unknown[] = [
+      {},
+      { agentId: 11, total: 0, limit: 20, offset: 0 },
+      { agentId: 11, items: 'nope', total: 0, limit: 20, offset: 0 },
+      { agentId: 11, items: [], limit: 20, offset: 0 },
+      { agentId: 11, items: [], total: 0, offset: 0 },
+      { agentId: 11, items: [], total: 0, limit: 20 },
+      { success: true },
+      undefined,
+    ];
+    for (const payload of bad) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope(payload)));
+      await expect(getAgentConversationSummaries(11)).rejects.toThrow(/记忆接口响应格式异常/);
+    }
+  });
+
+  it('分页接口(facts/threads/chunks)畸形响应同样抛错，不返回 0 条空数据', async () => {
+    const cases: Array<[() => Promise<unknown>, RegExp]> = [
+      [() => getAgentFacts(11), /记忆接口响应格式异常: \/facts/],
+      [() => getAgentThreads(11), /记忆接口响应格式异常: \/threads/],
+      [() => getAgentMessageChunks(11), /记忆接口响应格式异常: \/message-chunks/],
+    ];
+    for (const [call, pattern] of cases) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({})));
+      await expect(call()).rejects.toThrow(pattern);
+    }
+  });
+
+  it('getAgentFacts GET /agents/:id/facts 带 groupId/status/limit/offset', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(factsFixture));
+    vi.stubGlobal('fetch', mock);
+
+    const res = await getAgentFacts(11, { groupId: 250, status: 'active', limit: 10, offset: 5 });
+    expect(res).toEqual(factsFixture);
+    expect(mock.mock.calls[0][0]).toBe(
+      `${BASE}/agents/11/facts?groupId=250&status=active&limit=10&offset=5`,
+    );
+  });
+
+  it('getAgentThreads GET /agents/:id/threads 带 groupId/limit/offset', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(threadsFixture));
+    vi.stubGlobal('fetch', mock);
+
+    const res = await getAgentThreads(11, { groupId: 250, limit: 20, offset: 0 });
+    expect(res).toEqual(threadsFixture);
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/11/threads?groupId=250&limit=20&offset=0`);
+  });
+
+  it('getAgentThreadDetail GET /agents/:id/threads/:threadId，合法响应解析；缺 thread/messages/groupId 抛错', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(threadDetailFixture));
+    vi.stubGlobal('fetch', mock);
+
+    await expect(getAgentThreadDetail(11, 't_group_250_1')).resolves.toEqual(threadDetailFixture);
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/11/threads/t_group_250_1`);
+
+    const bad: unknown[] = [
+      {},
+      { agentId: 11, groupId: 250, thread: threadDetailFixture.thread },
+      { agentId: 11, groupId: 250, thread: threadDetailFixture.thread, messages: 'nope' },
+      { agentId: 11, thread: threadDetailFixture.thread, messages: [] },
+      { agentId: 11, groupId: 250, thread: null, messages: [] },
+    ];
+    for (const payload of bad) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope(payload)));
+      await expect(getAgentThreadDetail(11, 't_group_250_1')).rejects.toThrow(
+        /记忆接口响应格式异常: \/threads\/:threadId/,
+      );
+    }
+  });
+
+  it('getAgentMessageChunks GET /agents/:id/message-chunks 带 groupId/status/limit/offset', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(chunksFixture));
+    vi.stubGlobal('fetch', mock);
+
+    const res = await getAgentMessageChunks(11, { groupId: 250, status: 'stale', limit: 20, offset: 0 });
+    expect(res).toEqual(chunksFixture);
+    expect(mock.mock.calls[0][0]).toBe(
+      `${BASE}/agents/11/message-chunks?groupId=250&status=stale&limit=20&offset=0`,
+    );
+  });
+
+  it('getAgentMemories GET /agents/:id/memories?groupId=&status=，非数组响应抛错', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(memoriesFixture));
+    vi.stubGlobal('fetch', mock);
+
+    await expect(getAgentMemories(11, { groupId: 250, status: 'active' })).resolves.toEqual(memoriesFixture);
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/11/memories?groupId=250&status=active`);
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({})));
+    await expect(getAgentMemories(11)).rejects.toThrow(/记忆接口响应格式异常: \/memories/);
+  });
+
+  it('空 query 参数被省略（不传 groupId/status 时不留空值）', async () => {
+    const mock = vi.fn().mockResolvedValue(okEnvelope(chunksFixture));
+    vi.stubGlobal('fetch', mock);
+
+    await getAgentMessageChunks(11, { limit: 20, offset: 0 });
+    expect(mock.mock.calls[0][0]).toBe(`${BASE}/agents/11/message-chunks?limit=20&offset=0`);
+  });
 });
