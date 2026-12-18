@@ -72,3 +72,12 @@ export async function refreshAgentToken(): Promise<string> {
   expiresAtMs = 0;
   return ensureAgentToken();
 }
+
+// 清空本地缓存的 agent token 与过期时间。
+// 切换账号/退出登录必须调用：our-chat 会话 cookie 已换成新账号，但若内存 expiresAtMs 仍有效，
+// ensureAgentToken 会继续复用上一个账号的 token，导致 Agent 面板仍读取旧账号的数据。
+export function resetAgentToken(): void {
+  setToken(null);
+  expiresAtMs = 0;
+  inflight = null;
+}

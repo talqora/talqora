@@ -4,6 +4,7 @@ import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { loginApi } from './api.tsx';
 import { login } from '@/store/userStore';
+import { resetAgentToken } from '@/views/agentView/agentAuth';
 import { useLang } from '@/i18n';
 import { useToast } from '@/globalComponents/toast';
 import TextInput from '@/globalComponents/textInput';
@@ -50,6 +51,8 @@ function LoginForm({ switchModel }: { switchModel: () => void }) {
       const result = await loginApi(values);
       const data = result.data;
       if (!data) throw new Error('login: missing user data');
+      // 换账号登录时丢弃上一个账号缓存的 agent-server token，避免继续读取旧账号的 Agent 数据。
+      resetAgentToken();
       dispatch(login({
         id: data.id, username: data.username, nickname: data.nickname,
         email: data.email, avatar: data.avatar, bio: data.bio, phone: data.phone,
