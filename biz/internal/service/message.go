@@ -191,35 +191,34 @@ func isSeqUniqueViolation(err error) bool {
 	return !strings.Contains(pgErr.ConstraintName, "idem")
 }
 
-// insertMessageSQL 单条消息落库语句。
+// 【AG-52】单条消息落库 SQL:在同一语句里插入 messages 并同步写一条 message_outbox 事件。
 //
-// 稳态只执行这一条。关键认知:PG 里没有"不开事务"的语句——单条语句也会被包进一个
-// 隐式事务(autocommit),由服务器在语句结束时提交。它和显式事务在原子性/隔离性/持久性上
-// 没有区别,区别只有三点:
-//   - 显式事务能跨多条语句(稳态没有第二条语句,这份能力用不上);
-//   - 显式事务要多发 BEGIN、COMMIT 两条协议消息,且连接从 BEGIN 一直持有到 COMMIT;
-//   - 两者在 synchronous_commit=on 下都要求"提交返回前 WAL 已落盘";去事务并没有减少提交
-//     次数,所以不省 fsync。PG 自身的 group commit 可让并发提交共享一次 fsync,但覆盖批次
-//     不可控;要确定性地把 N 条合成一次 flush,得靠应用层组提交(方向 E)。
+// 【执行流程】用 CTE(公用表表达式,一条 SQL 里的临时子查询)先 INSERT messages,m 返回新消息行;
+// o 再从 m 取 conversation_id/seq/id 插入 message_outbox(op='created'),靠唯一键跳过重复;
+// 最后从 m LEFT JOIN o 返回新消息,幂等冲突时 m 为空返回 ErrNoRows。单条语句 PG 也会包一个
+// 隐式事务(autocommit,语句结束自动提交),消息与 outbox 要么一起成功要么一起不写;
+// messages 按 conversation_id 分区,INSERT 必须带该分区键才能路由到正确分区。
 //
-// 变更历史(方向 B):旧实现固定 Begin → INSERT → Commit,而稳态关系行恒为空,
-// 事务保护的是一个几乎不发生的分支。同轮 A/B 实测:
-//
-//	p95 375→49ms、p99 861→101ms、平均取连接等待 47.5→5.2ms(9×);
-//	model="raw"(BEGIN/COMMIT 抽不到表名)从约 2 条/消息降到约 0.01 条/消息。
-//
-// 注意:这里省的是往返与持有时间,**不是 fsync**;减少 fsync 要靠组提交(方向 E)。
-// 不要为了"更安全"把 BEGIN/COMMIT 加回来——那会把已经解除的池占用重新装回去。
-//
-// 分区前提:messages 按 HASH(conversation_id) 分区,INSERT 必须带 conversation_id
-// (路由键),PG 才能做 tuple routing;缺了会直接报错,不是"插到默认分区"。
+// 【潜在问题/优化方向】outbox 表未迁移或写入异常会让整条消息插入失败并回滚;事件体不带正文,
+// 消费端仍需按 conversationId/seq 回查 biz。这里省的是 BEGIN/COMMIT 往返而非 fsync,不要再加回显式事务。
 const insertMessageSQL = `
-	INSERT INTO messages
-		(conversation_id, sender_id, seq, client_msg_id, content, type, status, mentions, extra, file_info)
-	VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7, $8, $9)
-	ON CONFLICT (conversation_id, sender_id, client_msg_id) DO NOTHING
-	RETURNING id, conversation_id, sender_id, seq, client_msg_id, content, type, status,
-		mentions, is_edited, is_deleted, extra, file_info, edit_history, timestamp, created_at, updated_at`
+	WITH m AS (
+		INSERT INTO messages
+			(conversation_id, sender_id, seq, client_msg_id, content, type, status, mentions, extra, file_info)
+		VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7, $8, $9)
+		ON CONFLICT (conversation_id, sender_id, client_msg_id) DO NOTHING
+		RETURNING id, conversation_id, sender_id, seq, client_msg_id, content, type, status,
+			mentions, is_edited, is_deleted, extra, file_info, edit_history, timestamp, created_at, updated_at
+	),
+	o AS (
+		INSERT INTO message_outbox (conversation_id, seq, server_msg_id, op)
+		SELECT conversation_id, seq, id, 'created' FROM m
+		ON CONFLICT (conversation_id, server_msg_id, op, version) DO NOTHING
+		RETURNING id
+	)
+	SELECT m.id, m.conversation_id, m.sender_id, m.seq, m.client_msg_id, m.content, m.type, m.status,
+		m.mentions, m.is_edited, m.is_deleted, m.extra, m.file_info, m.edit_history, m.timestamp, m.created_at, m.updated_at
+	FROM m LEFT JOIN o ON true`
 
 // insertArgs INSERT 的参数(JSON 列统一兜底默认值;type 缺省 text)。
 func insertArgs(input PersistMessageInput, seq int64) []any {
@@ -298,14 +297,15 @@ func persistSingleStatement(ctx context.Context, input PersistMessageInput, seq 
 	return &PersistMessageResult{Message: m, Deduped: false}, nil
 }
 
-// persistWithTx 低频路径:消息与关系行同一事务(首条消息/新成员)。
+// 【AG-53】在低频事务路径里同事务写入消息、缺失的关系行和 outbox 事件。
 //
-// 为什么只有这条路径保留事务:关系行缺失会让该用户 /user/sync 永久 403,
-// 而稳态(缓存全命中)根本不需要写关系行。用事务保护一个"几乎不发生"的分支、
-// 却让每条消息付两次往返,正是方向 B 修掉的根因——不要为了"统一"把事务推广回高频路径。
+// 【执行流程】拿写连接开事务(一组 SQL 要么全成功要么全回滚),先用 AG-52 的 SQL 插消息,
+// 幂等冲突回滚并返回去重结果;再批量插 user_conversations 关系行,然后插一条
+// message_outbox(op='created'),最后 Commit。提交成功后才把新关系写进 ucExistsCache 并标记幂等。
 //
-// 顺序:先 INSERT 消息、再 INSERT 关系行。若反过来,失败模式是"消息在、关系行缺"(永久 403);
-// 当前顺序的失败模式是"整个事务回滚",两者都由同一事务保证原子,不必调整。
+// 【潜在问题/优化方向】关系行缺失会让该用户 /user/sync 一直 403,所以这条路径必须保留事务,
+// 不要推广回高频稳态路径;当前 outbox 只写 created,后续消息编辑/撤回需要补 updated/deleted
+// 的插入位置与 version 递增。
 func persistWithTx(ctx context.Context, input PersistMessageInput, seq int64, missing []int64) (*PersistMessageResult, error) {
 	conn, err := db.AcquireWrite(ctx)
 	if err != nil {
@@ -337,6 +337,15 @@ func persistWithTx(ctx context.Context, input PersistMessageInput, seq int64, mi
 		SELECT unnest($1::bigint[]), $2
 		ON CONFLICT (user_id, conversation_id) DO NOTHING`,
 		missing, input.ConversationID); err != nil {
+		tx.Rollback(ctx) //nolint:errcheck
+		return nil, err
+	}
+	// outbox 与消息/关系行同事务;幂等重复不写
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO message_outbox (conversation_id, seq, server_msg_id, op)
+		VALUES ($1, $2, $3, 'created')
+		ON CONFLICT (conversation_id, server_msg_id, op, version) DO NOTHING`,
+		input.ConversationID, m.Seq, m.ID); err != nil {
 		tx.Rollback(ctx) //nolint:errcheck
 		return nil, err
 	}
