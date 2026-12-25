@@ -370,6 +370,7 @@ func HandleDisconnect(ctx context.Context, userID int64, deviceID string, logger
 				return
 			}
 			if cleared != nil {
+				metrics.ActiveCalls.Dec()
 				_ = service.PublishDownlink(context.Background(), cleared.CallerID, "call:end",
 					map[string]any{"callId": callID}, nil)
 				_ = service.PublishDownlink(context.Background(), cleared.CalleeID, "call:end",

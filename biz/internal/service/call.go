@@ -201,23 +201,27 @@ func MarkReconnecting(ctx context.Context, callID, device string) (*CallSession,
 // 最后 DEL 会话键 call:session:<callId> 并返回刚读到的快照;会话本来就不存在时只删会话键并返回 nil。
 // 调用方拿到快照可知主叫/被叫/原状态,用于决定是否记未接来电、把挂断通知转发给谁。
 func ClearSession(ctx context.Context, callID string) (*CallSession, error) {
-	s, err := GetCallSession(ctx, callID)
+	// 用 GETDEL 原子地"读取并删除"会话键：双方同时断线/并发 end/reject 时只有
+	// 一个调用方能拿到非空会话，避免重复 ActiveCalls.Dec 或重复记未接。
+	rdb := db.Redis()
+	raw, err := rdb.GetDel(ctx, callSessionKey(callID)).Result()
+	if err == redis.Nil {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	rdb := db.Redis()
-	if s != nil {
-		if err := rdb.Del(ctx, callUserKey(s.CallerID)).Err(); err != nil {
-			return nil, err
-		}
-		if err := rdb.Del(ctx, callUserKey(s.CalleeID)).Err(); err != nil {
-			return nil, err
-		}
-	}
-	if err := rdb.Del(ctx, callSessionKey(callID)).Err(); err != nil {
+	var s CallSession
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
 		return nil, err
 	}
-	return s, nil
+	if err := rdb.Del(ctx, callUserKey(s.CallerID)).Err(); err != nil {
+		return nil, err
+	}
+	if err := rdb.Del(ctx, callUserKey(s.CalleeID)).Err(); err != nil {
+		return nil, err
+	}
+	return &s, nil
 }
 
 func strPtr(v string) *string { return &v }

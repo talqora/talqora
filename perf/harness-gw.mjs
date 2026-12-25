@@ -523,7 +523,10 @@ function printSummary(totalUsers, connectedCount) {
   console.log('=========================================\n');
 }
 
-main().catch((e) => {
+main().then(() => {
+  // 有未完成重试定时器/挂起 socket 时让进程正常退出，避免 ab-run 等待挂起
+  setTimeout(() => process.exit(0), 100);
+}).catch((e) => {
   console.error('[gw-harness] 致命错误:', e);
-  process.exitCode = 1;
+  setTimeout(() => process.exit(1), 100);
 });

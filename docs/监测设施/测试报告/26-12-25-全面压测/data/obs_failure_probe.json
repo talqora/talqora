@@ -1,0 +1,10 @@
+{
+  "label": "obs_failure_probe",
+  "stopped": [
+    "otel-collector",
+    "tempo",
+    "loki"
+  ],
+  "gwProbeOk": true,
+  "rc": 0
+}

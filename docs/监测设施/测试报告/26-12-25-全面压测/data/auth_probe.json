@@ -1,0 +1,8 @@
+{
+  "label": "auth_probe",
+  "httpStatus": 401,
+  "result": "unauthorized",
+  "unauthorizedBefore": 0,
+  "unauthorizedAfter": 1,
+  "unauthorizedDelta": 1
+}

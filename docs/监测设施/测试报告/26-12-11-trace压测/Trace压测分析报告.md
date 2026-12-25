@@ -4,6 +4,27 @@
 >
 > **本报告的目的不是分析 trace 本身，而是用 trace 拆业务链路：消息的延迟到底花在 gateway、biz、DB、Redis 还是 downlink。**
 > trace 数量、span 完整率只放在最后一节“数据质量”，不作为结论。
+>
+> 指标口径（RTT/root/self time/stage share/fast-slow/完整率）见 [`指标口径与术语定义.md`](./指标口径与术语定义.md)。
+
+### 配套专题分析（一点一文档）
+
+| 文档 | 对应问题 | 优先级 |
+|---|---|---|
+| [`指标口径与术语定义.md`](./指标口径与术语定义.md) | RTT/root/self time/stage share/slow-fast/完整率等统一定义 | 读表前必看 |
+| [`01-DB连接被Redis幂等写入持有分析.md`](./01-DB连接被Redis幂等写入持有分析.md) | DB 连接持有到 `MarkIdempotent` 之后约 2ms | P0 |
+| [`02-幂等命中双重借连接分析.md`](./02-幂等命中双重借连接分析.md) | 幂等命中路径占 1 条连接再借第 2 条，可能自锁 | P0 |
+| [`03-冷路径DB调用与Trace归因分析.md`](./03-冷路径DB调用与Trace归因分析.md) | `db.PG()` 绕过 `AcquireWrite`，池等待藏在父 self time | P0/P1 |
+| [`04-首条消息冷路径放大分析.md`](./04-首条消息冷路径放大分析.md) | 首条消息建会话/装 seq/关系行事务同时抢写池 | P1 |
+| [`05-写池32与连接预算分析.md`](./05-写池32与连接预算分析.md) | 32 写池排队、PG `max_connections=100` 多副本预算 | P1 |
+| [`06-多连接低速率场景延迟分析.md`](./06-多连接低速率场景延迟分析.md) | S2/S4 低速率高连接为何 p50 39.9/60.4ms；trace-off 同样高 | P1（归因） |
+| [`07-群聊Presence重复查询分析.md`](./07-群聊Presence重复查询分析.md) | 群聊 `FilterOnline` 与 `ReplicaOfBatch` 重复查 presence | P2 |
+| [`08-Redis低载固定成本与Pipeline分析.md`](./08-Redis低载固定成本与Pipeline分析.md) | 低载 p50 中 Redis pipeline/evalsha/set 占约 53% | P2 |
+| [`09-Collector拒收Span与Trace完整性分析.md`](./09-Collector拒收Span与Trace完整性分析.md) | `receiver_refused_spans=2048`、S3 完整率 79.7% | P1（数据质量） |
+| [`10-Trace开销与可观测性补全分析.md`](./10-Trace开销与可观测性补全分析.md) | trace p50 +1–2ms、无客户端 span/无成功日志/缺冷路径 span | P2/护栏 |
+| [`优化路线图与验证计划.md`](./优化方案/优化路线图与验证计划.md) | 优先级/依赖/预期收益/A/B 矩阵汇总 | 执行入口 |
+| [`业界性能基准对标与资源上限分析.md`](../261224业界性能基准对标与资源上限分析.md) | 外部公开基准（Centrifugo/Redis/PG/Kafka/OpenIM/Mattermost 等）与同资源上限估算 |
+| [`261224测试场景与单机资源固有缺陷分析.md`](../261224测试场景与单机资源固有缺陷分析.md) | 同机全栈/端口/磁盘/观测/单副本等测试台固有缺陷与复测方案 |
 
 ---
 

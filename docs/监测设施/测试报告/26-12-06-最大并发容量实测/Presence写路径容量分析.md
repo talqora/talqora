@@ -1,6 +1,7 @@
 # Presence 写路径容量分析
 
 > 期次目录：`26-12-06-最大并发容量实测`。配套主报告：[`最大并发容量压测报告.md`](./最大并发容量压测报告.md) §3.3、§7 P0。
+> 指标口径：[`指标口径与术语定义.md`](./指标口径与术语定义.md) §2.2；批量关闭的 Remove 失败/键残留/陈旧路由单独见 [`批量断开Presence残留与陈旧路由分析.md`](./批量断开Presence残留与陈旧路由分析.md)。
 > 证据数据：`data/s8_conns_multilevel_gateway.json` / `_table.csv`、`data/s8_conns50k_ip_*`、`data/s8_conns50k_nohb_*`、`data/gateway_multilevel.log.gz`。
 > 本轮没有改产品代码；本文是**容量归因 + 修复方案 + 下一步实验设计**。
 

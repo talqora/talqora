@@ -1,0 +1,603 @@
+{
+  "window": {
+    "start": 1798180475.0,
+    "end": 1798180509.0,
+    "query": "{ resource.service.name = \"our-chat-gateway\" && name = \"gateway.message.send\" }",
+    "slices": 5
+  },
+  "tempo_traces_returned": 180,
+  "search_windows": [
+    {
+      "start": 1798180475,
+      "end": 1798180481,
+      "returned": 0
+    },
+    {
+      "start": 1798180481,
+      "end": 1798180488,
+      "returned": 0
+    },
+    {
+      "start": 1798180488,
+      "end": 1798180495,
+      "returned": 60
+    },
+    {
+      "start": 1798180495,
+      "end": 1798180502,
+      "returned": 60
+    },
+    {
+      "start": 1798180502,
+      "end": 1798180509,
+      "returned": 60
+    }
+  ],
+  "fetched": 180,
+  "analyzed_complete": 180,
+  "fetch_failures": {},
+  "trace_complete_rate": 1.0,
+  "trace_error_rate": 0.0,
+  "missing_counts": {},
+  "incomplete_trace_ids": [],
+  "optional_span_counts": {
+    "biz.alloc_seq": 180,
+    "biz.idempotency.mark": 180,
+    "biz.downlink.fanout": 180,
+    "biz.downlink.send": 180,
+    "gateway.downlink.write": 180
+  },
+  "span_count": {
+    "n": 180,
+    "p50": 23.0,
+    "p95": 28.0,
+    "p99": 28.0,
+    "min": 23.0,
+    "max": 28.0
+  },
+  "root_ms": {
+    "n": 180,
+    "p50": 69.137,
+    "p95": 140.306,
+    "p99": 173.605,
+    "min": 21.786,
+    "max": 175.398
+  },
+  "biz_uplink_ms": {
+    "n": 180,
+    "p50": 68.165,
+    "p95": 138.845,
+    "p99": 172.342,
+    "min": 20.926,
+    "max": 174.207
+  },
+  "root_minus_biz_ms": {
+    "n": 180,
+    "p50": 0.735,
+    "p95": 1.889,
+    "p99": 2.323,
+    "min": 0.138,
+    "max": 2.455
+  },
+  "stage_ms": {
+    "biz.alloc_seq": {
+      "n": 180,
+      "p50": 3.556,
+      "p95": 8.435,
+      "p99": 21.75,
+      "min": 1.128,
+      "max": 24.071
+    },
+    "biz.downlink.fanout": {
+      "n": 180,
+      "p50": 4.98,
+      "p95": 11.324,
+      "p99": 13.417,
+      "min": 1.716,
+      "max": 15.892
+    },
+    "biz.downlink.send": {
+      "n": 360,
+      "p50": 0.004,
+      "p95": 0.016,
+      "p99": 0.028,
+      "min": 0.001,
+      "max": 0.117
+    },
+    "biz.fanout": {
+      "n": 180,
+      "p50": 4.986,
+      "p95": 11.33,
+      "p99": 13.42,
+      "min": 1.718,
+      "max": 15.894
+    },
+    "biz.idempotency.mark": {
+      "n": 180,
+      "p50": 2.391,
+      "p95": 3.921,
+      "p99": 5.512,
+      "min": 0.705,
+      "max": 9.538
+    },
+    "biz.members": {
+      "n": 180,
+      "p50": 0.001,
+      "p95": 0.003,
+      "p99": 0.004,
+      "min": 0.0,
+      "max": 0.017
+    },
+    "biz.persist_message": {
+      "n": 180,
+      "p50": 62.489,
+      "p95": 129.649,
+      "p99": 170.202,
+      "min": 12.947,
+      "max": 172.239
+    },
+    "biz.uplink": {
+      "n": 180,
+      "p50": 68.165,
+      "p95": 138.845,
+      "p99": 172.342,
+      "min": 20.926,
+      "max": 174.207
+    },
+    "db.pool.acquire": {
+      "n": 180,
+      "p50": 51.486,
+      "p95": 97.145,
+      "p99": 117.036,
+      "min": 0.001,
+      "max": 121.029
+    },
+    "db.query": {
+      "n": 275,
+      "p50": 2.884,
+      "p95": 7.53,
+      "p99": 10.239,
+      "min": 0.775,
+      "max": 10.826
+    },
+    "gateway.downlink": {
+      "n": 360,
+      "p50": 0.002,
+      "p95": 0.005,
+      "p99": 0.016,
+      "min": 0.0,
+      "max": 0.03
+    },
+    "gateway.downlink.write": {
+      "n": 540,
+      "p50": 0.008,
+      "p95": 0.017,
+      "p99": 0.029,
+      "min": 0.002,
+      "max": 0.179
+    },
+    "gateway.message.ack": {
+      "n": 180,
+      "p50": 0.001,
+      "p95": 0.004,
+      "p99": 0.013,
+      "min": 0.0,
+      "max": 0.033
+    },
+    "gateway.message.forward": {
+      "n": 180,
+      "p50": 69.132,
+      "p95": 140.302,
+      "p99": 173.6,
+      "min": 21.753,
+      "max": 175.39
+    },
+    "gateway.message.send": {
+      "n": 180,
+      "p50": 69.137,
+      "p95": 140.306,
+      "p99": 173.605,
+      "min": 21.786,
+      "max": 175.398
+    },
+    "redis.evalsha": {
+      "n": 180,
+      "p50": 3.464,
+      "p95": 8.426,
+      "p99": 21.738,
+      "min": 1.119,
+      "max": 23.854
+    },
+    "redis.hello": {
+      "n": 4,
+      "p50": 11.805,
+      "p95": 11.849,
+      "p99": 11.849,
+      "min": 7.267,
+      "max": 11.849
+    },
+    "redis.pipeline": {
+      "n": 364,
+      "p50": 2.408,
+      "p95": 5.02,
+      "p99": 8.999,
+      "min": 0.737,
+      "max": 12.062
+    },
+    "redis.set": {
+      "n": 180,
+      "p50": 2.386,
+      "p95": 3.918,
+      "p99": 5.507,
+      "min": 0.702,
+      "max": 9.536
+    }
+  },
+  "stage_self_ms": {
+    "biz.alloc_seq": {
+      "n": 180,
+      "p50": 0.009,
+      "p95": 0.031,
+      "p99": 0.15,
+      "min": 0.005,
+      "max": 0.284
+    },
+    "biz.downlink.fanout": {
+      "n": 180,
+      "p50": 0.024,
+      "p95": 0.06,
+      "p99": 0.098,
+      "min": 0.013,
+      "max": 0.283
+    },
+    "biz.downlink.send": {
+      "n": 180,
+      "p50": 0.006,
+      "p95": 0.025,
+      "p99": 0.034,
+      "min": 0.0,
+      "max": 0.114
+    },
+    "biz.fanout": {
+      "n": 180,
+      "p50": 0.003,
+      "p95": 0.005,
+      "p99": 0.018,
+      "min": 0.001,
+      "max": 0.035
+    },
+    "biz.idempotency.mark": {
+      "n": 180,
+      "p50": 0.004,
+      "p95": 0.01,
+      "p99": 0.039,
+      "min": 0.002,
+      "max": 0.125
+    },
+    "biz.members": {
+      "n": 180,
+      "p50": 0.001,
+      "p95": 0.003,
+      "p99": 0.004,
+      "min": 0.0,
+      "max": 0.017
+    },
+    "biz.persist_message": {
+      "n": 180,
+      "p50": 0.011,
+      "p95": 26.36,
+      "p99": 37.804,
+      "min": 0.007,
+      "max": 39.0
+    },
+    "biz.uplink": {
+      "n": 180,
+      "p50": 0.015,
+      "p95": 0.041,
+      "p99": 0.077,
+      "min": 0.009,
+      "max": 0.174
+    },
+    "db.pool.acquire": {
+      "n": 180,
+      "p50": 51.486,
+      "p95": 97.145,
+      "p99": 117.036,
+      "min": 0.001,
+      "max": 121.029
+    },
+    "db.query": {
+      "n": 180,
+      "p50": 3.907,
+      "p95": 10.811,
+      "p99": 12.559,
+      "min": 1.972,
+      "max": 13.245
+    },
+    "gateway.downlink": {
+      "n": 180,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.01,
+      "min": 0.0,
+      "max": 0.02
+    },
+    "gateway.downlink.write": {
+      "n": 180,
+      "p50": 0.026,
+      "p95": 0.053,
+      "p99": 0.175,
+      "min": 0.012,
+      "max": 0.28
+    },
+    "gateway.message.ack": {
+      "n": 180,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.004,
+      "min": 0.0,
+      "max": 0.026
+    },
+    "gateway.message.forward": {
+      "n": 180,
+      "p50": 0.73,
+      "p95": 1.885,
+      "p99": 2.318,
+      "min": 0.134,
+      "max": 2.448
+    },
+    "gateway.message.send": {
+      "n": 180,
+      "p50": 0.004,
+      "p95": 0.013,
+      "p99": 0.061,
+      "min": 0.002,
+      "max": 0.099
+    },
+    "redis.evalsha": {
+      "n": 180,
+      "p50": 3.464,
+      "p95": 7.852,
+      "p99": 9.091,
+      "min": 1.119,
+      "max": 11.322
+    },
+    "redis.hello": {
+      "n": 4,
+      "p50": 11.805,
+      "p95": 11.849,
+      "p99": 11.849,
+      "min": 7.267,
+      "max": 11.849
+    },
+    "redis.pipeline": {
+      "n": 180,
+      "p50": 4.957,
+      "p95": 11.287,
+      "p99": 14.013,
+      "min": 1.697,
+      "max": 15.871
+    },
+    "redis.set": {
+      "n": 180,
+      "p50": 2.386,
+      "p95": 3.918,
+      "p99": 5.507,
+      "min": 0.702,
+      "max": 9.536
+    }
+  },
+  "stage_share_of_root_fast": [
+    {
+      "stage": "db.pool.acquire",
+      "median_share_of_root": 0.6724
+    },
+    {
+      "stage": "redis.pipeline",
+      "median_share_of_root": 0.1001
+    },
+    {
+      "stage": "db.query",
+      "median_share_of_root": 0.0744
+    },
+    {
+      "stage": "redis.evalsha",
+      "median_share_of_root": 0.0692
+    },
+    {
+      "stage": "redis.set",
+      "median_share_of_root": 0.051
+    },
+    {
+      "stage": "gateway.message.forward",
+      "median_share_of_root": 0.0119
+    },
+    {
+      "stage": "gateway.downlink.write",
+      "median_share_of_root": 0.0006
+    },
+    {
+      "stage": "biz.downlink.fanout",
+      "median_share_of_root": 0.0005
+    },
+    {
+      "stage": "biz.uplink",
+      "median_share_of_root": 0.0004
+    },
+    {
+      "stage": "biz.alloc_seq",
+      "median_share_of_root": 0.0002
+    },
+    {
+      "stage": "biz.persist_message",
+      "median_share_of_root": 0.0002
+    },
+    {
+      "stage": "biz.downlink.send",
+      "median_share_of_root": 0.0001
+    },
+    {
+      "stage": "biz.fanout",
+      "median_share_of_root": 0.0001
+    },
+    {
+      "stage": "biz.idempotency.mark",
+      "median_share_of_root": 0.0001
+    },
+    {
+      "stage": "gateway.message.send",
+      "median_share_of_root": 0.0001
+    },
+    {
+      "stage": "biz.members",
+      "median_share_of_root": 0.0
+    },
+    {
+      "stage": "gateway.downlink",
+      "median_share_of_root": 0.0
+    },
+    {
+      "stage": "gateway.message.ack",
+      "median_share_of_root": 0.0
+    },
+    {
+      "stage": "redis.hello",
+      "median_share_of_root": 0.0
+    }
+  ],
+  "slow_fast": [
+    {
+      "stage": "db.pool.acquire",
+      "fast_median_ms": 33.906,
+      "slow_median_ms": 109.66,
+      "delta_ms": 75.754
+    },
+    {
+      "stage": "biz.persist_message",
+      "fast_median_ms": 0.011,
+      "slow_median_ms": 35.846,
+      "delta_ms": 35.835
+    },
+    {
+      "stage": "db.query",
+      "fast_median_ms": 3.89,
+      "slow_median_ms": 10.249,
+      "delta_ms": 6.359
+    },
+    {
+      "stage": "gateway.message.forward",
+      "fast_median_ms": 0.503,
+      "slow_median_ms": 1.485,
+      "delta_ms": 0.982
+    },
+    {
+      "stage": "biz.alloc_seq",
+      "fast_median_ms": 0.009,
+      "slow_median_ms": 0.01,
+      "delta_ms": 0.001
+    },
+    {
+      "stage": "biz.downlink.send",
+      "fast_median_ms": 0.007,
+      "slow_median_ms": 0.007,
+      "delta_ms": 0.0
+    },
+    {
+      "stage": "biz.idempotency.mark",
+      "fast_median_ms": 0.004,
+      "slow_median_ms": 0.004,
+      "delta_ms": 0.0
+    },
+    {
+      "stage": "biz.members",
+      "fast_median_ms": 0.001,
+      "slow_median_ms": 0.001,
+      "delta_ms": 0.0
+    },
+    {
+      "stage": "gateway.downlink",
+      "fast_median_ms": 0.0,
+      "slow_median_ms": 0.0,
+      "delta_ms": 0.0
+    },
+    {
+      "stage": "gateway.message.ack",
+      "fast_median_ms": 0.0,
+      "slow_median_ms": 0.0,
+      "delta_ms": 0.0
+    },
+    {
+      "stage": "redis.hello",
+      "fast_median_ms": 0.0,
+      "slow_median_ms": 0.0,
+      "delta_ms": 0.0
+    },
+    {
+      "stage": "biz.downlink.fanout",
+      "fast_median_ms": 0.024,
+      "slow_median_ms": 0.023,
+      "delta_ms": -0.001
+    },
+    {
+      "stage": "biz.fanout",
+      "fast_median_ms": 0.003,
+      "slow_median_ms": 0.002,
+      "delta_ms": -0.001
+    },
+    {
+      "stage": "gateway.downlink.write",
+      "fast_median_ms": 0.026,
+      "slow_median_ms": 0.025,
+      "delta_ms": -0.001
+    },
+    {
+      "stage": "gateway.message.send",
+      "fast_median_ms": 0.005,
+      "slow_median_ms": 0.004,
+      "delta_ms": -0.001
+    },
+    {
+      "stage": "biz.uplink",
+      "fast_median_ms": 0.016,
+      "slow_median_ms": 0.013,
+      "delta_ms": -0.003
+    },
+    {
+      "stage": "redis.set",
+      "fast_median_ms": 2.548,
+      "slow_median_ms": 1.428,
+      "delta_ms": -1.12
+    },
+    {
+      "stage": "redis.evalsha",
+      "fast_median_ms": 3.216,
+      "slow_median_ms": 2.016,
+      "delta_ms": -1.2
+    },
+    {
+      "stage": "redis.pipeline",
+      "fast_median_ms": 5.011,
+      "slow_median_ms": 3.718,
+      "delta_ms": -1.293
+    }
+  ],
+  "slow_fast_basis": {
+    "fast": "root <= p50 (69.137 ms)",
+    "slow": "root >= p95 (140.306 ms)",
+    "fast_n": 90,
+    "slow_n": 10
+  },
+  "sample_trace_ids": [
+    "2abdaf3d4b964957e4592ac5171d5ee",
+    "6e6c3d14535413a6d36312ebceb6349",
+    "705a5cc7fe9645c9bff8cb19948275",
+    "33a701fae2be00f7c98d99cbd8624fd",
+    "4f66d661e7b590d58cb94eb3884c9e3",
+    "1d0bb2ec1168cd91bdad63555188016",
+    "228af15cbc9b9b7d8766b01ed897977",
+    "45e90040adf114c27661da802eea2ab",
+    "18161b7e3f2eb5c834d1d5a3aa55883",
+    "128b316ecf49cb22cde877a8a2c37c5"
+  ],
+  "note": "stage_self_ms 已扣除直接子 span；stage_ms 是包含时间，仅用于对照。p99 需要至少 1000 个样本；limit < 1000 时 stage p99 仅作参考。"
+}

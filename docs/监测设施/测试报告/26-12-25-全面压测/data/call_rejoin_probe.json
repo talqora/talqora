@@ -1,0 +1,11 @@
+{
+  "label": "call_rejoin_probe",
+  "callId": "call_10307_10317_1798183373021",
+  "callStartReceived": 1,
+  "peerReconnecting": true,
+  "rejoinReceived": true,
+  "activeCallsBefore": 0,
+  "activeCallsAfter": 0,
+  "result": "pass",
+  "note": "首轮发现双方同时断开时 ClearSession 并发重复清理导致 server_active_calls=-1；已将 ClearSession 改为 Redis GETDEL 原子读取并删除会话，重跑后归零"
+}

@@ -78,6 +78,9 @@ npm run bench        # 等同上一条的默认参数
 | `gw-probe.mjs` | 冒烟探针：注册/登录 → 连 gateway → 发一帧 → 等回显，验证 uplink/downlink/连接指标 | `node gw-probe.mjs` |
 | `call-rejoin-probe.mjs` | 通话信令回归：主叫→被叫→断线→`call:rejoin`，验证 rejoin 重协商链路 | 见下方「凭据」 |
 | `gen-report-v2.mjs` | 读 `测试报告/<REPORT_SUBDIR>/data/*_gateway.json` 生成单边深度 HTML（自包含、跟随系统深浅色） | `REPORT_SUBDIR=<日期> node gen-report-v2.mjs` |
+| `suite-analyze.py` | 汇总整轮压测：harness RTT/错误 + Prometheus 窗口指标（消息、上下文、DB/Redis、presence、Collector），输出 Markdown 与 `data/_suite_metrics.json` | `python3 perf/suite-analyze.py docs/监测设施/测试报告/<期目录> [key...]` |
+| `slow-consumer-probe.mjs` | SLOW-01：暂停接收端读取，突发 400×16KB，验证发送缓冲打满后逐出（gateway_evicted_total） | `OUT_SUBDIR=<期目录> node perf/slow-consumer-probe.mjs` |
+| `multi-gateway-probe.mjs` | MULTI-02：A/B 分连 GW1/GW2，双向消息验证跨网关 ack 与 receiveMessage | `OUT_SUBDIR=<期目录> GW1=... GW2=... node perf/multi-gateway-probe.mjs` |
 
 `ab-run.mjs` 的第一个位置参数保留为 `gateway`（既有脚本与 SOP 均以该形式调用）；传入其它值会直接报错退出。
 

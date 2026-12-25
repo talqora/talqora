@@ -1,0 +1,23 @@
+{
+  "label": "multi_gateway_probe",
+  "params": {
+    "GW1": "ws://localhost:8090/ws",
+    "GW2": "ws://localhost:8091/ws",
+    "conversationId": "single_10307_10317"
+  },
+  "startedAt": 1798183415832,
+  "a2b": {
+    "ackType": "message.ack",
+    "ackMs": 5,
+    "recv": true,
+    "recvMs": 5,
+    "error": null
+  },
+  "b2a": {
+    "ackType": "message.ack",
+    "ackMs": 3,
+    "recv": true,
+    "recvMs": 3,
+    "error": null
+  }
+}

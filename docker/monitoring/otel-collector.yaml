@@ -29,8 +29,10 @@ receivers:
 processors:
   memory_limiter:
     check_interval: 1s
-    limit_mib: 512
-    spike_limit_mib: 128
+    # dev VM 32 GiB；trace-full 高载（3k msg/s、每消息十余 span）时 512 MiB 会在
+    # tail_sampling decision_wait=10s + batch 积压期间触发 receiver 拒收，故提高上限。
+    limit_mib: 2048
+    spike_limit_mib: 512
 
   batch:
     timeout: 5s

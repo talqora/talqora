@@ -1,0 +1,209 @@
+{
+  "label": "http_bench",
+  "mode": "http",
+  "params": {
+    "CONCURRENCY": 20,
+    "DURATION": 10,
+    "userId": 10317,
+    "conversationId": "single_10307_10317"
+  },
+  "startedAt": 1798180300777,
+  "endedAt": 1798180401090,
+  "targets": [
+    {
+      "target": "GET /health",
+      "method": "GET",
+      "rps": 10781.4,
+      "total": 107846,
+      "wallSec": 10,
+      "latencyMs": {
+        "p50": 2,
+        "p95": 3,
+        "p99": 3,
+        "p999": 9,
+        "min": 0,
+        "max": 12
+      },
+      "status": {
+        "200": 107846
+      },
+      "errors": 0
+    },
+    {
+      "target": "POST /api/login (bcrypt)",
+      "method": "POST",
+      "rps": 89,
+      "total": 908,
+      "wallSec": 10.2,
+      "latencyMs": {
+        "p50": 221,
+        "p95": 245,
+        "p99": 259,
+        "p999": 297,
+        "min": 193,
+        "max": 297
+      },
+      "status": {
+        "200": 908
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/userConversations",
+      "method": "GET",
+      "rps": 5345.7,
+      "total": 53473,
+      "wallSec": 10,
+      "latencyMs": {
+        "p50": 4,
+        "p95": 5,
+        "p99": 7,
+        "p999": 11,
+        "min": 2,
+        "max": 14
+      },
+      "status": {
+        "200": 53473
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/messages",
+      "method": "GET",
+      "rps": 4030.7,
+      "total": 40323,
+      "wallSec": 10,
+      "latencyMs": {
+        "p50": 5,
+        "p95": 7,
+        "p99": 10,
+        "p999": 15,
+        "min": 2,
+        "max": 119
+      },
+      "status": {
+        "200": 40323
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/messages?limit=50",
+      "method": "GET",
+      "rps": 4201.6,
+      "total": 42029,
+      "wallSec": 10,
+      "latencyMs": {
+        "p50": 4,
+        "p95": 7,
+        "p99": 10,
+        "p999": 15,
+        "min": 2,
+        "max": 19
+      },
+      "status": {
+        "200": 42029
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/lastMessages",
+      "method": "GET",
+      "rps": 341,
+      "total": 3424,
+      "wallSec": 10.04,
+      "latencyMs": {
+        "p50": 56,
+        "p95": 80,
+        "p99": 91,
+        "p999": 106,
+        "min": 35,
+        "max": 120
+      },
+      "status": {
+        "200": 3424
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/sync",
+      "method": "GET",
+      "rps": 3257.6,
+      "total": 32596,
+      "wallSec": 10.01,
+      "latencyMs": {
+        "p50": 6,
+        "p95": 8,
+        "p99": 12,
+        "p999": 17,
+        "min": 4,
+        "max": 21
+      },
+      "status": {
+        "200": 32596
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/mentions",
+      "method": "GET",
+      "rps": 5494,
+      "total": 54956,
+      "wallSec": 10,
+      "latencyMs": {
+        "p50": 3,
+        "p95": 5,
+        "p99": 6,
+        "p999": 8,
+        "min": 2,
+        "max": 11
+      },
+      "status": {
+        "200": 54956
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /.well-known/openid-configuration",
+      "method": "GET",
+      "rps": 10819.4,
+      "total": 108205,
+      "wallSec": 10,
+      "latencyMs": {
+        "p50": 2,
+        "p95": 2,
+        "p99": 3,
+        "p999": 6,
+        "min": 1,
+        "max": 9
+      },
+      "status": {
+        "200": 108205
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /.well-known/jwks.json",
+      "method": "GET",
+      "rps": 10676.8,
+      "total": 106779,
+      "wallSec": 10,
+      "latencyMs": {
+        "p50": 2,
+        "p95": 2,
+        "p99": 3,
+        "p999": 6,
+        "min": 0,
+        "max": 8
+      },
+      "status": {
+        "200": 106779
+      },
+      "errors": 0
+    }
+  ],
+  "resource": {
+    "serverRssMB": 933.2,
+    "eventloopP99Ms": null,
+    "cpuSecondsTotal": 1514.591426
+  }
+}

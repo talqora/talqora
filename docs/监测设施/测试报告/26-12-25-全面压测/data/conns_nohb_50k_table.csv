@@ -1,0 +1,2 @@
+level,target,heldBefore,attempted,ok,fail,successRate,connectP50,connectP95,connectP99,heldAfter,gatewayConnEnd,gatewayConnMin,goroutinesMax,bizRssMB,gatewayRssMB,bizCpuCores,gatewayCpuCores,srvCpuPct,benchCpuCores,benchRssMB,droppedAfterOpen,triggers
+1,50000,0,50000,49652,348,0.993,3,44,177,49652,49652,49652,99332,65,1552.1,0,0.2,0.9,0.035,344.6,0,-

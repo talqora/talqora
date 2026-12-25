@@ -1,0 +1,47 @@
+{
+  "label": "s7_storm_gateway",
+  "mode": "gateway",
+  "params": {
+    "CONNS": 300,
+    "RAMP": 50
+  },
+  "startedAt": 1798180283853,
+  "endedAt": 1798180300225,
+  "initialConnect": {
+    "ok": 300,
+    "attempted": 300,
+    "count": 300,
+    "p50": 13,
+    "p95": 17,
+    "p99": 19,
+    "min": 4,
+    "max": 19
+  },
+  "stormDisconnect": {
+    "allClosedAt": 1798180288843
+  },
+  "stormReconnect": {
+    "startedAt": 1798180291850,
+    "ok": 300,
+    "attempted": 300,
+    "count": 300,
+    "p50": 41,
+    "p95": 82,
+    "p99": 84,
+    "min": 22,
+    "max": 84
+  },
+  "resource": {
+    "baselineGatewayRssMB": 2870.3,
+    "baselineServerRssMB": 755.5,
+    "baselineGatewayConnections": 300,
+    "baselineGoroutines": 628,
+    "baselineEventloopP99Ms": null,
+    "spikePeakGatewayRssMB": 2870.3,
+    "spikePeakServerRssMB": 756.8,
+    "spikePeakGatewayConnections": 300,
+    "spikePeakGoroutines": 628,
+    "spikePeakEventloopP99Ms": null,
+    "finalConnections": 300
+  }
+}
