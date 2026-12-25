@@ -53,6 +53,7 @@ chmod 644 keys/oauth-private-prod.pem
   echo "S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL}"
   echo "S3_ACCESS_KEY=${S3_ACCESS_KEY}"
   echo "S3_SECRET_KEY=${S3_SECRET_KEY}"
+  echo "S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-false}"
   # 管理后台账号(token 计费限额也由它管);未配置时 biz 启动跳过 seed、管理端登录不可用
   echo "ADMIN_USERNAME=${ADMIN_USERNAME:-}"
   echo "ADMIN_PASSWORD=${ADMIN_PASSWORD:-}"
@@ -78,6 +79,8 @@ chmod 644 keys/oauth-private-prod.pem
   echo "DEPLOY_ENV=${DEPLOY_ENV:-production}"
   echo "OTEL_SDK_DISABLED=${OTEL_SDK_DISABLED:-false}"
   echo "OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}"
+  # Collector OTLP Receiver 需要 Bearer 鉴权；空格用 URL 编码(%20)避免 .env 值含空格。
+  echo "OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20${OTEL_COLLECTOR_AUTH_TOKEN:?OTEL_COLLECTOR_AUTH_TOKEN 未设置}"
   echo "OTEL_TRACE_SAMPLE_RATIO=${OTEL_TRACE_SAMPLE_RATIO:-1.0}"
   echo "BIZ_PPROF_ADDR=${BIZ_PPROF_ADDR:-}"
   echo "GATEWAY_PPROF_ADDR=${GATEWAY_PPROF_ADDR:-}"
@@ -111,6 +114,19 @@ cat > monitoring/.env <<MONITOR_EOF
 GF_ADMIN_USER=${GF_ADMIN_USER:-admin}
 GF_ADMIN_PASSWORD=${GF_ADMIN_PASSWORD:?GF_ADMIN_PASSWORD 未设置}
 GF_ROOT_URL=${WEB_PUBLIC_ORIGIN}/monitor/
+# Tempo/Loki 对象存储（腾讯云 COS 私有桶；HTTP 虚拟主机风格）
+TEMPO_S3_ACCESS_KEY=${TEMPO_S3_ACCESS_KEY:?TEMPO_S3_ACCESS_KEY 未设置}
+TEMPO_S3_SECRET_KEY=${TEMPO_S3_SECRET_KEY:?TEMPO_S3_SECRET_KEY 未设置}
+TEMPO_S3_BUCKET=${TEMPO_S3_BUCKET:-talqora-tempo-1374053421}
+TEMPO_S3_ENDPOINT=${TEMPO_S3_ENDPOINT:-cos.ap-nanjing.myqcloud.com}
+TEMPO_S3_REGION=${TEMPO_S3_REGION:-ap-nanjing}
+LOKI_S3_ACCESS_KEY=${LOKI_S3_ACCESS_KEY:?LOKI_S3_ACCESS_KEY 未设置}
+LOKI_S3_SECRET_KEY=${LOKI_S3_SECRET_KEY:?LOKI_S3_SECRET_KEY 未设置}
+LOKI_S3_BUCKET=${LOKI_S3_BUCKET:-talqora-loki-1374053421}
+LOKI_S3_ENDPOINT=${LOKI_S3_ENDPOINT:-cos.ap-nanjing.myqcloud.com}
+LOKI_S3_REGION=${LOKI_S3_REGION:-ap-nanjing}
+# OTel Collector OTLP Receiver Bearer 鉴权令牌
+OTEL_COLLECTOR_AUTH_TOKEN=${OTEL_COLLECTOR_AUTH_TOKEN:?OTEL_COLLECTOR_AUTH_TOKEN 未设置}
 MONITOR_EOF
 chmod 600 monitoring/.env
 # 配置均为 bind mount:内容变更不会触发 compose 重建，必须 force-recreate 才生效。

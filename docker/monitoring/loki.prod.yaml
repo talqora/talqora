@@ -1,5 +1,5 @@
-# Loki 3.x 单机配置(生产):本地文件系统 + TSDB index + 7d 保留。
-# 单机生产先用持久卷；后续可换对象存储/多副本与限流。
+# Loki 3.x 单机配置(生产):腾讯云 COS 对象存储 + TSDB index + 7d 保留。
+# 对象存储走 COS(S3 兼容，虚拟主机风格)，凭据/桶/端点由 monitoring/.env 注入(-config.expand-env)。
 auth_enabled: false
 
 server:
@@ -9,9 +9,14 @@ server:
 common:
   path_prefix: /loki
   storage:
-    filesystem:
-      chunks_directory: /loki/chunks
-      rules_directory: /loki/rules
+    s3:
+      endpoint: ${LOKI_S3_ENDPOINT}
+      region: ${LOKI_S3_REGION}
+      bucketnames: ${LOKI_S3_BUCKET}
+      access_key_id: ${LOKI_S3_ACCESS_KEY}
+      secret_access_key: ${LOKI_S3_SECRET_KEY}
+      s3forcepathstyle: false
+      insecure: false
   replication_factor: 1
   ring:
     kvstore:
@@ -21,7 +26,7 @@ schema_config:
   configs:
     - from: 2024-01-01
       store: tsdb
-      object_store: filesystem
+      object_store: s3
       schema: v13
       index:
         prefix: index_
@@ -51,5 +56,5 @@ limits_config:
 
 compactor:
   working_directory: /loki/compactor
-  delete_request_store: filesystem
+  delete_request_store: s3
   retention_enabled: true

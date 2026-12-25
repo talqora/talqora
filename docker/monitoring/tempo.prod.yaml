@@ -1,5 +1,6 @@
-# Tempo 单二进制配置(生产):OTLP 接收 + 本地块存储 + 7d 保留。
-# 单机生产先用本地持久卷；后续可换对象存储/多副本。
+# Tempo 单二进制配置(生产):OTLP 接收 + 腾讯云 COS 块存储 + 7d 保留。
+# 对象存储走 COS(S3 兼容)，凭据/桶/端点由 monitoring/.env 注入(-config.expand-env)。
+# COS 必须虚拟主机风格寻址：minio-go 的 bucket_lookup_type=1 即 BucketLookupDNS。
 server:
   http_listen_port: 3200
   grpc_listen_port: 9096
@@ -22,9 +23,16 @@ compactor:
 
 storage:
   trace:
-    backend: local
-    local:
-      path: /var/tempo/traces
+    backend: s3
+    s3:
+      bucket: ${TEMPO_S3_BUCKET}
+      endpoint: ${TEMPO_S3_ENDPOINT}
+      region: ${TEMPO_S3_REGION}
+      access_key: ${TEMPO_S3_ACCESS_KEY}
+      secret_key: ${TEMPO_S3_SECRET_KEY}
+      insecure: false
+      forcepathstyle: false
+      bucket_lookup_type: 1
     wal:
       path: /var/tempo/wal
 

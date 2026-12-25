@@ -9,8 +9,12 @@ receivers:
     protocols:
       grpc:
         endpoint: 0.0.0.0:4317
+        auth:
+          authenticator: bearertokenauth
       http:
         endpoint: 0.0.0.0:4318
+        auth:
+          authenticator: bearertokenauth
 
   # 宿主机日志由 compose 挂载到 /var/log/ourchat。
   # start_at: beginning 只采集启动后的新日志,避免把历史日志一次性灌入 Loki。
@@ -99,9 +103,13 @@ exporters:
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
+  # OTLP 入站 Bearer 鉴权；token 由 monitoring/.env 注入(OTEL_COLLECTOR_AUTH_TOKEN)。
+  bearertokenauth:
+    scheme: Bearer
+    token: ${env:OTEL_COLLECTOR_AUTH_TOKEN}
 
 service:
-  extensions: [health_check]
+  extensions: [health_check, bearertokenauth]
   telemetry:
     metrics:
       readers:

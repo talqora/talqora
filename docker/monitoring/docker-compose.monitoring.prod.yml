@@ -48,7 +48,14 @@ services:
     image: grafana/tempo:2.6.1
     container_name: oc-monitor-tempo
     restart: unless-stopped
-    command: ['-config.file=/etc/tempo.yaml']
+    command: ['-config.file=/etc/tempo.yaml', '-config.expand-env=true']
+    environment:
+      # 块数据写 COS；本地卷只保留 WAL/缓存
+      TEMPO_S3_ACCESS_KEY: ${TEMPO_S3_ACCESS_KEY:?TEMPO_S3_ACCESS_KEY 未设置}
+      TEMPO_S3_SECRET_KEY: ${TEMPO_S3_SECRET_KEY:?TEMPO_S3_SECRET_KEY 未设置}
+      TEMPO_S3_BUCKET: ${TEMPO_S3_BUCKET:-talqora-tempo-1374053421}
+      TEMPO_S3_ENDPOINT: ${TEMPO_S3_ENDPOINT:-cos.ap-nanjing.myqcloud.com}
+      TEMPO_S3_REGION: ${TEMPO_S3_REGION:-ap-nanjing}
     volumes:
       - ./tempo.prod.yaml:/etc/tempo.yaml:ro
       - tempo-data:/var/tempo
@@ -59,7 +66,14 @@ services:
     image: grafana/loki:3.7.8
     container_name: oc-monitor-loki
     restart: unless-stopped
-    command: ['-config.file=/etc/loki/config.yaml']
+    command: ['-config.file=/etc/loki/config.yaml', '-config.expand-env=true']
+    environment:
+      # chunks/TSDB 索引写 COS；本地卷只保留 tsdb-shipper/compactor 缓存
+      LOKI_S3_ACCESS_KEY: ${LOKI_S3_ACCESS_KEY:?LOKI_S3_ACCESS_KEY 未设置}
+      LOKI_S3_SECRET_KEY: ${LOKI_S3_SECRET_KEY:?LOKI_S3_SECRET_KEY 未设置}
+      LOKI_S3_BUCKET: ${LOKI_S3_BUCKET:-talqora-loki-1374053421}
+      LOKI_S3_ENDPOINT: ${LOKI_S3_ENDPOINT:-cos.ap-nanjing.myqcloud.com}
+      LOKI_S3_REGION: ${LOKI_S3_REGION:-ap-nanjing}
     volumes:
       - ./loki.prod.yaml:/etc/loki/config.yaml:ro
       - loki-data:/loki
@@ -71,6 +85,9 @@ services:
     container_name: oc-monitor-otel-collector
     restart: unless-stopped
     command: ['--config=/etc/otelcol-contrib/config.yaml']
+    environment:
+      # OTLP Receiver Bearer 鉴权；biz/gateway 通过 OTEL_EXPORTER_OTLP_HEADERS 携带同一 token
+      OTEL_COLLECTOR_AUTH_TOKEN: ${OTEL_COLLECTOR_AUTH_TOKEN:?OTEL_COLLECTOR_AUTH_TOKEN 未设置}
     volumes:
       - ./otel-collector.prod.yaml:/etc/otelcol-contrib/config.yaml:ro
       # 与 biz/gateway 的 ./logs:/var/log/ourchat 是同一个宿主机目录。
