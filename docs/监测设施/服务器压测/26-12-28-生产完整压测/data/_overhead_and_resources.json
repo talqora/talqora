@@ -1,0 +1,1357 @@
+{
+  "trace_smoke": {
+    "params": {
+      "CONNS": 30,
+      "RATE": 5,
+      "DURATION": 10,
+      "RAMP": 10
+    },
+    "sent": 1470,
+    "ack": 1470,
+    "errors": {},
+    "rttMs": {
+      "p50": 48,
+      "p95": 63,
+      "p99": 94,
+      "p999": 102,
+      "min": 34,
+      "max": 102,
+      "n": 1470
+    },
+    "duration_s": 20.8,
+    "containers": {
+      "our-chat-biz": {},
+      "our-chat-gateway": {},
+      "oc-monitor-otel-collector": {},
+      "oc-monitor-tempo": {},
+      "oc-monitor-loki": {},
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {}
+    },
+    "host": {},
+    "collector": {
+      "accepted": 27769.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 59.0,
+      "queue_end": 0.0
+    }
+  },
+  "aa_off_r1": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "sent": 19800,
+    "ack": 19800,
+    "errors": {},
+    "rttMs": {
+      "p50": 62,
+      "p95": 87,
+      "p99": 102,
+      "p999": 167,
+      "min": 36,
+      "max": 195,
+      "n": 19800
+    },
+    "duration_s": 27.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.219,
+        "peak_mb": 52.4,
+        "samples": 13
+      },
+      "our-chat-gateway": {
+        "cores": 0.111,
+        "peak_mb": 16.4,
+        "samples": 13
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 196.0,
+        "samples": 13
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 318.5,
+        "samples": 13
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 102.5,
+        "samples": 13
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.16,
+        "peak_mb": 261.7,
+        "samples": 13
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "aa_off_r2": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "sent": 19800,
+    "ack": 19800,
+    "errors": {},
+    "rttMs": {
+      "p50": 58,
+      "p95": 83,
+      "p99": 94,
+      "p999": 101,
+      "min": 33,
+      "max": 106,
+      "n": 19800
+    },
+    "duration_s": 29.9,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.199,
+        "peak_mb": 61.3,
+        "samples": 15
+      },
+      "our-chat-gateway": {
+        "cores": 0.094,
+        "peak_mb": 17.0,
+        "samples": 15
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 196.4,
+        "samples": 15
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 318.1,
+        "samples": 15
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 102.5,
+        "samples": 15
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.176,
+        "peak_mb": 261.4,
+        "samples": 15
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "s0_off": {
+    "params": {
+      "CONNS": 50,
+      "RATE": 2,
+      "DURATION": 15,
+      "RAMP": 25
+    },
+    "sent": 1450,
+    "ack": 1450,
+    "errors": {},
+    "rttMs": {
+      "p50": 55,
+      "p95": 95,
+      "p99": 102,
+      "p999": 102,
+      "min": 34,
+      "max": 102,
+      "n": 1450
+    },
+    "duration_s": 20.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.052,
+        "peak_mb": 100.4,
+        "samples": 10
+      },
+      "our-chat-gateway": {
+        "cores": 0.016,
+        "peak_mb": 24.9,
+        "samples": 10
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 178.2,
+        "samples": 10
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 155.5,
+        "samples": 10
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 97.5,
+        "samples": 10
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.149,
+        "peak_mb": 261.4,
+        "samples": 10
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "s1_off": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "sent": 19800,
+    "ack": 19800,
+    "errors": {},
+    "rttMs": {
+      "p50": 60,
+      "p95": 105,
+      "p99": 135,
+      "p999": 182,
+      "min": 33,
+      "max": 195,
+      "n": 19800
+    },
+    "duration_s": 26.9,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.237,
+        "peak_mb": 106.3,
+        "samples": 13
+      },
+      "our-chat-gateway": {
+        "cores": 0.11,
+        "peak_mb": 18.5,
+        "samples": 13
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 178.2,
+        "samples": 13
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 155.5,
+        "samples": 13
+      },
+      "oc-monitor-loki": {
+        "cores": 0.006,
+        "peak_mb": 98.1,
+        "samples": 13
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.183,
+        "peak_mb": 261.4,
+        "samples": 13
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "s2_off": {
+    "params": {
+      "CONNS": 300,
+      "RATE": 2,
+      "DURATION": 15,
+      "RAMP": 25
+    },
+    "sent": 8700,
+    "ack": 8700,
+    "errors": {},
+    "rttMs": {
+      "p50": 97,
+      "p95": 160,
+      "p99": 252,
+      "p999": 350,
+      "min": 35,
+      "max": 839,
+      "n": 8700
+    },
+    "duration_s": 30.6,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.106,
+        "peak_mb": 108.4,
+        "samples": 16
+      },
+      "our-chat-gateway": {
+        "cores": 0.045,
+        "peak_mb": 35.0,
+        "samples": 16
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.006,
+        "peak_mb": 178.4,
+        "samples": 16
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 81.3,
+        "samples": 16
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 98.2,
+        "samples": 16
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.165,
+        "peak_mb": 261.7,
+        "samples": 16
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "s3_off": {
+    "params": {
+      "CONNS": 150,
+      "RATE": 20,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "sent": 59460,
+    "ack": 18658,
+    "errors": {
+      "message.ack_timeout": 33467,
+      "message.conn_lost": 6200,
+      "send_not_connected": 1135
+    },
+    "rttMs": {
+      "p50": 4973,
+      "p95": 12870,
+      "p99": 14420,
+      "p999": 14876,
+      "min": 72,
+      "max": 14995,
+      "n": 18658
+    },
+    "duration_s": 29.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.651,
+        "peak_mb": 396.8,
+        "samples": 14
+      },
+      "our-chat-gateway": {
+        "cores": 0.352,
+        "peak_mb": 164.9,
+        "samples": 14
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 178.2,
+        "samples": 14
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 81.3,
+        "samples": 14
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 98.2,
+        "samples": 14
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.135,
+        "peak_mb": 263.5,
+        "samples": 14
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "s4_off": {
+    "params": {
+      "CONNS": 500,
+      "RATE": 1,
+      "DURATION": 15,
+      "RAMP": 50
+    },
+    "sent": 7000,
+    "ack": 7000,
+    "errors": {},
+    "rttMs": {
+      "p50": 133,
+      "p95": 283,
+      "p99": 344,
+      "p999": 404,
+      "min": 37,
+      "max": 409,
+      "n": 7000
+    },
+    "duration_s": 29.5,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.1,
+        "peak_mb": 323.3,
+        "samples": 15
+      },
+      "our-chat-gateway": {
+        "cores": 0.044,
+        "peak_mb": 83.8,
+        "samples": 15
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 177.4,
+        "samples": 15
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 80.7,
+        "samples": 15
+      },
+      "oc-monitor-loki": {
+        "cores": 0.006,
+        "peak_mb": 98.2,
+        "samples": 15
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.171,
+        "peak_mb": 266.4,
+        "samples": 15
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "s5_off": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 5,
+      "DURATION": 60,
+      "RAMP": 25
+    },
+    "sent": 29800,
+    "ack": 29794,
+    "errors": {
+      "send_not_connected": 5,
+      "message.conn_lost": 1
+    },
+    "rttMs": {
+      "p50": 58,
+      "p95": 93,
+      "p99": 112,
+      "p999": 157,
+      "min": 33,
+      "max": 186,
+      "n": 29794
+    },
+    "duration_s": 67.1,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.157,
+        "peak_mb": 170.7,
+        "samples": 32
+      },
+      "our-chat-gateway": {
+        "cores": 0.067,
+        "peak_mb": 63.8,
+        "samples": 32
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.004,
+        "peak_mb": 177.4,
+        "samples": 32
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 80.7,
+        "samples": 32
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 98.9,
+        "samples": 32
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.171,
+        "peak_mb": 266.4,
+        "samples": 32
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "long_soak_5m": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 5,
+      "DURATION": 300,
+      "RAMP": 25
+    },
+    "sent": 149400,
+    "ack": 149400,
+    "errors": {},
+    "rttMs": {
+      "p50": 57,
+      "p95": 109,
+      "p99": 177,
+      "p999": 265,
+      "min": 33,
+      "max": 656,
+      "n": 149400
+    },
+    "duration_s": 312.1,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.172,
+        "peak_mb": 259.8,
+        "samples": 143
+      },
+      "our-chat-gateway": {
+        "cores": 0.071,
+        "peak_mb": 36.9,
+        "samples": 143
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.004,
+        "peak_mb": 173.8,
+        "samples": 143
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 76.3,
+        "samples": 143
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 99.3,
+        "samples": 143
+      },
+      "our-chat-postgres": {
+        "cores": 0.207,
+        "peak_mb": 1296.4,
+        "samples": 143
+      },
+      "our-chat-redis": {
+        "cores": 0.04,
+        "peak_mb": 32.1,
+        "samples": 143
+      },
+      "agent-rag-http": {
+        "cores": 0.174,
+        "peak_mb": 275.3,
+        "samples": 143
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 39.0,
+      "host_tx_mbps": 4.74,
+      "host_rx_mbps": 1.88,
+      "duration_s": 287.3
+    },
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "rate_rate_10": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 30,
+      "RAMP": 25
+    },
+    "sent": 29700,
+    "ack": 29700,
+    "errors": {},
+    "rttMs": {
+      "p50": 60,
+      "p95": 93,
+      "p99": 121,
+      "p999": 179,
+      "min": 33,
+      "max": 276,
+      "n": 29700
+    },
+    "duration_s": 37.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.262,
+        "peak_mb": 183.0,
+        "samples": 18
+      },
+      "our-chat-gateway": {
+        "cores": 0.119,
+        "peak_mb": 38.2,
+        "samples": 18
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 177.4,
+        "samples": 18
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 76.2,
+        "samples": 18
+      },
+      "oc-monitor-loki": {
+        "cores": 0.006,
+        "peak_mb": 99.4,
+        "samples": 18
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.194,
+        "peak_mb": 270.1,
+        "samples": 18
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "ref_rate_11": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 11,
+      "DURATION": 30,
+      "RAMP": 25
+    },
+    "sent": 33121,
+    "ack": 31079,
+    "errors": {
+      "message.ack_timeout": 2042
+    },
+    "rttMs": {
+      "p50": 402,
+      "p95": 6903,
+      "p99": 10635,
+      "p999": 14404,
+      "min": 32,
+      "max": 14938,
+      "n": 31079
+    },
+    "duration_s": 37.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.365,
+        "peak_mb": 209.9,
+        "samples": 17
+      },
+      "our-chat-gateway": {
+        "cores": 0.179,
+        "peak_mb": 33.9,
+        "samples": 17
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.006,
+        "peak_mb": 177.9,
+        "samples": 17
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 78.6,
+        "samples": 17
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 96.1,
+        "samples": 17
+      },
+      "our-chat-postgres": {
+        "cores": 0.41,
+        "peak_mb": 1122.0,
+        "samples": 17
+      },
+      "our-chat-redis": {
+        "cores": 0.089,
+        "peak_mb": 39.8,
+        "samples": 17
+      },
+      "agent-rag-http": {
+        "cores": 0.207,
+        "peak_mb": 266.4,
+        "samples": 17
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "rate_rate_12": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 12,
+      "DURATION": 30,
+      "RAMP": 25
+    },
+    "sent": 35949,
+    "ack": 30090,
+    "errors": {
+      "message.ack_timeout": 5859
+    },
+    "rttMs": {
+      "p50": 807,
+      "p95": 8339,
+      "p99": 13118,
+      "p999": 14879,
+      "min": 32,
+      "max": 14996,
+      "n": 30090
+    },
+    "duration_s": 37.1,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.405,
+        "peak_mb": 196.0,
+        "samples": 18
+      },
+      "our-chat-gateway": {
+        "cores": 0.2,
+        "peak_mb": 34.5,
+        "samples": 18
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.006,
+        "peak_mb": 177.4,
+        "samples": 18
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 77.1,
+        "samples": 18
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 99.4,
+        "samples": 18
+      },
+      "our-chat-postgres": {},
+      "our-chat-redis": {},
+      "agent-rag-http": {
+        "cores": 0.199,
+        "peak_mb": 268.6,
+        "samples": 18
+      }
+    },
+    "host": {},
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "iso_50x22": {
+    "params": {
+      "CONNS": 50,
+      "RATE": 22,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "sent": 22067,
+    "ack": 22067,
+    "errors": {},
+    "rttMs": {
+      "p50": 127,
+      "p95": 4278,
+      "p99": 7498,
+      "p999": 9015,
+      "min": 30,
+      "max": 9799,
+      "n": 22067
+    },
+    "duration_s": 25.1,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.379,
+        "peak_mb": 278.8,
+        "samples": 12
+      },
+      "our-chat-gateway": {
+        "cores": 0.179,
+        "peak_mb": 31.6,
+        "samples": 12
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.007,
+        "peak_mb": 173.4,
+        "samples": 12
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 76.2,
+        "samples": 12
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 97.1,
+        "samples": 12
+      },
+      "our-chat-postgres": {
+        "cores": 0.429,
+        "peak_mb": 1296.6,
+        "samples": 12
+      },
+      "our-chat-redis": {
+        "cores": 0.09,
+        "peak_mb": 34.2,
+        "samples": 12
+      },
+      "agent-rag-http": {
+        "cores": 0.211,
+        "peak_mb": 265.4,
+        "samples": 12
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 57.9,
+      "host_tx_mbps": 10.39,
+      "host_rx_mbps": 3.1,
+      "duration_s": 24.2
+    },
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "iso_100x10_15": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 15,
+      "RAMP": 25
+    },
+    "sent": 14800,
+    "ack": 14800,
+    "errors": {},
+    "rttMs": {
+      "p50": 55,
+      "p95": 154,
+      "p99": 185,
+      "p999": 289,
+      "min": 34,
+      "max": 495,
+      "n": 14800
+    },
+    "duration_s": 22.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.235,
+        "peak_mb": 280.6,
+        "samples": 11
+      },
+      "our-chat-gateway": {
+        "cores": 0.102,
+        "peak_mb": 35.1,
+        "samples": 11
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 173.3,
+        "samples": 11
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.001,
+        "peak_mb": 71.8,
+        "samples": 11
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 96.9,
+        "samples": 11
+      },
+      "our-chat-postgres": {
+        "cores": 0.259,
+        "peak_mb": 1283.4,
+        "samples": 11
+      },
+      "our-chat-redis": {
+        "cores": 0.053,
+        "peak_mb": 35.8,
+        "samples": 11
+      },
+      "agent-rag-http": {
+        "cores": 0.177,
+        "peak_mb": 265.0,
+        "samples": 11
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 47.8,
+      "host_tx_mbps": 6.56,
+      "host_rx_mbps": 2.54,
+      "duration_s": 22.1
+    },
+    "collector": {
+      "accepted": 0.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 0.0,
+      "queue_end": 0.0
+    }
+  },
+  "s1_on_r1": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "sent": 19800,
+    "ack": 19800,
+    "errors": {},
+    "rttMs": {
+      "p50": 64,
+      "p95": 110,
+      "p99": 194,
+      "p999": 269,
+      "min": 30,
+      "max": 301,
+      "n": 19800
+    },
+    "duration_s": 29.8,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.281,
+        "peak_mb": 67.2,
+        "samples": 14
+      },
+      "our-chat-gateway": {
+        "cores": 0.159,
+        "peak_mb": 22.7,
+        "samples": 14
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.087,
+        "peak_mb": 420.3,
+        "samples": 14
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.011,
+        "peak_mb": 179.4,
+        "samples": 14
+      },
+      "oc-monitor-loki": {
+        "cores": 0.006,
+        "peak_mb": 97.0,
+        "samples": 14
+      },
+      "our-chat-postgres": {
+        "cores": 0.333,
+        "peak_mb": 1096.9,
+        "samples": 14
+      },
+      "our-chat-redis": {
+        "cores": 0.058,
+        "peak_mb": 36.1,
+        "samples": 14
+      },
+      "agent-rag-http": {
+        "cores": 0.197,
+        "peak_mb": 265.3,
+        "samples": 14
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 53.3,
+      "host_tx_mbps": 6.45,
+      "host_rx_mbps": 2.5,
+      "duration_s": 30.2
+    },
+    "collector": {
+      "accepted": 362607.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 8222.0,
+      "queue_end": 0.0
+    }
+  },
+  "s1_on_r2": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 10,
+      "DURATION": 20,
+      "RAMP": 25
+    },
+    "sent": 19800,
+    "ack": 19800,
+    "errors": {},
+    "rttMs": {
+      "p50": 64,
+      "p95": 163,
+      "p99": 229,
+      "p999": 305,
+      "min": 33,
+      "max": 324,
+      "n": 19800
+    },
+    "duration_s": 27.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.293,
+        "peak_mb": 55.3,
+        "samples": 13
+      },
+      "our-chat-gateway": {
+        "cores": 0.172,
+        "peak_mb": 20.7,
+        "samples": 13
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.092,
+        "peak_mb": 416.0,
+        "samples": 13
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.01,
+        "peak_mb": 239.2,
+        "samples": 13
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 97.0,
+        "samples": 13
+      },
+      "our-chat-postgres": {
+        "cores": 0.329,
+        "peak_mb": 1075.9,
+        "samples": 13
+      },
+      "our-chat-redis": {
+        "cores": 0.062,
+        "peak_mb": 36.1,
+        "samples": 13
+      },
+      "agent-rag-http": {
+        "cores": 0.197,
+        "peak_mb": 265.3,
+        "samples": 13
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 59.3,
+      "host_tx_mbps": 7.42,
+      "host_rx_mbps": 2.75,
+      "duration_s": 26.2
+    },
+    "collector": {
+      "accepted": 347738.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 8280.0,
+      "queue_end": 0.0
+    }
+  },
+  "s4_on": {
+    "params": {
+      "CONNS": 500,
+      "RATE": 1,
+      "DURATION": 15,
+      "RAMP": 25
+    },
+    "sent": 7000,
+    "ack": 7000,
+    "errors": {},
+    "rttMs": {
+      "p50": 157,
+      "p95": 288,
+      "p99": 336,
+      "p999": 443,
+      "min": 38,
+      "max": 750,
+      "n": 7000
+    },
+    "duration_s": 38.2,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.107,
+        "peak_mb": 85.1,
+        "samples": 18
+      },
+      "our-chat-gateway": {
+        "cores": 0.053,
+        "peak_mb": 62.2,
+        "samples": 18
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.033,
+        "peak_mb": 330.8,
+        "samples": 18
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.003,
+        "peak_mb": 170.9,
+        "samples": 18
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 97.0,
+        "samples": 18
+      },
+      "our-chat-postgres": {
+        "cores": 0.101,
+        "peak_mb": 1104.0,
+        "samples": 18
+      },
+      "our-chat-redis": {
+        "cores": 0.024,
+        "peak_mb": 35.8,
+        "samples": 18
+      },
+      "agent-rag-http": {
+        "cores": 0.174,
+        "peak_mb": 264.7,
+        "samples": 18
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 35.1,
+      "host_tx_mbps": 2.51,
+      "host_rx_mbps": 1.09,
+      "duration_s": 36.2
+    },
+    "collector": {
+      "accepted": 164839.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 8389.0,
+      "queue_end": 0.0
+    }
+  },
+  "s5_on": {
+    "params": {
+      "CONNS": 100,
+      "RATE": 5,
+      "DURATION": 60,
+      "RAMP": 25
+    },
+    "sent": 29800,
+    "ack": 29800,
+    "errors": {},
+    "rttMs": {
+      "p50": 62,
+      "p95": 125,
+      "p99": 185,
+      "p999": 281,
+      "min": 32,
+      "max": 443,
+      "n": 29800
+    },
+    "duration_s": 67.2,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.201,
+        "peak_mb": 70.6,
+        "samples": 31
+      },
+      "our-chat-gateway": {
+        "cores": 0.108,
+        "peak_mb": 25.1,
+        "samples": 31
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.061,
+        "peak_mb": 417.3,
+        "samples": 31
+      },
+      "oc-monitor-tempo": {
+        "cores": 0.01,
+        "peak_mb": 453.7,
+        "samples": 31
+      },
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 96.9,
+        "samples": 31
+      },
+      "our-chat-postgres": {
+        "cores": 0.181,
+        "peak_mb": 1092.5,
+        "samples": 31
+      },
+      "our-chat-redis": {
+        "cores": 0.042,
+        "peak_mb": 36.0,
+        "samples": 31
+      },
+      "agent-rag-http": {
+        "cores": 0.177,
+        "peak_mb": 264.9,
+        "samples": 31
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 42.9,
+      "host_tx_mbps": 4.44,
+      "host_rx_mbps": 1.79,
+      "duration_s": 66.3
+    },
+    "collector": {
+      "accepted": 616890.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 46648.0,
+      "queue_end": 0.0
+    }
+  },
+  "obs_tempo_down": {
+    "params": {
+      "CONNS": 20,
+      "RATE": 5,
+      "DURATION": 10,
+      "RAMP": 20
+    },
+    "sent": 980,
+    "ack": 980,
+    "errors": {},
+    "rttMs": {
+      "p50": 44,
+      "p95": 58,
+      "p99": 200,
+      "p999": 245,
+      "min": 33,
+      "max": 245,
+      "n": 980
+    },
+    "duration_s": 14.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.063,
+        "peak_mb": 68.8,
+        "samples": 8
+      },
+      "our-chat-gateway": {
+        "cores": 0.025,
+        "peak_mb": 23.1,
+        "samples": 8
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.013,
+        "peak_mb": 196.0,
+        "samples": 8
+      },
+      "oc-monitor-tempo": {},
+      "oc-monitor-loki": {
+        "cores": 0.005,
+        "peak_mb": 86.0,
+        "samples": 8
+      },
+      "our-chat-postgres": {
+        "cores": 0.033,
+        "peak_mb": 617.5,
+        "samples": 8
+      },
+      "our-chat-redis": {
+        "cores": 0.012,
+        "peak_mb": 22.1,
+        "samples": 8
+      },
+      "agent-rag-http": {
+        "cores": 0.166,
+        "peak_mb": 246.5,
+        "samples": 8
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 34.8,
+      "host_tx_mbps": 0.71,
+      "host_rx_mbps": 0.29,
+      "duration_s": 12.1
+    },
+    "collector": {
+      "accepted": 22649.0,
+      "refused": 0.0,
+      "failed": 0.0,
+      "sent": 1.0,
+      "queue_end": 1.0
+    }
+  }
+}

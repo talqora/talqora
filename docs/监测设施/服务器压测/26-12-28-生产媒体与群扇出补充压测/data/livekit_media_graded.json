@@ -1,0 +1,402 @@
+{
+  "label": "livekit_media_graded",
+  "params": {
+    "BASE": "https://tujiang.tech",
+    "ROOM_LEVELS": [
+      1,
+      2,
+      4,
+      6,
+      8
+    ],
+    "PER_ROOM": 3,
+    "HOLD_MS": 5000,
+    "livekitAdminApi": false
+  },
+  "startedAt": 1798437869038,
+  "levels": [
+    {
+      "level": 1,
+      "rooms": 1,
+      "expectedParticipants": 3,
+      "roomsOk": 1,
+      "connectedPages": 3,
+      "readyPages": 3,
+      "pageOk": 3,
+      "pages": 3,
+      "remotePeersTotal": 6,
+      "bytes": {
+        "inAudio": 274764,
+        "inVideo": 366317,
+        "outAudio": 138802,
+        "outVideo": 202515,
+        "totalIn": 641081,
+        "totalOut": 341317
+      },
+      "remoteVideoFrames": 297,
+      "tStart": 1798437869038,
+      "tEnd": 1798437876913,
+      "wallMs": 7875,
+      "errors": [],
+      "roomResults": [
+        {
+          "gid": 9000012,
+          "ok": true,
+          "roomId": "conf_group_9000012_1798437869539610494",
+          "signalingMs": 118,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        }
+      ]
+    },
+    {
+      "level": 2,
+      "rooms": 2,
+      "expectedParticipants": 6,
+      "roomsOk": 2,
+      "connectedPages": 6,
+      "readyPages": 6,
+      "pageOk": 6,
+      "pages": 6,
+      "remotePeersTotal": 12,
+      "bytes": {
+        "inAudio": 549151,
+        "inVideo": 736839,
+        "outAudio": 277445,
+        "outVideo": 432112,
+        "totalIn": 1285990,
+        "totalOut": 709557
+      },
+      "remoteVideoFrames": 591,
+      "tStart": 1798437877914,
+      "tEnd": 1798437885923,
+      "wallMs": 8009,
+      "errors": [],
+      "roomResults": [
+        {
+          "gid": 9000012,
+          "ok": true,
+          "roomId": "conf_group_9000012_1798437878411008902",
+          "signalingMs": 117,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000013,
+          "ok": true,
+          "roomId": "conf_group_9000013_1798437878410128276",
+          "signalingMs": 118,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "rooms": 4,
+      "expectedParticipants": 12,
+      "roomsOk": 4,
+      "connectedPages": 12,
+      "readyPages": 12,
+      "pageOk": 12,
+      "pages": 12,
+      "remotePeersTotal": 24,
+      "bytes": {
+        "inAudio": 1082007,
+        "inVideo": 1457269,
+        "outAudio": 562129,
+        "outVideo": 876941,
+        "totalIn": 2539276,
+        "totalOut": 1439070
+      },
+      "remoteVideoFrames": 1191,
+      "tStart": 1798437886924,
+      "tEnd": 1798437896156,
+      "wallMs": 9232,
+      "errors": [],
+      "roomResults": [
+        {
+          "gid": 9000012,
+          "ok": true,
+          "roomId": "conf_group_9000012_1798437887460365349",
+          "signalingMs": 118,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000013,
+          "ok": true,
+          "roomId": "conf_group_9000013_1798437887452597190",
+          "signalingMs": 113,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000014,
+          "ok": true,
+          "roomId": "conf_group_9000014_1798437887446386688",
+          "signalingMs": 114,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000015,
+          "ok": true,
+          "roomId": "conf_group_9000015_1798437887446367439",
+          "signalingMs": 111,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        }
+      ]
+    },
+    {
+      "level": 4,
+      "rooms": 6,
+      "expectedParticipants": 18,
+      "roomsOk": 5,
+      "connectedPages": 18,
+      "readyPages": 15,
+      "pageOk": 15,
+      "pages": 18,
+      "remotePeersTotal": 30,
+      "bytes": {
+        "inAudio": 1338743,
+        "inVideo": 1805215,
+        "outAudio": 1094624,
+        "outVideo": 1887250,
+        "totalIn": 3143958,
+        "totalOut": 2981874
+      },
+      "remoteVideoFrames": 1483,
+      "tStart": 1798437897157,
+      "tEnd": 1798437945248,
+      "wallMs": 48091,
+      "errors": [],
+      "roomResults": [
+        {
+          "gid": 9000012,
+          "ok": false,
+          "roomId": "conf_group_9000012_1798437897757273732",
+          "signalingMs": 137,
+          "readyStates": [
+            "timeout",
+            "not_ready",
+            "timeout"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000013,
+          "ok": true,
+          "roomId": "conf_group_9000013_1798437897691381614",
+          "signalingMs": 125,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000014,
+          "ok": true,
+          "roomId": "conf_group_9000014_1798437897750855546",
+          "signalingMs": 129,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000015,
+          "ok": true,
+          "roomId": "conf_group_9000015_1798437897736079978",
+          "signalingMs": 132,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000016,
+          "ok": true,
+          "roomId": "conf_group_9000016_1798437897904365970",
+          "signalingMs": 119,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000017,
+          "ok": true,
+          "roomId": "conf_group_9000017_1798437897746105955",
+          "signalingMs": 127,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        }
+      ]
+    },
+    {
+      "level": 5,
+      "rooms": 8,
+      "expectedParticipants": 24,
+      "roomsOk": 4,
+      "connectedPages": 24,
+      "readyPages": 12,
+      "pageOk": 12,
+      "pages": 24,
+      "remotePeersTotal": 26,
+      "bytes": {
+        "inAudio": 1536770,
+        "inVideo": 1872280,
+        "outAudio": 1882217,
+        "outVideo": 2519795,
+        "totalIn": 3409050,
+        "totalOut": 4402012
+      },
+      "remoteVideoFrames": 1550,
+      "tStart": 1798437946250,
+      "tEnd": 1798438014630,
+      "wallMs": 68380,
+      "errors": [],
+      "roomResults": [
+        {
+          "gid": 9000012,
+          "ok": false,
+          "roomId": "conf_group_9000012_1798437946756709442",
+          "signalingMs": 107,
+          "readyStates": [
+            "timeout",
+            "timeout",
+            "timeout"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000013,
+          "ok": false,
+          "roomId": "conf_group_9000013_1798437946752064228",
+          "signalingMs": 116,
+          "readyStates": [
+            "not_ready",
+            "timeout",
+            "timeout"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000014,
+          "ok": true,
+          "roomId": "conf_group_9000014_1798437946806871367",
+          "signalingMs": 116,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000015,
+          "ok": true,
+          "roomId": "conf_group_9000015_1798437946818844540",
+          "signalingMs": 112,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000016,
+          "ok": false,
+          "roomId": "conf_group_9000016_1798437946796503050",
+          "signalingMs": 114,
+          "readyStates": [
+            "not_ready",
+            "timeout",
+            "timeout"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000017,
+          "ok": false,
+          "roomId": "conf_group_9000017_1798437946795798319",
+          "signalingMs": 112,
+          "readyStates": [
+            "timeout",
+            "not_ready",
+            "not_ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000018,
+          "ok": true,
+          "roomId": "conf_group_9000018_1798437946821324084",
+          "signalingMs": 116,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        },
+        {
+          "gid": 9000019,
+          "ok": true,
+          "roomId": "conf_group_9000019_1798437946845047028",
+          "signalingMs": 126,
+          "readyStates": [
+            "ready",
+            "ready",
+            "ready"
+          ],
+          "errors": []
+        }
+      ]
+    }
+  ],
+  "endedAt": 1798438015887
+}

@@ -7,6 +7,7 @@
 // 用法(参数走环境变量,与 ramp-probe.mjs 对齐):
 //   env START=2000 STEP=2000 MAX=10000 HOLD_MS=5000 node gw-ramp-probe.mjs
 import WebSocket from 'ws';
+import { loadCachedBenchUsers } from './bench-token-cache.mjs';
 import { execSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,7 @@ const __dir = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(__dir, '..', 'docs', '监测设施', '测试报告', process.env.OUT_SUBDIR || '26-9-16-Go网关HTTP接入', 'data');
 const BASE = process.env.BASE || 'http://localhost:3007';
 const GW = process.env.GW || 'ws://localhost:8090/ws';
+const PROM = process.env.PROM || 'http://localhost:9090';
 const START = parseInt(process.env.START || '2000', 10);
 const STEP = parseInt(process.env.STEP || '2000', 10);
 const MAX = parseInt(process.env.MAX || '10000', 10);
@@ -43,10 +45,16 @@ function summarize(arr) {
   };
 }
 
-async function httpPost(path, body) {
+function benchXffHeaders(i) {
+  const base = process.env.BENCH_XFF_THIRD;
+  if (base === undefined || base === '') return {};
+  const third = Number(base) + Math.floor(i / 250);
+  return { 'X-Forwarded-For': `198.18.${third}.${(i % 250) + 1}` };
+}
+async function httpPost(path, body, extraHeaders = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify(body),
   });
   return { status: res.status, json: await res.json().catch(() => null) };
@@ -54,10 +62,11 @@ async function httpPost(path, body) {
 async function registerAndLogin(i) {
   const username = `bench_user_${i}`;
   const email = `${username}@bench.local`;
-  let loginRes = await httpPost('/api/login', { username, password: PASSWORD });
+  const xff = benchXffHeaders(i);
+  let loginRes = await httpPost('/api/login', { username, password: PASSWORD }, xff);
   if (!loginRes.json?.success) {
-    await httpPost('/api/register', { username, email, password: PASSWORD });
-    loginRes = await httpPost('/api/login', { username, password: PASSWORD });
+    await httpPost('/api/register', { username, email, password: PASSWORD }, xff);
+    loginRes = await httpPost('/api/login', { username, password: PASSWORD }, xff);
   }
   const token = loginRes.json?.data?.token;
   const id = loginRes.json?.data?.id;
@@ -99,7 +108,7 @@ function rssMB(pid) {
 }
 async function promInstant(query) {
   try {
-    const r = await fetch(`http://localhost:9090/api/v1/query?` + new URLSearchParams({ query }));
+    const r = await fetch(`${PROM}/api/v1/query?` + new URLSearchParams({ query }));
     const j = await r.json();
     const v = j?.data?.result?.[0]?.value?.[1];
     return v == null ? null : Number(v);
@@ -144,12 +153,18 @@ async function main() {
   const serverPid = pidOnPort(3007);
   const gatewayPid = pidOnPort(8090);
 
-  // 登录 MAX 个用户(一次登录够,各级共用;bcrypt 较慢请耐心)
-  console.log(`[gw-ramp] 阶段1: 注册/登录 ${MAX} 用户(并发 ${REG_CONCURRENCY})...`);
-  const t1 = Date.now();
-  const loginResults = await pooledMap(Array.from({ length: MAX }, (_, i) => i), REG_CONCURRENCY, (i) => registerAndLogin(i));
-  const users = loginResults.filter((r) => r.ok).map((r) => r.value);
-  console.log(`[gw-ramp] 登录成功 ${users.length}/${MAX},耗时 ${((Date.now() - t1) / 1000).toFixed(1)}s`);
+  // 登录 MAX 个用户（或预置 token 缓存）
+  let users;
+  if (process.env.BENCH_TOKENS_FILE) {
+    users = loadCachedBenchUsers(MAX);
+    console.log(`[gw-ramp] 阶段1: 使用预置 token 缓存 ${users.length} 用户(跳过 HTTP 登录/bcrypt)`);
+  } else {
+    console.log(`[gw-ramp] 阶段1: 注册/登录 ${MAX} 用户(并发 ${REG_CONCURRENCY})...`);
+    const t1 = Date.now();
+    const loginResults = await pooledMap(Array.from({ length: MAX }, (_, i) => i), REG_CONCURRENCY, (i) => registerAndLogin(i));
+    users = loginResults.filter((r) => r.ok).map((r) => r.value);
+    console.log(`[gw-ramp] 登录成功 ${users.length}/${MAX},耗时 ${((Date.now() - t1) / 1000).toFixed(1)}s`);
+  }
   if (users.length === 0) {
     console.error('[gw-ramp] 无可用用户,终止');
     process.exit(1);

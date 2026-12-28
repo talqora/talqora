@@ -5,6 +5,7 @@
 import WebSocket from 'ws';
 import crypto from 'node:crypto';
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { loadCachedBenchUsers } from './bench-token-cache.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -45,15 +46,22 @@ function connect(user, device) {
 }
 async function prom(q) {
   try {
-    const r = await fetch(`http://localhost:9090/api/v1/query?` + new URLSearchParams({ query: q }));
+    const r = await fetch(`${process.env.PROM || 'http://localhost:9090'}/api/v1/query?` + new URLSearchParams({ query: q }));
     const j = await r.json();
     const v = j?.data?.result?.[0]?.value?.[1];
     return v == null ? null : Number(v);
   } catch { return null; }
 }
 
-const a = await loginOrRegister(0);
-const b = await loginOrRegister(1);
+let a, b;
+if (process.env.BENCH_TOKENS_FILE) {
+  const cached = loadCachedBenchUsers(2);
+  a = cached[0];
+  b = cached[1];
+} else {
+  a = await loginOrRegister(0);
+  b = await loginOrRegister(1);
+}
 const conv = `single_${Math.min(a.id, b.id)}_${Math.max(a.id, b.id)}`;
 const wsA = await connect(a, `slow-recv-${Date.now()}`);
 const wsB = await connect(b, `slow-send-${Date.now()}`);

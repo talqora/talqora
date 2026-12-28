@@ -1,0 +1,84 @@
+{
+  "label": "s6_ramp_gateway",
+  "mode": "gateway",
+  "params": {
+    "START": 100,
+    "STEP": 100,
+    "MAX": 300,
+    "HOLD_MS": 10000,
+    "SUCCESS_THRESHOLD": 0.9,
+    "LAG_THRESHOLD_MS": 200
+  },
+  "startedAt": 1798203149865,
+  "endedAt": 1798203189173,
+  "stopReason": "达到 MAX=300(用户数 300)",
+  "levels": [
+    {
+      "target": 100,
+      "batchAttempted": 100,
+      "batchOk": 100,
+      "successRate": 1,
+      "connectMs": {
+        "count": 100,
+        "p50": 657,
+        "p95": 802,
+        "p99": 5280,
+        "min": 261,
+        "max": 5289
+      },
+      "heldAfter": 100,
+      "gatewayConnections": 100,
+      "goroutines": 231,
+      "eventloopP99Ms": null,
+      "gatewayRssMB": 36.5,
+      "serverRssMB": 113.6
+    },
+    {
+      "target": 200,
+      "batchAttempted": 100,
+      "batchOk": 100,
+      "successRate": 1,
+      "connectMs": {
+        "count": 100,
+        "p50": 678,
+        "p95": 809,
+        "p99": 823,
+        "min": 214,
+        "max": 823
+      },
+      "heldAfter": 200,
+      "gatewayConnections": 200,
+      "goroutines": 431,
+      "eventloopP99Ms": null,
+      "gatewayRssMB": 36.5,
+      "serverRssMB": 113.6
+    },
+    {
+      "target": 300,
+      "batchAttempted": 100,
+      "batchOk": 100,
+      "successRate": 1,
+      "connectMs": {
+        "count": 100,
+        "p50": 634,
+        "p95": 802,
+        "p99": 815,
+        "min": 203,
+        "max": 818
+      },
+      "heldAfter": 300,
+      "gatewayConnections": 200,
+      "goroutines": 431,
+      "eventloopP99Ms": null,
+      "gatewayRssMB": 36.5,
+      "serverRssMB": 113.7
+    }
+  ],
+  "summary": {
+    "maxStableConnections": 300,
+    "peakLevelGatewayRssMB": 36.5,
+    "peakLevelServerRssMB": 113.7,
+    "peakLevelGoroutines": 431,
+    "peakLevelEventloopP99Ms": null
+  }
+}

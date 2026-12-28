@@ -1,0 +1,699 @@
+{
+  "label": "livekit_conference_e2e",
+  "params": {
+    "BASE": "https://tujiang.tech",
+    "MODES": [
+      "video",
+      "voice"
+    ],
+    "HOLD_MS": 4000,
+    "VIDEO_PARTICIPANTS": 3,
+    "VOICE_PARTICIPANTS": 2,
+    "livekitAdminApi": true
+  },
+  "startedAt": 1798429874005,
+  "modes": {
+    "video": {
+      "mode": "video",
+      "gid": 9000012,
+      "participants": [
+        {
+          "id": 11628,
+          "username": "lt_media_505"
+        },
+        {
+          "id": 11629,
+          "username": "lt_media_506"
+        },
+        {
+          "id": 11630,
+          "username": "lt_media_507"
+        }
+      ],
+      "wsErrors": [],
+      "roomId": "conf_group_9000012_1798429874511314102",
+      "livekitUrl": "wss://tujiang.tech/livekit",
+      "signalingMs": 135,
+      "readyStates": [
+        "ready",
+        "ready",
+        "ready"
+      ],
+      "livekitDuring": {
+        "rooms": [
+          {
+            "sid": "RM_og2isYgNX3Mx",
+            "name": "conf_group_9000012_1798429874511314102"
+          }
+        ],
+        "participants": {
+          "status": 401,
+          "json": {
+            "code": "unauthenticated",
+            "msg": "permissions denied"
+          }
+        }
+      },
+      "pageResults": [
+        {
+          "userId": 11628,
+          "mediaType": "video",
+          "errors": [],
+          "remoteTracks": [
+            {
+              "identity": "11630",
+              "kind": "audio",
+              "sid": "TR_AMvQqYBTArsfyZ",
+              "muted": false
+            },
+            {
+              "identity": "11629",
+              "kind": "audio",
+              "sid": "TR_AMEXuAcYgMGTF7",
+              "muted": false
+            },
+            {
+              "identity": "11629",
+              "kind": "video",
+              "sid": "TR_VCVg45EFguCdwT",
+              "muted": false
+            },
+            {
+              "identity": "11630",
+              "kind": "video",
+              "sid": "TR_VCMuoFHFSPTL2q",
+              "muted": false
+            }
+          ],
+          "remoteVideo": [
+            {
+              "identity": "11629",
+              "videoWidth": 320,
+              "videoHeight": 180,
+              "readyState": 4,
+              "paused": false,
+              "totalVideoFrames": 42
+            },
+            {
+              "identity": "11630",
+              "videoWidth": 320,
+              "videoHeight": 180,
+              "readyState": 4,
+              "paused": false,
+              "totalVideoFrames": 42
+            }
+          ],
+          "roomEvents": [
+            "connected",
+            "disconnected:1"
+          ],
+          "connected": true,
+          "roomName": "conf_group_9000012_1798429874511314102",
+          "localIdentity": "11628",
+          "timeline": [
+            "trackSubscribed:11630:audio",
+            "trackSubscribed:11629:audio",
+            "trackSubscribed:11629:video",
+            "trackSubscribed:11630:video"
+          ],
+          "publishedTracks": {
+            "audio": true,
+            "video": true
+          },
+          "ready": true,
+          "readyPeers": 2,
+          "readyAt": 1798429875908,
+          "peersAtFinish": 2,
+          "remoteParticipants": [
+            {
+              "identity": "11629",
+              "name": "lt_media_506",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AMEXuAcYgMGTF7",
+                  "subscribed": true,
+                  "muted": false
+                },
+                {
+                  "kind": "video",
+                  "sid": "TR_VCVg45EFguCdwT",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            },
+            {
+              "identity": "11630",
+              "name": "lt_media_507",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AMvQqYBTArsfyZ",
+                  "subscribed": true,
+                  "muted": false
+                },
+                {
+                  "kind": "video",
+                  "sid": "TR_VCMuoFHFSPTL2q",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            }
+          ],
+          "stats": {
+            "in": {
+              "audio": {
+                "bytesReceived": 73045,
+                "packetsReceived": 425,
+                "packetsLost": 0,
+                "framesDecoded": 0,
+                "tracks": 2
+              },
+              "video": {
+                "bytesReceived": 100442,
+                "packetsReceived": 128,
+                "packetsLost": 0,
+                "framesDecoded": 86,
+                "tracks": 2
+              }
+            },
+            "out": {
+              "audio": {
+                "bytesSent": 36384,
+                "packetsSent": 212,
+                "framesEncoded": 0,
+                "tracks": 1
+              },
+              "video": {
+                "bytesSent": 53834,
+                "packetsSent": 76,
+                "framesEncoded": 44,
+                "tracks": 1
+              }
+            }
+          },
+          "ok": true,
+          "username": "lt_media_505"
+        },
+        {
+          "userId": 11629,
+          "mediaType": "video",
+          "errors": [],
+          "remoteTracks": [
+            {
+              "identity": "11630",
+              "kind": "audio",
+              "sid": "TR_AMvQqYBTArsfyZ",
+              "muted": false
+            },
+            {
+              "identity": "11628",
+              "kind": "audio",
+              "sid": "TR_AM3FMfb5BeEE9V",
+              "muted": false
+            },
+            {
+              "identity": "11630",
+              "kind": "video",
+              "sid": "TR_VCMuoFHFSPTL2q",
+              "muted": false
+            },
+            {
+              "identity": "11628",
+              "kind": "video",
+              "sid": "TR_VCWzT9jPkDuckW",
+              "muted": false
+            }
+          ],
+          "remoteVideo": [
+            {
+              "identity": "11630",
+              "videoWidth": 320,
+              "videoHeight": 180,
+              "readyState": 4,
+              "paused": false,
+              "totalVideoFrames": 42
+            },
+            {
+              "identity": "11628",
+              "videoWidth": 320,
+              "videoHeight": 180,
+              "readyState": 4,
+              "paused": false,
+              "totalVideoFrames": 42
+            }
+          ],
+          "roomEvents": [
+            "connected",
+            "disconnected:1"
+          ],
+          "connected": true,
+          "roomName": "conf_group_9000012_1798429874511314102",
+          "localIdentity": "11629",
+          "timeline": [
+            "participantConnected:11630",
+            "participantConnected:11628",
+            "trackSubscribed:11630:audio",
+            "trackSubscribed:11628:audio",
+            "trackSubscribed:11630:video",
+            "trackSubscribed:11628:video"
+          ],
+          "publishedTracks": {
+            "audio": true,
+            "video": true
+          },
+          "ready": true,
+          "readyPeers": 2,
+          "readyAt": 1798429876080,
+          "peersAtFinish": 2,
+          "remoteParticipants": [
+            {
+              "identity": "11630",
+              "name": "lt_media_507",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AMvQqYBTArsfyZ",
+                  "subscribed": true,
+                  "muted": false
+                },
+                {
+                  "kind": "video",
+                  "sid": "TR_VCMuoFHFSPTL2q",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            },
+            {
+              "identity": "11628",
+              "name": "lt_media_505",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AM3FMfb5BeEE9V",
+                  "subscribed": true,
+                  "muted": false
+                },
+                {
+                  "kind": "video",
+                  "sid": "TR_VCWzT9jPkDuckW",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            }
+          ],
+          "stats": {
+            "in": {
+              "audio": {
+                "bytesReceived": 72091,
+                "packetsReceived": 420,
+                "packetsLost": 0,
+                "framesDecoded": 0,
+                "tracks": 2
+              },
+              "video": {
+                "bytesReceived": 100441,
+                "packetsReceived": 128,
+                "packetsLost": 0,
+                "framesDecoded": 86,
+                "tracks": 2
+              }
+            },
+            "out": {
+              "audio": {
+                "bytesSent": 37158,
+                "packetsSent": 215,
+                "framesEncoded": 0,
+                "tracks": 1
+              },
+              "video": {
+                "bytesSent": 53835,
+                "packetsSent": 76,
+                "framesEncoded": 44,
+                "tracks": 1
+              }
+            }
+          },
+          "ok": true,
+          "username": "lt_media_506"
+        },
+        {
+          "userId": 11630,
+          "mediaType": "video",
+          "errors": [],
+          "remoteTracks": [
+            {
+              "identity": "11629",
+              "kind": "audio",
+              "sid": "TR_AMEXuAcYgMGTF7",
+              "muted": false
+            },
+            {
+              "identity": "11628",
+              "kind": "audio",
+              "sid": "TR_AM3FMfb5BeEE9V",
+              "muted": false
+            },
+            {
+              "identity": "11629",
+              "kind": "video",
+              "sid": "TR_VCVg45EFguCdwT",
+              "muted": false
+            },
+            {
+              "identity": "11628",
+              "kind": "video",
+              "sid": "TR_VCWzT9jPkDuckW",
+              "muted": false
+            }
+          ],
+          "remoteVideo": [
+            {
+              "identity": "11629",
+              "videoWidth": 320,
+              "videoHeight": 180,
+              "readyState": 4,
+              "paused": false,
+              "totalVideoFrames": 42
+            },
+            {
+              "identity": "11628",
+              "videoWidth": 320,
+              "videoHeight": 180,
+              "readyState": 4,
+              "paused": false,
+              "totalVideoFrames": 42
+            }
+          ],
+          "roomEvents": [
+            "connected",
+            "disconnected:1"
+          ],
+          "connected": true,
+          "roomName": "conf_group_9000012_1798429874511314102",
+          "localIdentity": "11630",
+          "timeline": [
+            "participantConnected:11628",
+            "trackSubscribed:11629:audio",
+            "trackSubscribed:11628:audio",
+            "trackSubscribed:11629:video",
+            "trackSubscribed:11628:video"
+          ],
+          "publishedTracks": {
+            "audio": true,
+            "video": true
+          },
+          "ready": true,
+          "readyPeers": 2,
+          "readyAt": 1798429876088,
+          "peersAtFinish": 2,
+          "remoteParticipants": [
+            {
+              "identity": "11629",
+              "name": "lt_media_506",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AMEXuAcYgMGTF7",
+                  "subscribed": true,
+                  "muted": false
+                },
+                {
+                  "kind": "video",
+                  "sid": "TR_VCVg45EFguCdwT",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            },
+            {
+              "identity": "11628",
+              "name": "lt_media_505",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AM3FMfb5BeEE9V",
+                  "subscribed": true,
+                  "muted": false
+                },
+                {
+                  "kind": "video",
+                  "sid": "TR_VCWzT9jPkDuckW",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            }
+          ],
+          "stats": {
+            "in": {
+              "audio": {
+                "bytesReceived": 72068,
+                "packetsReceived": 418,
+                "packetsLost": 0,
+                "framesDecoded": 0,
+                "tracks": 2
+              },
+              "video": {
+                "bytesReceived": 100455,
+                "packetsReceived": 128,
+                "packetsLost": 0,
+                "framesDecoded": 86,
+                "tracks": 2
+              }
+            },
+            "out": {
+              "audio": {
+                "bytesSent": 36927,
+                "packetsSent": 214,
+                "framesEncoded": 0,
+                "tracks": 1
+              },
+              "video": {
+                "bytesSent": 53821,
+                "packetsSent": 76,
+                "framesEncoded": 44,
+                "tracks": 1
+              }
+            }
+          },
+          "ok": true,
+          "username": "lt_media_507"
+        }
+      ],
+      "consoleErrors": [],
+      "livekitAfterEnd": {
+        "rooms": [
+          {
+            "sid": "RM_og2isYgNX3Mx",
+            "name": "conf_group_9000012_1798429874511314102"
+          }
+        ],
+        "participants": {
+          "status": 401,
+          "json": {
+            "code": "unauthenticated",
+            "msg": "permissions denied"
+          }
+        }
+      },
+      "ok": true
+    },
+    "voice": {
+      "mode": "voice",
+      "gid": 9000013,
+      "participants": [
+        {
+          "id": 11678,
+          "username": "lt_media_555"
+        },
+        {
+          "id": 11679,
+          "username": "lt_media_556"
+        }
+      ],
+      "wsErrors": [],
+      "roomId": "conf_group_9000013_1798429881449814703",
+      "livekitUrl": "wss://tujiang.tech/livekit",
+      "signalingMs": 79,
+      "readyStates": [
+        "ready",
+        "ready"
+      ],
+      "livekitDuring": {
+        "rooms": [
+          {
+            "sid": "RM_LrNqt6PsUqxL",
+            "name": "conf_group_9000013_1798429881449814703"
+          }
+        ],
+        "participants": {
+          "status": 401,
+          "json": {
+            "code": "unauthenticated",
+            "msg": "permissions denied"
+          }
+        }
+      },
+      "pageResults": [
+        {
+          "userId": 11678,
+          "mediaType": "voice",
+          "errors": [],
+          "remoteTracks": [
+            {
+              "identity": "11679",
+              "kind": "audio",
+              "sid": "TR_AM2P3R4abcBd4r",
+              "muted": false
+            }
+          ],
+          "remoteVideo": [],
+          "roomEvents": [
+            "connected",
+            "disconnected:1"
+          ],
+          "connected": true,
+          "roomName": "conf_group_9000013_1798429881449814703",
+          "localIdentity": "11678",
+          "timeline": [
+            "trackSubscribed:11679:audio"
+          ],
+          "publishedTracks": {
+            "audio": true,
+            "video": false
+          },
+          "ready": true,
+          "readyPeers": 1,
+          "readyAt": 1798429882236,
+          "peersAtFinish": 1,
+          "remoteParticipants": [
+            {
+              "identity": "11679",
+              "name": "lt_media_556",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AM2P3R4abcBd4r",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            }
+          ],
+          "stats": {
+            "in": {
+              "audio": {
+                "bytesReceived": 35740,
+                "packetsReceived": 210,
+                "packetsLost": 0,
+                "framesDecoded": 0,
+                "tracks": 1
+              }
+            },
+            "out": {
+              "audio": {
+                "bytesSent": 36024,
+                "packetsSent": 207,
+                "framesEncoded": 0,
+                "tracks": 1
+              }
+            }
+          },
+          "ok": true,
+          "username": "lt_media_555"
+        },
+        {
+          "userId": 11679,
+          "mediaType": "voice",
+          "errors": [],
+          "remoteTracks": [
+            {
+              "identity": "11678",
+              "kind": "audio",
+              "sid": "TR_AMXBGC9S7sS5xR",
+              "muted": false
+            }
+          ],
+          "remoteVideo": [],
+          "roomEvents": [
+            "connected",
+            "disconnected:1"
+          ],
+          "connected": true,
+          "roomName": "conf_group_9000013_1798429881449814703",
+          "localIdentity": "11679",
+          "publishedTracks": {
+            "audio": true,
+            "video": false
+          },
+          "timeline": [
+            "participantConnected:11678",
+            "trackSubscribed:11678:audio"
+          ],
+          "ready": true,
+          "readyPeers": 1,
+          "readyAt": 1798429882411,
+          "peersAtFinish": 1,
+          "remoteParticipants": [
+            {
+              "identity": "11678",
+              "name": "lt_media_555",
+              "tracks": [
+                {
+                  "kind": "audio",
+                  "sid": "TR_AMXBGC9S7sS5xR",
+                  "subscribed": true,
+                  "muted": false
+                }
+              ]
+            }
+          ],
+          "stats": {
+            "in": {
+              "audio": {
+                "bytesReceived": 35948,
+                "packetsReceived": 204,
+                "packetsLost": 0,
+                "framesDecoded": 0,
+                "tracks": 1
+              }
+            },
+            "out": {
+              "audio": {
+                "bytesSent": 35751,
+                "packetsSent": 211,
+                "framesEncoded": 0,
+                "tracks": 1
+              }
+            }
+          },
+          "ok": true,
+          "username": "lt_media_556"
+        }
+      ],
+      "consoleErrors": [],
+      "livekitAfterEnd": {
+        "rooms": [
+          {
+            "sid": "RM_LrNqt6PsUqxL",
+            "name": "conf_group_9000013_1798429881449814703"
+          }
+        ],
+        "participants": {
+          "status": 401,
+          "json": {
+            "code": "unauthenticated",
+            "msg": "permissions denied"
+          }
+        }
+      },
+      "ok": true
+    }
+  },
+  "endedAt": 1798429887540
+}

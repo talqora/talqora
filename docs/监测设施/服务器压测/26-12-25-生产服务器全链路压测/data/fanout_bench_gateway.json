@@ -1,0 +1,30 @@
+{
+  "label": "fanout_bench_gateway",
+  "mode": "gateway",
+  "params": {
+    "MEMBERS": 50,
+    "ROUNDS": 10,
+    "GROUP_ID": "9000002",
+    "conversationId": "group_9000002"
+  },
+  "connected": 50,
+  "roundsSent": 10,
+  "roundsDelivered": 10,
+  "fanoutSpanMs": {
+    "p50": 7,
+    "p95": 9,
+    "p99": 9,
+    "min": 6,
+    "max": 9,
+    "n": 10
+  },
+  "fanoutE2EMs": {
+    "p50": 45,
+    "p95": 48,
+    "p99": 48,
+    "min": 43,
+    "max": 48,
+    "n": 10
+  },
+  "endedAt": 1798203065756
+}

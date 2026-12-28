@@ -1,0 +1,61 @@
+{
+  "our_chat": {
+    "users": 5,
+    "messages": 38,
+    "message_outbox": 0,
+    "conversations": 7,
+    "user_conversations": 12,
+    "user_groups": 3,
+    "group_members": 6,
+    "friendships": 8
+  },
+  "agent_server": {
+    "users": 1,
+    "knowledge_bases": 0,
+    "agents": 0,
+    "message_events": 0
+  },
+  "redis": {
+    "dbsize": 20,
+    "presence_keys": 0
+  },
+  "livekit": {
+    "rooms": [],
+    "metrics_endpoint": "not_exposed (6789 not listening, 7880/metrics 404)",
+    "prometheus_jobs": [
+      "our-chat-biz",
+      "our-chat-gateway",
+      "agent-rag-http",
+      "tempo",
+      "loki",
+      "otel-collector",
+      "alertmanager"
+    ]
+  },
+  "config": {
+    "OTEL_SDK_DISABLED": "false",
+    "OTEL_TRACE_SAMPLE_RATIO": "1.0",
+    "env_restored_identical_to_backup": true
+  },
+  "cleanup": {
+    "synthetic_users": 1000,
+    "synthetic_groups": 7,
+    "messages": 218,
+    "message_outbox": 218,
+    "conversations": 1007,
+    "group_members": 800,
+    "friendships": 2000,
+    "agent_message_events": 218,
+    "redis_synthetic_keys_deleted": 1508,
+    "redis_keys_kept": 20,
+    "livekit_rooms_after_delete": 0,
+    "tokens_file_deleted": true
+  },
+  "baseline_before": {
+    "our_chat": "5|38|0|7|12|3|6|8",
+    "agent": "1|0|0",
+    "redis_dbsize": 20,
+    "presence": 0,
+    "livekit_rooms": 0
+  }
+}

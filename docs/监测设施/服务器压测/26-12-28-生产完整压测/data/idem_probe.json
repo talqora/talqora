@@ -1,0 +1,18 @@
+{
+  "conversationId": "single_10618_10619",
+  "clientMsgId": "idem-ff749f15-74b0-4ef5-a7f4-67ec2421bb5d",
+  "acks": [
+    {
+      "clientMsgId": "idem-ff749f15-74b0-4ef5-a7f4-67ec2421bb5d",
+      "seq": 11647,
+      "serverMsgId": 678315
+    },
+    {
+      "clientMsgId": "idem-ff749f15-74b0-4ef5-a7f4-67ec2421bb5d",
+      "seq": 11647,
+      "serverMsgId": 678315
+    }
+  ],
+  "sameSeq": true,
+  "sameServerMsgId": true
+}

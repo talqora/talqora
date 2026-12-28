@@ -1,0 +1,571 @@
+{
+  "label": "media_group_fanout_bench",
+  "scenariosRequested": [
+    "large_online",
+    "online_offline",
+    "multi_group",
+    "mention_multidevice"
+  ],
+  "params": {
+    "BASE": "https://tujiang.tech",
+    "GW": "wss://tujiang.tech/ws",
+    "SCENARIOS": [
+      "large_online",
+      "online_offline",
+      "multi_group",
+      "mention_multidevice"
+    ],
+    "LARGE_ROUNDS": 10,
+    "LARGE_INTERVAL": 1200,
+    "OFFLINE_ROUNDS": 10,
+    "OFFLINE_INTERVAL": 800,
+    "MULTI_ROUNDS": 5,
+    "MULTI_INTERVAL": 500
+  },
+  "startedAt": 1798429572157,
+  "scenarios": {
+    "large_online": {
+      "name": "large_online",
+      "groupId": 9000011,
+      "online": 500,
+      "offline": 0,
+      "rounds": [
+        {
+          "cid": "gf-big-1798429572763-0",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 19,
+          "e2eMs": 60,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-1",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 12,
+          "e2eMs": 53,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-2",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 17,
+          "e2eMs": 57,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-3",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 14,
+          "e2eMs": 53,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-4",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 16,
+          "e2eMs": 55,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-5",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 17,
+          "e2eMs": 56,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-6",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 12,
+          "e2eMs": 52,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-7",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 24,
+          "e2eMs": 63,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-8",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 16,
+          "e2eMs": 55,
+          "ackMs": null
+        },
+        {
+          "cid": "gf-big-1798429572763-9",
+          "expected": 500,
+          "got": 500,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 22,
+          "e2eMs": 60,
+          "ackMs": null
+        }
+      ],
+      "intervalMs": 1200,
+      "startedAt": 1798429572763,
+      "errors": {},
+      "connected": 500,
+      "endedAt": 1798429591246,
+      "connectTimeMs": {
+        "count": 500,
+        "p50": 467,
+        "p95": 615,
+        "p99": 706,
+        "min": 207,
+        "max": 738
+      },
+      "senderReceivedOwn": true,
+      "deliveredRounds": 10,
+      "missingTotal": 0,
+      "duplicates": 0,
+      "fanoutSpanMs": {
+        "count": 10,
+        "p50": 16,
+        "p95": 24,
+        "p99": 24,
+        "min": 12,
+        "max": 24
+      },
+      "fanoutE2EMs": {
+        "count": 10,
+        "p50": 55,
+        "p95": 63,
+        "p99": 63,
+        "min": 52,
+        "max": 63
+      },
+      "ackMs": {
+        "count": 10,
+        "p50": 53,
+        "p95": 58,
+        "p99": 58,
+        "min": 48,
+        "max": 58
+      },
+      "frames": {
+        "receiveMessage": 5000,
+        "mention": 0,
+        "other": 10
+      }
+    },
+    "online_offline": {
+      "name": "online_offline",
+      "groupId": 9000011,
+      "online": 100,
+      "offline": 400,
+      "rounds": [
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 5,
+          "e2eMs": 44
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 8,
+          "e2eMs": 45
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 6,
+          "e2eMs": 43
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 7,
+          "e2eMs": 44
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 8,
+          "e2eMs": 56
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 8,
+          "e2eMs": 43
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 6,
+          "e2eMs": 45
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 15,
+          "e2eMs": 52
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 8,
+          "e2eMs": 45
+        },
+        {
+          "expected": 100,
+          "got": 100,
+          "missing": 0,
+          "duplicates": 0,
+          "senderReceived": true,
+          "spanMs": 9,
+          "e2eMs": 46
+        }
+      ],
+      "intervalMs": 800,
+      "startedAt": 1798429608868,
+      "errors": {},
+      "connected": 100,
+      "endedAt": 1798429620137,
+      "connectTimeMs": {
+        "count": 100,
+        "p50": 435,
+        "p95": 720,
+        "p99": 770,
+        "min": 212,
+        "max": 821
+      },
+      "deliveredRounds": 10,
+      "missingTotal": 0,
+      "duplicates": 0,
+      "fanoutSpanMs": {
+        "count": 10,
+        "p50": 8,
+        "p95": 15,
+        "p99": 15,
+        "min": 5,
+        "max": 15
+      },
+      "fanoutE2EMs": {
+        "count": 10,
+        "p50": 45,
+        "p95": 56,
+        "p99": 56,
+        "min": 43,
+        "max": 56
+      },
+      "ackMs": {
+        "count": 10,
+        "p50": 42,
+        "p95": 54,
+        "p99": 54,
+        "min": 40,
+        "max": 54
+      },
+      "frames": {
+        "receiveMessage": 1000,
+        "other": 10
+      },
+      "offlineRest": {
+        "status": 200,
+        "count": 10,
+        "totalReturned": 50,
+        "hasAll": true,
+        "ms": 150
+      },
+      "outOfOnlineDelivery": false
+    },
+    "multi_group": {
+      "name": "multi_group",
+      "groups": [
+        {
+          "gid": 9000012,
+          "emitted": 5,
+          "delivered": 5
+        },
+        {
+          "gid": 9000013,
+          "emitted": 5,
+          "delivered": 5
+        },
+        {
+          "gid": 9000014,
+          "emitted": 5,
+          "delivered": 5
+        },
+        {
+          "gid": 9000015,
+          "emitted": 5,
+          "delivered": 5
+        },
+        {
+          "gid": 9000016,
+          "emitted": 5,
+          "delivered": 5
+        },
+        {
+          "gid": 9000017,
+          "emitted": 5,
+          "delivered": 5
+        }
+      ],
+      "membersPerGroup": 50,
+      "totalOnline": 300,
+      "rounds": 5,
+      "intervalMs": 500,
+      "startedAt": 1798429637751,
+      "errors": {},
+      "connected": 300,
+      "endedAt": 1798429645669,
+      "connectTimeMs": {
+        "count": 300,
+        "p50": 526,
+        "p95": 723,
+        "p99": 789,
+        "min": 221,
+        "max": 895
+      },
+      "deliveredMessages": 30,
+      "expectedMessages": 30,
+      "expectedDeliveries": 1500,
+      "gotDeliveries": 1500,
+      "missingTotal": 0,
+      "duplicates": 0,
+      "frames": {
+        "receiveMessage": 1500,
+        "crossGroup": 0,
+        "other": 30
+      },
+      "ackFail": 0,
+      "fanoutSpanMs": {
+        "count": 30,
+        "p50": 8,
+        "p95": 15,
+        "p99": 17,
+        "min": 5,
+        "max": 17
+      },
+      "fanoutE2EMs": {
+        "count": 30,
+        "p50": 50,
+        "p95": 71,
+        "p99": 72,
+        "min": 41,
+        "max": 72
+      }
+    },
+    "mention_multidevice": {
+      "name": "mention_multidevice",
+      "groupId": 9000011,
+      "onlineUsers": 20,
+      "onlineConnections": 21,
+      "mentioned": [
+        11143,
+        11141,
+        11123
+      ],
+      "mentionedIdx": [
+        20,
+        18,
+        0
+      ],
+      "offlineUser": 20,
+      "startedAt": 1798429663281,
+      "errors": {},
+      "connected": 21,
+      "endedAt": 1798429666259,
+      "connectTimeMs": {
+        "count": 21,
+        "p50": 251,
+        "p95": 276,
+        "p99": 281,
+        "min": 189,
+        "max": 281
+      },
+      "ackSeq": 65,
+      "serverMsgId": 678495,
+      "ackMs": 1494,
+      "receiveMessage": {
+        "frames": 21,
+        "distinctUsers": 20,
+        "distinctConns": 21,
+        "user0DevicesReceived": [
+          "u0",
+          "u0-b"
+        ],
+        "allOnlineUsersReceived": true,
+        "deliverE2EMs": 44
+      },
+      "mentionFrames": {
+        "total": 3,
+        "seqMatched": 3,
+        "distinctUsers": [
+          0,
+          18
+        ],
+        "connKeys": [
+          "u0",
+          "u0-b",
+          "u18"
+        ],
+        "user0DevicesMentioned": [
+          "u0",
+          "u0-b"
+        ],
+        "offline20GotMention": false,
+        "nonMentioned2GotMention": false
+      },
+      "offlineRestMessages": {
+        "status": 200,
+        "count": 1,
+        "hasContent": true
+      },
+      "offlineMentionsApi": {
+        "status": 200,
+        "data": [
+          {
+            "conversationId": "group_9000011",
+            "mentionSeq": 65,
+            "lastReadSeq": 0
+          }
+        ]
+      },
+      "frames": {
+        "receiveMessage": 21,
+        "mention": 3,
+        "other": 1
+      },
+      "ok": true
+    }
+  },
+  "promDeltas": {
+    "large_online": {
+      "sum(server_message_in_total)": 10,
+      "sum(server_message_out_total{result=\"ok\"})": 10,
+      "sum(server_broadcast_recipients_count)": 0,
+      "sum(server_broadcast_recipients_sum)": 0,
+      "sum(server_downlink_direct_total)": 5000,
+      "sum(server_downlink_fallback_total)": 0,
+      "sum(server_downlink_miss_total)": 0,
+      "sum(server_downlink_miss_failed_total)": 0,
+      "sum(server_downlink_miss_unknown_total)": 0,
+      "sum(gateway_uplink_total{result=\"ok\"})": 10,
+      "sum(gateway_downlink_total{result=\"delivered\"})": 5000,
+      "sum(gateway_downlink_total{result=\"dropped\"})": 0,
+      "sum(gateway_downlink_total{result=\"evicted\"})": null,
+      "sum(gateway_evicted_total)": 0
+    },
+    "online_offline": {
+      "sum(server_message_in_total)": 10,
+      "sum(server_message_out_total{result=\"ok\"})": 10,
+      "sum(server_broadcast_recipients_count)": 0,
+      "sum(server_broadcast_recipients_sum)": 0,
+      "sum(server_downlink_direct_total)": 1000,
+      "sum(server_downlink_fallback_total)": 0,
+      "sum(server_downlink_miss_total)": 0,
+      "sum(server_downlink_miss_failed_total)": 0,
+      "sum(server_downlink_miss_unknown_total)": 0,
+      "sum(gateway_uplink_total{result=\"ok\"})": 10,
+      "sum(gateway_downlink_total{result=\"delivered\"})": 1000,
+      "sum(gateway_downlink_total{result=\"dropped\"})": 0,
+      "sum(gateway_downlink_total{result=\"evicted\"})": null,
+      "sum(gateway_evicted_total)": 0
+    },
+    "multi_group": {
+      "sum(server_message_in_total)": 30,
+      "sum(server_message_out_total{result=\"ok\"})": 30,
+      "sum(server_broadcast_recipients_count)": 0,
+      "sum(server_broadcast_recipients_sum)": 0,
+      "sum(server_downlink_direct_total)": 1500,
+      "sum(server_downlink_fallback_total)": 0,
+      "sum(server_downlink_miss_total)": 0,
+      "sum(server_downlink_miss_failed_total)": 0,
+      "sum(server_downlink_miss_unknown_total)": 0,
+      "sum(gateway_uplink_total{result=\"ok\"})": 30,
+      "sum(gateway_downlink_total{result=\"delivered\"})": 1500,
+      "sum(gateway_downlink_total{result=\"dropped\"})": 0,
+      "sum(gateway_downlink_total{result=\"evicted\"})": null,
+      "sum(gateway_evicted_total)": 0
+    },
+    "mention_multidevice": {
+      "sum(server_message_in_total)": 1,
+      "sum(server_message_out_total{result=\"ok\"})": 1,
+      "sum(server_broadcast_recipients_count)": 0,
+      "sum(server_broadcast_recipients_sum)": 0,
+      "sum(server_downlink_direct_total)": 22,
+      "sum(server_downlink_fallback_total)": 0,
+      "sum(server_downlink_miss_total)": 0,
+      "sum(server_downlink_miss_failed_total)": 0,
+      "sum(server_downlink_miss_unknown_total)": 0,
+      "sum(gateway_uplink_total{result=\"ok\"})": 1,
+      "sum(gateway_downlink_total{result=\"delivered\"})": 24,
+      "sum(gateway_downlink_total{result=\"dropped\"})": 0,
+      "sum(gateway_downlink_total{result=\"evicted\"})": null,
+      "sum(gateway_evicted_total)": 0
+    }
+  },
+  "endedAt": 1798429683318
+}

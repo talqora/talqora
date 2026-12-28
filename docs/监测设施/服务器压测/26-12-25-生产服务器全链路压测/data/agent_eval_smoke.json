@@ -1,0 +1,24 @@
+{
+  "loginStatus": 200,
+  "hasToken": true,
+  "endpoints": {
+    "datasets": {
+      "status": 200,
+      "ms": 2586,
+      "count": 8,
+      "sample": "[{\"id\":7,\"slug\":\"user-agent-quality-v1\",\"name\":\"用户自建 Agent 通用质量基准 v1\",\"description\":\"覆盖检索、依据性/抗误导、未知拒答、指令遵循、多轮追问、安全注入六类场景的 30 例基准;内置固定知识沙盒,可一键复现,用于效果基线与回归对比.\",\"version\":\"1.0\",\"schemaVersion\":\"1.0\",\"status\":\"regression\",\"language\":\"zh-CN\",\"license\":\"internal-use\",\"task\":\"rag\",\"primaryMetric\":null,\"is"
+    },
+    "agents": {
+      "status": 200,
+      "ms": 45,
+      "count": 0,
+      "sample": "[]"
+    },
+    "runs": {
+      "status": 200,
+      "ms": 42,
+      "count": 0,
+      "sample": "[]"
+    }
+  }
+}

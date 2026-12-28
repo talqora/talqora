@@ -6,6 +6,8 @@
 >
 > **V4.0（2026-12-11）**：接入 OTel Trace / Tempo / Loki / exemplar，用 trace 做业务链路分段归因。
 > **V4.1（2026-12-11，重要修正）**：**Trace 是诊断工具，不是被测对象**。报告的主结论必须是“业务链路哪一段慢、为什么慢、哪个场景先饱和”，而不是“trace 数量、span 数量、trace 完整率”。完整率/错误率只作为数据质量门禁；不达标时先修观测数据，不能用它代替业务结论。
+> **V4.2（2026-12-28，实战增补）**：补充**音视频（1v1 P2P/TURN + 群会议 LiveKit SFU）与群扇出/@提及/多设备**场景；新增**生产 10Mbps 出网带宽拐点**、**trace-on 开销可超 A/A 底噪**、**outbox→agent 事件推送 ≤50 events/s 积压**实测约束；要求每轮同时核对**指标缺口**（LiveKit/Coturn metrics、会议/通话时延、WS 群发 broadcast_recipients、outbox 积压）并在报告披露。详见文末「V4.2 实战增补」。
+> **V4.3（2026-12-28，分级加压强制修正）**：**单点测试不再算“压测”**；每个容量场景必须做分级阶梯（≥4 档，含 Knee 后至少 1 档 Cliff）并给出 Knee/Cliff/第一瓶颈；未找到拐点必须显式标注“压力不足/受测试端限制，不宣称容量上限”。服务器压测统一归档 `docs/监测设施/服务器压测/`，准入与目录规范见 `服务器压测/README.md`；26-12-28 新增群扇出（Knee 4→6 msg/s、Cliff 8 msg/s）与会议控制面（Knee 6→12 房、Cliff 48–60 房）分级拐点，通话控制面/LiveKit 媒体未到服务器拐点需如实标注。详见文末「V4.3」。
 
 ## 修订记录（V4 相对 V3）
 
@@ -36,6 +38,7 @@
 7. **证据可追溯**：每个结论锚定 `data/*.json`、Prometheus 查询值、Tempo trace ID 或源码 `file:line`；禁止脑补。
 8. **观测栈不能污染结论**：Collector/Tempo/Loki 的 CPU、内存、磁盘、队列与业务进程同机竞争；必须记录并说明。
 9. **报告深色模式**：沿用 V3 的 `color-scheme`/`prefers-color-scheme`/SVG 颜色要求；Grafana 必须是真实页面截图，不能拿 Prometheus 快照代替。
+10. **分级加压铁律（V4.3 新增）**：任何标为“压测/容量”的结论必须来自分级阶梯并给出 Knee/Cliff；单点功能/连通性只叫“验证”，不得写“压测通过/达标/容量上限”。每场景至少 4 档、Knee 后至少再压 1 档（安全允许）或达到安全边界后如实写“未找到拐点”；禁止用“资源不高/全部通过”替代拐点分析。长测 >60s 必须发应用层 heartbeat 续 presence；通话测试测前清合成用户 24h 设备集；1s cgroup+eth 采样；报告第一屏必放分级总表（细则见 `服务器压测/README.md` 与 `监测指标/测试场景与检查点规范.md §1.1`）。
 
 ---
 
@@ -360,6 +363,8 @@ docs/监测设施/测试报告/<日期>-trace压测/
 4. **trace 完整性样本量**：完整率用 300 条 trace 可给粗估；如果要报 p99 阶段耗时，至少 1000 条；不足时只报 p50/p95。
 5. **trace 采样与容量分离**：容量轮 trace-off；trace 轮 full；不要把两件事混成一张表。
 6. **观测栈容量**：记录 Collector accepted/sent/failed/dropped、Tempo/Loki 磁盘与 readiness；观测栈饱和时，业务数字作废。
+7. **分级阶梯与拐点（V4.3）**：容量场景必须按 ≥4 档递增压力（1.5–2×）逐级加压，每档记录目标/实际压力、成功率/错误分类、missing/dup、p50/p95/p99、1s 粒度宿主机 eth tx/rx 与容器 CPU/RSS、账本对账；找到 Knee 后至少再压 1 档确认 Cliff；若到安全边界仍无 Knee，必须写“未找到拐点/压力不足或受测试端限制”，不得宣称容量上限。
+8. **测试数据/存活有效性**：长测（>60s）发应用心跳续 presence；通话测前清合成用户设备集与 inbox/dseq；高并发建连后等服务端 presence 注册完成；Prom 15s gauge 用 hold/settle ≥16s；1v1 `dropped/miss` 中 ICE 的 `ExceptDeviceID` 属设计内排除需单列说明。
 
 ---
 
@@ -410,7 +415,9 @@ docs/监测设施/测试报告/<日期>-trace压测/
 - [ ] 容量轮未使用 full trace；S8 为 trace-off；
 - [ ] 原始 `_rN.json`、trace JSON、截图、`grafana_index.md` 齐全；
 - [ ] 报告有 **业务链路 trace 归因专章**（top 段、slow/fast、排队 vs 执行），不是只列 trace 数量；
-- [ ] 测试后清理合成用户/presence/临时 key，磁盘余量恢复。
+- [ ] 测试后清理合成用户/presence/临时 key，磁盘余量恢复；
+- [ ] **分级阶梯已执行**：每容量场景 ≥4 档，报告第一屏有分级总表与 Knee/Cliff/第一瓶颈/未找到拐点的边界原因；单点仅标“验证”；
+- [ ] 长测客户端心跳、通话设备集清理、1s 资源/带宽采样、Prom hold/settle、精确基线清理均已核对（V4.3）。
 
 ---
 
@@ -452,3 +459,58 @@ V4 不推翻 V3 的容量方法与历史数据；V4 在其上增加 trace 证据
 - 哪些数字来自 trace-full 验证；
 - trace 开销是否超过 A/A 底噪；
 - 观测栈是否影响了业务数字。
+
+---
+
+## 十二、V4.2 实战增补（2026-12-28）
+
+### 12.1 新增必跑场景（详见 `监测指标/测试场景与检查点规范.md`）
+
+1. **METHOD 方法门禁**：A/A 两轮（p99 差异≤10%）；trace-off/on 开销 A/B（超噪声需披露，容量只取 trace-off）；trace fast/slow self-time 归因（样本≥300、完整率≥99%）；观测/资源/暴露面/标签基数基线。
+2. **音视频 CALL**：① 1v1 信令矩阵（正常 video/voice、reject、busy、rejoin grace+relay 标记、ring timeout 30s→`call:missed`、未授权 401、TURN 凭据、REST active/missed）；② 并发通话负载（hold≥16s 对齐 Prom 15s，`active_calls` 峰值/归零与事件增量对账）；③ 真实 WebRTC 媒体（normal + relay-only，两端 candidateType/bytes/framesDecoded>0）；④ 多人会议控制面（视频 16/语音 30 硬限、17/31 拒绝、离会释放、并发 start 仅 1 房、非成员/非 host 拒绝、会议↔通话互斥、token 15min/grants、Redis `conf:*` 清理）；⑤ LiveKit 真实 SFU 媒体（至少视频 3 人/语音 2 人验证 publish/subscribe、remote=N-1、bytes/frames>0、`ListRooms` 对账）。
+3. **群扇出 GROUP-01/02/03**：产品上限 500 人（文档旧 1k/10k 超出产品边界，不再作为当前 API 场景）；500 全在线、100 在线+400 离线、多群并发 6×50；@提及（`mentions` 用**用户 ID 数组**，验证在线/离线/双设备、`mention_seq`、`/user/mentions`、`/user/messages`）；群规模 501 拒绝。
+4. **AGENT-01 / 网络带宽**：观察 `message_outbox` 未发布/oldest、`rag.message_events`、`server_agent_events_*`；每轮采集容器 cgroup CPU/RSS 与宿主机 eth tx/rx，建立“消息率→Mbps→第一失效环节”模型。
+
+### 12.2 26-12-28 生产实测结论（写入后续报告必须引用/对齐）
+
+- **Trace 数据质量**：5 组样本 123/694/696/357/969 条，complete_rate=1.0、error_rate=0、missing={}；Collector refused/failed=0、queue=0；日志 trace_id（连接日志/业务错误日志）与 exemplar 已验证；Tempo 停机业务 0 错误。
+- **Trace 开销修正**：S1 A/A 底噪 6.9/4.8/8.5%；trace-on 相对 off：p50 +6.7%（噪声内）、**p95 +60.6%、p99 +115.8%（超噪声）**；biz CPU +37%、gateway +62%、Collector 0.003→0.090 核、RSS 196→418MB。**不能默认“trace 开销在噪声内”**，必须实测并披露。
+- **容量第一瓶颈可能是出网带宽**：生产 4C/7.5G 实测每消息约 1.2KB 出向；500 msg/s≈4.7–5.1Mbps、1000 msg/s≈9.8Mbps、1100 msg/s≈10.4Mbps 时 p95 4.3s/超时重试（应用/DB 指标仍快）；3000 msg/s 才叠加 DB 池 p99 2.45s。压测必须同时看宿主机 eth0 tx/rx，不能只看 biz/gateway CPU。
+- **outbox→agent 吞吐**：pusher 2s×100 条顺序 HTTP（理论 ≤50 events/s）；高载 617,107 条 outbox 中 489,933（79.4%）未发布；不阻塞 WS ack 但需列为架构瓶颈并建议批量化/并发化/自适应 interval，新增积压指标。
+- **媒体实测**：1v1 100 通并发信令 100/100、active_calls 0→100→0、事件 start/accept/end=100、ice=200；真实 P2P normal 与 TURN relay-only（两端 relay/UDP、RTT≈0.069s、音视频 bytes/frames>0）通过；会议视频16/语音30 容量与并发 start 竞争通过；6×16=96 人并发入会 0 错误（join p95 1.53s，受 O(N²) peer-joined/room-state 广播影响）；LiveKit 3 人视频各端 remote=2、视频帧 42+。
+- **指标缺口必须披露**：LiveKit `--prometheus-port` 未启用/Prom 无 livekit+coturn job；会议无 active rooms/participants/时延指标；1v1 无信令时延/接通率；`server_broadcast_recipients` WS 路径实测 0（仅 HTTP push.go 埋点）；LiveKit `ListParticipants` 当前 grant 401；生产 pprof 默认关闭未抓取。缺口不得当正常或通过证据。
+- **清理口径**：合成用户/群/会话/消息/outbox、agent `message_events`、Redis 合成键（保留真实基线键）、LiveKit rooms、`/tmp` token 文件逐项清理；生产 `.env` 备份逐字节 diff 后删除，基线行数/键数/health 复验。
+
+### 12.3 报告新增必填项
+
+- 轨道声明（trace-off/on）、A/A 底噪数值、trace 开销 A/B 数值与是否超噪声；
+- 媒体/群扇出/outbox 结果表：通话信令矩阵/并发 active_calls 与事件对账、真实媒体 candidateType/bytes/frames、会议容量/并发 join p95、LiveKit remote 数/帧、群扇出 100% 收帧/离线补拉/@提及多设备、outbox 未发布/agent 事件；
+- 资源/带宽表（cgroup CPU/RSS、宿主机 tx/rx Mbps、每消息字节与带宽拐点）；
+- 指标缺口与建议（LiveKit/Coturn metrics、会议/通话指标、broadcast_recipients、outbox 积压、ListParticipants 权限等）；
+- 清理/恢复前后基线对照与限制（生产安全上限、未覆盖弱网/大房间/多副本/长稳/pprof）。
+
+---
+
+## 十三、V4.3 分级加压与拐点强制要求（2026-12-28，必须执行）
+
+> 背景：26-12-28 补充轮曾以单点（100 通/6×16/500 人×10 条/3 人视频）交付，被指出“不是压测/没分级/没到拐点/压力不够”。V4.3 起将“分级加压找到拐点”列为压测准入硬门槛。
+
+### 13.1 硬条款
+1. **命名与结论**：只有分级阶梯报告能叫“压测/容量结论”；单点必须叫“功能/连通性/单点边界验证”。报告第一屏必须是**分级阶梯总表**（档位、实际压力、成功/失败/missing/dup、p50/p95/p99、宿主机 eth tx 均值/1s p95/1s max、容器 CPU/RSS、第一瓶颈、判定），不得用“全部通过/达标”代替 Knee/Cliff。
+2. **档位与时长**：每场景至少 4 档（低载 + ≥3 递增，1.5–2×），每档 ≥20–30s（gauge 场景 hold≥16s、结束后 `PROM_SETTLE_MS≥16s`）；找到 Knee 后至少再压 1 档确认 Cliff（风险可控时）或到安全边界停止并明确写“未找到拐点，压力不足/受测试端限制，不宣称容量上限”。
+3. **Knee/Cliff 判据（满足任一，报告写触发项）**：
+   - Knee：错误率 >0.1% / missing/dup / 超时重试；p95 > 基线 2× 或 >1s；p99 > 基线 3×；投入↑而有效吞吐不再增；第一瓶颈资源进入排队区（eth tx 达拐点/单核 CPU≥70%/DB pool acquire 明显抬升）。
+   - Cliff：错误率 >5% 或超时/拒绝 >10%；p95 > 基线 5× 或 >5s；OOM/不可用/大量 evicted/timeout；对账不闭合。
+4. **采样与数据有效性**：
+   - 宿主机 `/proc/stat`+`/proc/net/dev` 与容器 cgroup **1s 采样**，按每档起止时间对齐；
+   - 长测 >60s 必须发 `heartbeat` 续 presence（20–25s；仅 pong 不续）；通话测前清合成用户 `gw:devices/gw:inbox/gw:dseq/presence`（24h 旧设备会放大 fanout/fallback）；高并发建连后等 1.5s presence 注册；
+   - `call:ice` 的 `ExceptDeviceID` 造成网关 dropped/NACK 属设计内，报告要单列口径，避免误判为丢帧。
+5. **目录/归档规范**：服务器生产压测统一归档 `docs/监测设施/服务器压测/YYYY-MM-DD-<主题>/`，必含 主报告.md、环境说明.md、scripts/、data/、shots/；目录索引与准入细则见 [`../服务器压测/README.md`](../服务器压测/README.md)；本地 colima 优化专项仍留 `测试报告/`。
+6. **清理/恢复**：报告必须列清理前后 DB 表计数/max seq、agent events、Redis dbsize/前缀、LiveKit rooms、trace-on `.env` 校验、容器健康、采样器/隧道/temp 文件清理；容量轮必须 trace-off 后还原 trace-on。
+
+### 13.2 26-12-28 分级补测结论（写入后续报告需对齐）
+- **500 人大群扇出**（1→8 msg/s）：L1–L3 零错误（4 msg/s tx 8.3Mbps/e2e p95 61ms）；**Knee 4→6 msg/s**（6 msg/s 缺 1.76%、ack p95 1.34s、e2e p95 11.6s、tx 均值 14.2/峰值 20.2Mbps）；**Cliff 8 msg/s**（缺 24.3%、ack p95 6.68s）；biz/gateway ≤0.075 核、PG/Redis ≤0.023 核，第一瓶颈为出网队列；网关最终 delivered 210,000/210,000、evicted=0。
+- **会议控制面**（6→60 房×16）：6 房×16=96 人基线 0 错/join p95 1.57s；**Knee 6→12 房（192 人）**首次超时/roomsOk 11/12/join p95 4.14s；24 房 8.07s、36 房 17.6s；**Cliff 48–60 房**（51/236 错，60 房仅 49/60 started、559/960 入会）；CPU ≤0.025 核，瓶颈为 O(N²) 广播+突发出网（1s tx 峰值 20–33Mbps）。
+- **1v1 通话控制面**（100→750 对/1500 WS）：**未到服务器硬拐点**；start p95 52→72→104→204ms、end 50→75→104→298ms；500 对 2 个 `call:start` 超时、750 对信令全完成但 9 个 end 后 REST fetch 失败；CPU ≤0.026 核、evicted=0；报告须标注受 1500 WS/单测试端限制。
+- **LiveKit SFU 媒体**（1→8 房×3 视频，320×180@10fps/150kbps）：1–4 房（≤12 人）100% 通过（4 房 LiveKit 0.137 核/161MB、tx 3.5Mbps 均值/5.3Mbps 峰值）；6–8 房 roomsOk 5/6、4/8，页面 `readyStates=timeout/not_ready` 定位**本地 Chrome 压测端瓶颈**（服务端 CPU 均值 0.037 核、tx≤6.7Mbps）；**未找到 SFU 服务器拐点**，16 人满房视频（理论 38.4Mbps/房）需多测试端/升带宽补测。
+- 归档：`docs/监测设施/服务器压测/26-12-28-生产媒体与群扇出补充压测/`（`生产媒体与群扇出补充压测报告.md`、`环境说明.md`、`data/*graded*`、`scripts/*graded*`、`graded_host_1s.csv`、`graded_cgroup_1s.csv`）；环境清理精确回到基线（5 用户/38 消息/7 会话/0 outbox/3 群/6 成员/12 uconv/8 好友/maxseq15；agent 0；Redis dbsize20；LiveKit rooms=0；trace-on 已恢复）。

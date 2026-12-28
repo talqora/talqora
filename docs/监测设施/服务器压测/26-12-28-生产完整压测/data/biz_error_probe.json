@@ -1,0 +1,15 @@
+{
+  "traceparent": "00-2320f168db6a7859f0bb07d986651b54-5db6ea931e6c20de-01",
+  "traceId": "2320f168db6a7859f0bb07d986651b54",
+  "clientMsgId": "bizerr-1798423792638",
+  "frames": [
+    {
+      "data": {
+        "clientMsgId": "bizerr-1798423792638",
+        "message": "消息发送失败"
+      },
+      "type": "message.error"
+    }
+  ],
+  "outcome": "response"
+}

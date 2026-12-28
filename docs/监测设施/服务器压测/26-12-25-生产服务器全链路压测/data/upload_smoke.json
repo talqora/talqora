@@ -1,0 +1,11 @@
+{
+  "loginStatus": 200,
+  "status": 200,
+  "ms": 346,
+  "body": {
+    "data": {
+      "url": "https://talqora-biz-1374053421.cos.ap-nanjing.myqcloud.com/uploads/202612/b1e0c839-2acb-4403-9a19-0d18c6bd852e.png"
+    },
+    "success": true
+  }
+}

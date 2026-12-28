@@ -1,0 +1,215 @@
+{
+  "targets": [
+    [
+      "agent-rag-http",
+      "1"
+    ],
+    [
+      "alertmanager",
+      "1"
+    ],
+    [
+      "loki",
+      "1"
+    ],
+    [
+      "otel-collector",
+      "1"
+    ],
+    [
+      "our-chat-biz",
+      "1"
+    ],
+    [
+      "our-chat-gateway",
+      "1"
+    ],
+    [
+      "tempo",
+      "1"
+    ]
+  ],
+  "tempo_ready": [
+    200,
+    "ready"
+  ],
+  "loki_ready": [
+    200,
+    "ready"
+  ],
+  "prom_ready": [
+    200,
+    "Prometheus Server is Healthy."
+  ],
+  "trace_smoke": {
+    "tempo_traces_returned": 123,
+    "fetched": 123,
+    "trace_complete_rate": 1.0,
+    "trace_error_rate": 0.0,
+    "root_ms": {
+      "n": 123,
+      "p50": 8.264,
+      "p95": 23.251,
+      "p99": 27.684,
+      "min": 2.851,
+      "max": 28.882
+    },
+    "biz_uplink_ms": {
+      "n": 123,
+      "p50": 7.447,
+      "p95": 19.199,
+      "p99": 25.962,
+      "min": 2.513,
+      "max": 27.675
+    },
+    "root_minus_biz_ms": {
+      "n": 123,
+      "p50": 0.974,
+      "p95": 4.587,
+      "p99": 6.352,
+      "min": 0.108,
+      "max": 14.143
+    }
+  },
+  "collector_metrics": {
+    "sum(otelcol_receiver_accepted_spans)": "1853752",
+    "sum(otelcol_receiver_refused_spans)": "0",
+    "sum(otelcol_receiver_failed_spans)": "0",
+    "sum(otelcol_exporter_sent_spans)": "634042",
+    "sum(otelcol_exporter_send_failed_spans)": "absent",
+    "sum(otelcol_processor_dropped_spans)": "absent",
+    "sum(otelcol_processor_memory_limiter_accepted_spans)": "1853760",
+    "sum(otelcol_exporter_queue_size)": "0",
+    "sum(otelcol_processor_tail_sampling_global_count_traces_sampled)": "224511"
+  },
+  "exemplars": {
+    "server_message_duration_seconds_bucket": {
+      "count": 8,
+      "sample": [
+        {
+          "labels": {
+            "trace_id": "91dc710434f65ff4d6a9b826956683ec"
+          },
+          "value": "0.012087762",
+          "timestamp": 1798423729.095
+        },
+        {
+          "labels": {
+            "trace_id": "420721a0cad1328bfd5659742e3c1ef8"
+          },
+          "value": "0.02765594",
+          "timestamp": 1798423727.705
+        },
+        {
+          "labels": {
+            "trace_id": "f1eab0b72dc7ed705f6359d5339357a6"
+          },
+          "value": "0.061070472",
+          "timestamp": 1798423719.507
+        }
+      ]
+    },
+    "gateway_uplink_duration_seconds_bucket": {
+      "count": 5,
+      "sample": [
+        {
+          "labels": {
+            "trace_id": "91dc710434f65ff4d6a9b826956683ec"
+          },
+          "value": "0.012678095",
+          "timestamp": 1798423729.095
+        },
+        {
+          "labels": {
+            "trace_id": "e87e04b5e88607f496b61479229392d5"
+          },
+          "value": "0.028792049",
+          "timestamp": 1798423727.705
+        },
+        {
+          "labels": {
+            "trace_id": "f1eab0b72dc7ed705f6359d5339357a6"
+          },
+          "value": "0.061311635",
+          "timestamp": 1798423719.507
+        }
+      ]
+    },
+    "gateway_uplink_duration_seconds": {
+      "count": 0,
+      "sample": []
+    }
+  },
+  "public_exposure": {
+    "/metrics": {
+      "meta": "200|text/html",
+      "is_spa_html": true,
+      "len": 883
+    },
+    "/debug/pprof/": {
+      "meta": "200|text/html",
+      "is_spa_html": true,
+      "len": 883
+    },
+    "/debug/pprof/goroutine?debug=1": {
+      "meta": "200|text/html",
+      "is_spa_html": true,
+      "len": 883
+    },
+    "/agent/metrics": {
+      "meta": "404|text/html",
+      "is_spa_html": false,
+      "len": 146
+    }
+  },
+  "our-chat-biz_series": {
+    "count": 861,
+    "label_keys": [
+      "__name__",
+      "cmd",
+      "exported_replica",
+      "instance",
+      "job",
+      "le",
+      "method",
+      "model",
+      "name",
+      "operation",
+      "pool",
+      "quantile",
+      "rating",
+      "reason",
+      "replica",
+      "result",
+      "route",
+      "service",
+      "stack",
+      "state",
+      "status",
+      "version"
+    ],
+    "forbidden": []
+  },
+  "our-chat-gateway_series": {
+    "count": 132,
+    "label_keys": [
+      "__name__",
+      "instance",
+      "job",
+      "le",
+      "op",
+      "quantile",
+      "result",
+      "service",
+      "stack",
+      "state",
+      "version"
+    ],
+    "forbidden": []
+  },
+  "loki_labels": [
+    "deployment_environment",
+    "service_name",
+    "service_namespace"
+  ]
+}

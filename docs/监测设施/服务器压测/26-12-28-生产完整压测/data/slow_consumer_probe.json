@@ -1,0 +1,20 @@
+{
+  "label": "slow_consumer_probe",
+  "params": {
+    "N": 400,
+    "SIZE": 16384,
+    "INTERVAL_MS": 3,
+    "conversationId": "single_10618_10619"
+  },
+  "startedAt": 1798424931949,
+  "endedAt": 1798424939882,
+  "sent": 400,
+  "ackB": 64,
+  "errB": 0,
+  "receiverClosed": false,
+  "receiverReadyState": 1,
+  "evictedBefore": 117,
+  "evictedAfter": 117,
+  "evictedDelta": 0,
+  "gatewayConnections": 2
+}

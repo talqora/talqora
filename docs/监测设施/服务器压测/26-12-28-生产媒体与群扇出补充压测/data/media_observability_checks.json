@@ -1,0 +1,57 @@
+{
+  "livekit_http": {
+    "7880_root": "200 OK (容器网络 172.19.0.2:7880)",
+    "7880_metrics": "404 page not found",
+    "6789_metrics": "connection refused/not listening"
+  },
+  "prometheus_jobs": [
+    "our-chat-biz",
+    "our-chat-gateway",
+    "agent-rag-http",
+    "tempo",
+    "loki",
+    "otel-collector",
+    "alertmanager"
+  ],
+  "livekit_roomservice": {
+    "ListRooms": "200 {\"rooms\":[]}",
+    "ListParticipants": "401 {\"code\":\"unauthenticated\",\"msg\":\"permissions denied\"} (grants tested: roomAdmin+roomList+roomCreate+roomDelete, sub/name variants)"
+  },
+  "group_broadcast_recipients_ws_path": {
+    "delta_count": 0,
+    "delta_sum": 0,
+    "note": "仅 service/push.go HTTP 路径埋点，handleMessageSend WS 群发未 Observe"
+  },
+  "call_metrics": {
+    "events": [
+      "start",
+      "busy",
+      "accept",
+      "reject",
+      "end",
+      "rejoin",
+      "ice",
+      "conf_start",
+      "conf_join",
+      "conf_leave",
+      "conf_end"
+    ],
+    "active_calls_scope": "仅1v1，不含会议"
+  },
+  "outbox": {
+    "pusher_observed_design": "2s ticker × max 100 rows sequential HTTP ≈ ≤50 events/s",
+    "full_test_2026-12-28_unpublished_ratio": 0.794,
+    "this_round_messages": 218,
+    "this_round_unpublished_after_tests": 0,
+    "this_round_agent_message_events_cleaned": 218
+  },
+  "public_exposure": {
+    "/metrics": "SPA text/html (not metrics)",
+    "/debug/pprof/": "SPA text/html",
+    "/agent/metrics": "404"
+  },
+  "trace_config_restored": {
+    "OTEL_SDK_DISABLED": "false",
+    "OTEL_TRACE_SAMPLE_RATIO": "1.0"
+  }
+}

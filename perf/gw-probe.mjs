@@ -12,10 +12,11 @@ const HTTP = process.env.BASE || 'http://localhost:3007';
 const WS = process.env.GW || 'ws://localhost:8090/ws';
 // 探针自建账号(下面 reg 会先注册)的密码;可用 PROBE_PASSWORD 覆盖,避免与真实账号混淆。
 const PW = process.env.PROBE_PASSWORD || 'probe123456';
+const XFF = process.env.PROBE_XFF ? { 'X-Forwarded-For': process.env.PROBE_XFF } : {};
 
 async function reg(username, email) {
   const r = await fetch(`${HTTP}/api/register`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...XFF },
     body: JSON.stringify({ username, email, password: PW }),
   });
   return r.status; // 200 新建 / 409 已存在都可接受
@@ -23,7 +24,7 @@ async function reg(username, email) {
 
 async function login(username) {
   const r = await fetch(`${HTTP}/api/login`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...XFF },
     body: JSON.stringify({ username, password: PW }),
   });
   const j = await r.json();

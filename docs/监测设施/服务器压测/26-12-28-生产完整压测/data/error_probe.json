@@ -1,0 +1,16 @@
+{
+  "traceparent": "00-fc8a7075958a5959dd6171a4aaf92422-5a88d28b15c009de-01",
+  "traceId": "fc8a7075958a5959dd6171a4aaf92422",
+  "clientMsgId": "err-probe-1798423767029",
+  "frames": [
+    {
+      "data": {
+        "clientMsgId": "err-probe-1798423767029"
+      },
+      "message": "消息内容过长",
+      "type": "message.error"
+    }
+  ],
+  "outcome": "response",
+  "badAuth": 401
+}

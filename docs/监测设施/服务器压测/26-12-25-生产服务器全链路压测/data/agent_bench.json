@@ -1,0 +1,139 @@
+{
+  "base": "https://tujiang.tech/agent",
+  "startedAt": 1798203209184,
+  "smoke": {
+    "register": {
+      "status": 409,
+      "ms": 171
+    },
+    "login": {
+      "status": 200,
+      "ms": 100,
+      "gotToken": true,
+      "userId": 2
+    },
+    "listAgents": {
+      "status": 200,
+      "ms": 44,
+      "count": 0
+    },
+    "createKb": {
+      "status": 201,
+      "ms": 55,
+      "body": {
+        "success": true,
+        "data": {
+          "id": 1,
+          "name": "lt_kb_probe_1798203209499",
+          "description": "production load test probe",
+          "itemCount": 0,
+          "docCount": 0,
+          "chunkCount": 0,
+          "createdAt": "2026-12-25T12:53:29.538187Z",
+          "updatedAt": "2026-12-25T12:53:29.538187Z"
+        }
+      }
+    },
+    "createItem": {
+      "status": 201,
+      "ms": 913,
+      "body": {
+        "success": true,
+        "data": {
+          "id": 1,
+          "kbId": 1,
+          "title": "生产压测验证",
+          "content": "OurChat 生产环境全链路压测知识库写入验证：星标口令是 ALPHA-2612-OMEGA。",
+          "status": "ready",
+          "errorMsg": null,
+          "createdAt": "2026-12-25T12:53:29.589959Z",
+          "updatedAt": "2026-12-25T12:53:30.367005Z"
+        }
+      }
+    },
+    "itemReady": {
+      "ready": true,
+      "waitMs": 1545,
+      "status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "kbId": 1,
+              "title": "生产压测验证",
+              "content": "OurChat 生产环境全链路压测知识库写入验证：星标口令是 ALPHA-2612-OMEGA。",
+              "status": "ready",
+              "errorMsg": null,
+              "createdAt": "2026-12-25T12:53:29.589959Z",
+              "updatedAt": "2026-12-25T12:53:30.367005Z"
+            }
+          ],
+          "documents": []
+        }
+      }
+    },
+    "chat": {
+      "status": 200,
+      "ms": 1005,
+      "body": {
+        "success": true,
+        "data": {
+          "answer": "ALPHA-2612-OMEGA",
+          "citations": [
+            {
+              "kbId": 1,
+              "kbName": "lt_kb_probe_1798203209499",
+              "title": "生产压测验证",
+              "chunkId": 1,
+              "score": 0.5976923704147339,
+              "excerpt": "OurChat 生产环境全链路压测知识库写入验证：星标口令是 ALPHA-2612-OMEGA。"
+            }
+          ]
+        }
+      }
+    },
+    "deleteKb": {
+      "status": 204,
+      "ms": 303
+    }
+  },
+  "load": {
+    "health": {
+      "path": "/api/health",
+      "concurrency": 10,
+      "durationSec": 8,
+      "rps": 195.2,
+      "total": 1570,
+      "latencyMs": {
+        "p50": 40,
+        "p95": 113,
+        "p99": 215,
+        "min": 33,
+        "max": 308
+      },
+      "status": {
+        "200": 1570
+      }
+    },
+    "list_kb": {
+      "path": "/api/knowledge-bases",
+      "concurrency": 10,
+      "durationSec": 8,
+      "rps": 233,
+      "total": 1873,
+      "latencyMs": {
+        "p50": 39,
+        "p95": 45,
+        "p99": 154,
+        "min": 35,
+        "max": 287
+      },
+      "status": {
+        "200": 1873
+      }
+    }
+  },
+  "endedAt": 1798203229403
+}

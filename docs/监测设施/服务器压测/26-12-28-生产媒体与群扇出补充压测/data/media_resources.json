@@ -1,0 +1,346 @@
+{
+  "group:large_online": {
+    "duration_s": 18.5,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.009,
+        "peak_mb": 35.0
+      },
+      "our-chat-gateway": {
+        "cores": 0.021,
+        "peak_mb": 38.4
+      },
+      "our-chat-redis": {
+        "cores": 0.011,
+        "peak_mb": 9.5
+      },
+      "our-chat-postgres": {
+        "cores": 0.004,
+        "peak_mb": 1125.9
+      },
+      "our-chat-livekit": {
+        "cores": 0.001,
+        "peak_mb": 77.7
+      },
+      "our-chat-coturn": {
+        "cores": 0.0,
+        "peak_mb": 8.9
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.012,
+        "peak_mb": 246.3
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 15.9,
+      "host_tx_mbps": 1.87,
+      "host_rx_mbps": 0.63,
+      "duration_s": 18.1
+    }
+  },
+  "group:online_offline": {
+    "duration_s": 11.3,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.006,
+        "peak_mb": 33.9
+      },
+      "our-chat-gateway": {
+        "cores": 0.008,
+        "peak_mb": 39.2
+      },
+      "our-chat-redis": {
+        "cores": 0.007,
+        "peak_mb": 9.4
+      },
+      "our-chat-postgres": {
+        "cores": 0.005,
+        "peak_mb": 1124.3
+      },
+      "our-chat-livekit": {
+        "cores": 0.001,
+        "peak_mb": 77.7
+      },
+      "our-chat-coturn": {
+        "cores": 0.0,
+        "peak_mb": 8.9
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.012,
+        "peak_mb": 246.3
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 5.6,
+      "host_tx_mbps": 0.43,
+      "host_rx_mbps": 0.08,
+      "duration_s": 10.0
+    }
+  },
+  "group:multi_group": {
+    "duration_s": 7.9,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.011,
+        "peak_mb": 32.8
+      },
+      "our-chat-gateway": {
+        "cores": 0.024,
+        "peak_mb": 39.7
+      },
+      "our-chat-redis": {
+        "cores": 0.012,
+        "peak_mb": 9.5
+      },
+      "our-chat-postgres": {
+        "cores": 0.007,
+        "peak_mb": 1124.4
+      },
+      "our-chat-livekit": {
+        "cores": 0.001,
+        "peak_mb": 77.7
+      },
+      "our-chat-coturn": {
+        "cores": 0.0,
+        "peak_mb": 8.9
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.014,
+        "peak_mb": 246.2
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 26.6,
+      "host_tx_mbps": 2.06,
+      "host_rx_mbps": 1.25,
+      "duration_s": 8.0
+    }
+  },
+  "group:mention_multidevice": {
+    "duration_s": 3.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.002,
+        "peak_mb": 32.8
+      },
+      "our-chat-gateway": {
+        "cores": 0.013,
+        "peak_mb": 20.5
+      },
+      "our-chat-redis": {
+        "cores": 0.016,
+        "peak_mb": 9.2
+      },
+      "our-chat-postgres": {
+        "cores": 0.001,
+        "peak_mb": 1124.4
+      },
+      "our-chat-livekit": {
+        "cores": 0.001,
+        "peak_mb": 77.7
+      },
+      "our-chat-coturn": {
+        "cores": 0.0,
+        "peak_mb": 8.9
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.004,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.003,
+        "peak_mb": 246.3
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 7.1,
+      "host_tx_mbps": 0.1,
+      "host_rx_mbps": 0.04,
+      "duration_s": 2.0
+    }
+  },
+  "call_load_100": {
+    "duration_s": 40.0,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.007,
+        "peak_mb": 33.5
+      },
+      "our-chat-gateway": {
+        "cores": 0.007,
+        "peak_mb": 25.4
+      },
+      "our-chat-redis": {
+        "cores": 0.007,
+        "peak_mb": 9.9
+      },
+      "our-chat-postgres": {
+        "cores": 0.004,
+        "peak_mb": 1125.9
+      },
+      "our-chat-livekit": {
+        "cores": 0.001,
+        "peak_mb": 77.7
+      },
+      "our-chat-coturn": {
+        "cores": 0.0,
+        "peak_mb": 8.9
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.008,
+        "peak_mb": 246.3
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 13.4,
+      "host_tx_mbps": 0.23,
+      "host_rx_mbps": 0.14,
+      "duration_s": 40.1
+    }
+  },
+  "conf_load_6x16": {
+    "duration_s": 33.9,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.008,
+        "peak_mb": 38.3
+      },
+      "our-chat-gateway": {
+        "cores": 0.008,
+        "peak_mb": 20.7
+      },
+      "our-chat-redis": {
+        "cores": 0.009,
+        "peak_mb": 10.3
+      },
+      "our-chat-postgres": {
+        "cores": 0.005,
+        "peak_mb": 1128.3
+      },
+      "our-chat-livekit": {
+        "cores": 0.001,
+        "peak_mb": 104.3
+      },
+      "our-chat-coturn": {
+        "cores": 0.0,
+        "peak_mb": 9.1
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.003,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.008,
+        "peak_mb": 246.3
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 15.4,
+      "host_tx_mbps": 0.94,
+      "host_rx_mbps": 0.19,
+      "duration_s": 34.1
+    }
+  },
+  "p2p_media": {
+    "duration_s": 9.4,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.008,
+        "peak_mb": 37.7
+      },
+      "our-chat-gateway": {
+        "cores": 0.005,
+        "peak_mb": 19.5
+      },
+      "our-chat-redis": {
+        "cores": 0.008,
+        "peak_mb": 9.9
+      },
+      "our-chat-postgres": {
+        "cores": 0.004,
+        "peak_mb": 1126.3
+      },
+      "our-chat-livekit": {
+        "cores": 0.023,
+        "peak_mb": 101.2
+      },
+      "our-chat-coturn": {
+        "cores": 0.003,
+        "peak_mb": 9.2
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.011,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.012,
+        "peak_mb": 246.3
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 26.9,
+      "host_tx_mbps": 0.8,
+      "host_rx_mbps": 0.57,
+      "duration_s": 8.0
+    }
+  },
+  "livekit_media": {
+    "duration_s": 13.5,
+    "containers": {
+      "our-chat-biz": {
+        "cores": 0.004,
+        "peak_mb": 37.7
+      },
+      "our-chat-gateway": {
+        "cores": 0.005,
+        "peak_mb": 19.5
+      },
+      "our-chat-redis": {
+        "cores": 0.008,
+        "peak_mb": 9.8
+      },
+      "our-chat-postgres": {
+        "cores": 0.003,
+        "peak_mb": 1126.3
+      },
+      "our-chat-livekit": {
+        "cores": 0.027,
+        "peak_mb": 104.3
+      },
+      "our-chat-coturn": {
+        "cores": 0.002,
+        "peak_mb": 9.2
+      },
+      "oc-monitor-otel-collector": {
+        "cores": 0.009,
+        "peak_mb": 184.8
+      },
+      "agent-rag-http": {
+        "cores": 0.01,
+        "peak_mb": 246.3
+      }
+    },
+    "host": {
+      "host_cpu_busy_pct": 8.0,
+      "host_tx_mbps": 0.74,
+      "host_rx_mbps": 0.52,
+      "duration_s": 12.0
+    }
+  }
+}

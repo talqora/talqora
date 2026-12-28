@@ -92,6 +92,26 @@ biz/scripts/run-gw-special-go.sh        # S6 爬坡 / S7 惊群 / 群扇出 / HT
 biz/scripts/run-gw-retest.sh            # 单项重测
 ```
 
+## 媒体 / 群扇出补充脚本（2026-12-28 新增）
+
+| 工具 | 用途 | 用法 |
+|---|---|---|
+| `media-call-bench.mjs` | 1v1 通话信令矩阵（video/voice/reject/busy/rejoin/ring timeout/REST active/missed/TURN 凭据）+ 并发通话加载（hold≥16s 对齐生产 Prom 15s；校验 `server_active_calls`/事件增量） | `BENCH_TOKENS_FILE=/tmp/tokens.json BASE=https://host GW=wss://host/ws PROM=... MODE=all PAIRS=100 USER_OFFSET=800 HOLD_MS=16000 PROM_SETTLE_MS=16000 INCLUDE_TIMEOUT=1 node media-call-bench.mjs` |
+| `webrtc-p2p-e2e.mjs` | 真实 1v1 浏览器 WebRTC 媒体 E2E：normal（P2P/STUN）与 relay-only（TURN 中继），采集 candidate-pair/inbound-rtp bytes/frames/loss | `MODES=normal,relay CALL_TYPE=video HOLD_MS=3000 node webrtc-p2p-e2e.mjs`（需 local Chrome + Playwright） |
+| `media-conference-bench.mjs` | 会议控制面矩阵（token/容量 16/30/并发 start 竞争/互斥/主机结束）+ 多房间并发（默认 `ROOMS=6 PER_ROOM=16`），核对 `conf_*` 事件与 LiveKit ListRooms | `MODE=all ROOMS=6 PER_ROOM=16 HOLD_MS=1000 PROM_SETTLE_MS=16000 node media-conference-bench.mjs` |
+| `livekit-conference-e2e.mjs` | 生产 conf 信令取 token → Chrome(livekit-client UMD) 直连 LiveKit SFU 发布/订阅，验证 3 人视频/2 人语音、远端帧与 RTCStats、ListRooms 对账 | `MODES=video,voice VIDEO_PARTICIPANTS=3 VOICE_PARTICIPANTS=2 HOLD_MS=4000 node livekit-conference-e2e.mjs` |
+| `media-group-fanout-bench.mjs` | 群扇出扩展：500 人全在线、100 在线/400 离线（REST 补拉）、6 群×50 并发、@提及/离线/双设备/mention_seq；逐场景 Prom 窗口增量 | `SCENARIOS=large_online,online_offline,multi_group,mention_multidevice PROM_SETTLE_MS=16000 node media-group-fanout-bench.mjs` |
+| `media-group-fanout-graded.mjs` | 500 人满群扇出**分级加压**（1→8 msg/s；20s 应用心跳续 presence；逐档 delivered/missing/dup、ack/e2e 分位与 Prom 增量） | `RATES=1,2,4,6,8 DURATION_MS=20000 DRAIN_MS=8000 BENCH_TOKENS_FILE=/tmp/lt_grade_tokens.json OUT_SUBDIR=... node media-group-fanout-graded.mjs` |
+| `media-conference-graded.mjs` | 会议控制面**房间数分级**（6→60 房×16 人；每档独立建连、并发 start/join/end、错误分类与分位） | `ROOM_LEVELS=6,12,24,36,48,60 PER_ROOM=16 STEP_TIMEOUT=20000 BENCH_TOKENS_FILE=/tmp/lt_grade_tokens.json node media-conference-graded.mjs` |
+| `livekit-media-graded.mjs` | LiveKit 真实 SFU 媒体**多房分级**（1→8 房×3 人视频；Chrome 假媒体发布/订阅、RTCStats/远端帧；失败区分 SFU 与压测端） | `ROOM_LEVELS=1,2,4,6,8 VIDEO_PARTICIPANTS=3 HOLD_MS=5000 BENCH_TOKENS_FILE=/tmp/lt_grade_tokens.json node livekit-media-graded.mjs` |
+
+注意事项：
+- 生产需先预置合成用户/群/会话行（`conversations`+`user_conversations` 不能只写 `group_members`，否则会议成员校验/REST 授权会拒绝）；token 用生产 `JWT_SECRET` 本地预签放 `/tmp`，**测试后删除且不入库**。
+- 生产 Prometheus 抓取 15s，瞬时 gauge/短场景需 `HOLD_MS≥16000` + `PROM_SETTLE_MS≥16000`；容量数字在 trace-off 臂采集，测后恢复生产 trace-on `.env` 并 diff 校验。
+- **分级压测规范**：每个容量场景至少 4 档并找到 Knee/Cliff（或如实标注未找到拐点/受压测端限制）；长测 >60s 必须发应用心跳；通话测前清合成用户 24h 设备集；报告第一屏需有分级总表；详见 `docs/监测设施/服务器压测/README.md` 与 `测试场景与检查点规范.md §1.1`。
+- 媒体测试使用 Chrome `--use-fake-device-for-media-stream` + 320×180@10fps/150kbps 低码率；16 人视频满房间带宽（理论 38.4Mbps/房）远超生产单机 ~10–20Mbps 出网，需另做容量规划；多房分级 6–8 房失败已定位本地 Chrome 并发页面瓶颈，不代表 SFU 上限。
+- LiveKit 内置 metrics 当前生产未启用（6789 未监听），Prom 无 livekit/coturn job；详见 26-12-28 补充报告与监测文档的指标缺口表。
+
 ## 凭据
 
 `call-rejoin-probe.mjs` 等探针**不再内置账号口令**，改为从环境变量读取：

@@ -11,6 +11,7 @@
 // 用法:BASE=http://localhost:3007 GW=ws://localhost:8090/ws CONNS=100 RATE=5 DURATION=20 RAMP=25 node harness-gw.mjs
 import WebSocket from 'ws';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { loadCachedBenchUsers } from './bench-token-cache.mjs';
 
 // 客户端 W3C traceparent：让 gateway 把 message.send 接进同一条 trace。
 function makeTraceparent() {
@@ -63,10 +64,17 @@ let retriesSent = 0;        // 超时重发的帧数
 let reconnectEvents = 0;    // 触发的重连次数(含失败)
 
 // ---------------- HTTP 小工具(契约见 perf/README.md「已知限制」) ----------------
-async function httpPost(path, body) {
+function benchXffHeaders(i) {
+  const base = process.env.BENCH_XFF_THIRD;
+  if (base === undefined || base === '') return {};
+  const third = Number(base) + Math.floor(i / 250);
+  return { 'X-Forwarded-For': `198.18.${third}.${(i % 250) + 1}` };
+}
+
+async function httpPost(path, body, extraHeaders = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify(body),
   });
   let json = null;
@@ -81,22 +89,23 @@ async function httpPost(path, body) {
 async function registerAndLogin(i) {
   const username = `bench_user_${i}`;
   const email = `${username}@bench.local`;
+  const xff = benchXffHeaders(i);
   let loginRes;
   try {
-    loginRes = await httpPost('/api/login', { username, password: PASSWORD });
+    loginRes = await httpPost('/api/login', { username, password: PASSWORD }, xff);
   } catch (e) {
     bumpError('login_http_error');
     throw new Error(`登录请求失败(${username}): ${e.message}`);
   }
   if (!loginRes.json?.success) {
     try {
-      await httpPost('/api/register', { username, email, password: PASSWORD });
+      await httpPost('/api/register', { username, email, password: PASSWORD }, xff);
     } catch (e) {
       bumpError('register_http_error');
       throw new Error(`注册请求失败(${username}): ${e.message}`);
     }
     try {
-      loginRes = await httpPost('/api/login', { username, password: PASSWORD });
+      loginRes = await httpPost('/api/login', { username, password: PASSWORD }, xff);
     } catch (e) {
       bumpError('login_http_error');
       throw new Error(`重试登录失败(${username}): ${e.message}`);
@@ -389,16 +398,21 @@ class GwClient {
 async function main() {
   console.log(`[gw-harness] BASE=${BASE} GW=${GW} CONNS=${CONNS} RATE=${RATE}/conn/s DURATION=${DURATION}s RAMP=${RAMP}/s ACK_TIMEOUT=${ACK_TIMEOUT_MS}ms RETRIES=${ACK_MAX_RETRIES}`);
 
-  // ===== 阶段1: 注册/登录 =====
-  console.log(`[gw-harness] 阶段1: 注册/登录 ${CONNS} 个 bench 用户(并发 ${REG_CONCURRENCY})...`);
-  const t1 = Date.now();
-  const loginResults = await pooledMap(Array.from({ length: CONNS }, (_, i) => i), REG_CONCURRENCY, (i) => registerAndLogin(i));
-  const users = [];
-  for (const r of loginResults) {
-    if (r.ok) users.push(r.value);
-    else console.error(`[gw-harness] ${r.error.message}`);
+  // ===== 阶段1: 注册/登录（或预置 token 缓存）=====
+  let users = [];
+  if (process.env.BENCH_TOKENS_FILE) {
+    users = loadCachedBenchUsers(CONNS);
+    console.log(`[gw-harness] 阶段1: 使用预置 token 缓存 ${users.length} 个 bench 用户(跳过 HTTP 登录/bcrypt)`);
+  } else {
+    console.log(`[gw-harness] 阶段1: 注册/登录 ${CONNS} 个 bench 用户(并发 ${REG_CONCURRENCY})...`);
+    const t1 = Date.now();
+    const loginResults = await pooledMap(Array.from({ length: CONNS }, (_, i) => i), REG_CONCURRENCY, (i) => registerAndLogin(i));
+    for (const r of loginResults) {
+      if (r.ok) users.push(r.value);
+      else console.error(`[gw-harness] ${r.error.message}`);
+    }
+    console.log(`[gw-harness] 登录成功 ${users.length}/${CONNS},失败 ${CONNS - users.length},耗时 ${Date.now() - t1}ms`);
   }
-  console.log(`[gw-harness] 登录成功 ${users.length}/${CONNS},失败 ${CONNS - users.length},耗时 ${Date.now() - t1}ms`);
   if (users.length === 0) {
     console.error('[gw-harness] 无可用用户,无法继续建连,终止。请确认 server 已启动且 /api/register /api/login 可用。');
     printSummary(users.length, 0);

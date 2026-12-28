@@ -1,0 +1,395 @@
+{
+  "label": "webrtc_p2p_e2e",
+  "params": {
+    "BASE": "https://tujiang.tech",
+    "MODES": [
+      "normal",
+      "relay"
+    ],
+    "CALL_TYPE": "video",
+    "HOLD_MS": 3000,
+    "userA": 11943,
+    "userB": 11944
+  },
+  "startedAt": 1798429870252,
+  "modes": {
+    "normal": {
+      "mode": "normal",
+      "callType": "video",
+      "forceRelay": false,
+      "callId": "call_11943_11944_1798429870253",
+      "turnConfigured": true,
+      "caller": {
+        "role": "caller",
+        "callId": "call_11943_11944_1798429870253",
+        "userId": 11943,
+        "peerId": 11944,
+        "errors": [],
+        "stages": {
+          "getUserMediaMs": 16,
+          "iceConnectionState": "connected",
+          "connectionState": "connected",
+          "connectMs": 98
+        },
+        "localMedia": {
+          "audioTracks": 1,
+          "videoTracks": 1
+        },
+        "candidateTypes": {
+          "host": 4,
+          "srflx": 4
+        },
+        "pcState": "connected",
+        "videoElement": {
+          "videoWidth": 320,
+          "videoHeight": 180,
+          "readyState": 4,
+          "paused": false,
+          "totalVideoFrames": 30
+        },
+        "selectedPair": {
+          "state": "succeeded",
+          "nominated": true,
+          "bytesSent": 59119,
+          "bytesReceived": 58501,
+          "localType": "host",
+          "remoteType": "host",
+          "protocol": "udp",
+          "currentRoundTripTime": 0
+        },
+        "rtp": {
+          "out": {
+            "audio": {
+              "bytesSent": 8465,
+              "packetsSent": 150
+            },
+            "video": {
+              "bytesSent": 36098,
+              "packetsSent": 57,
+              "framesEncoded": 30,
+              "frameWidth": 320,
+              "frameHeight": 180
+            }
+          },
+          "in": {
+            "audio": {
+              "bytesReceived": 8043,
+              "packetsReceived": 150,
+              "jitter": 0,
+              "packetsLost": 0
+            },
+            "video": {
+              "bytesReceived": 36098,
+              "packetsReceived": 56,
+              "framesDecoded": 30,
+              "frameWidth": 320,
+              "frameHeight": 180,
+              "jitter": 0,
+              "packetsLost": 0
+            }
+          }
+        },
+        "remoteTracks": [
+          {
+            "kind": "audio",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          },
+          {
+            "kind": "video",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          }
+        ],
+        "connected": true,
+        "mediaFlow": true,
+        "ok": true,
+        "doneAt": 1798429874712,
+        "endedSignal": true
+      },
+      "callee": {
+        "role": "callee",
+        "callId": "call_11943_11944_1798429870253",
+        "userId": 11944,
+        "peerId": 11943,
+        "errors": [],
+        "stages": {
+          "getUserMediaMs": 196,
+          "iceConnectionState": "connected",
+          "connectionState": "connected",
+          "connectMs": 284
+        },
+        "localMedia": {
+          "audioTracks": 1,
+          "videoTracks": 1
+        },
+        "candidateTypes": {
+          "host": 2
+        },
+        "pcState": "connected",
+        "videoElement": {
+          "videoWidth": 320,
+          "videoHeight": 180,
+          "readyState": 4,
+          "paused": false,
+          "totalVideoFrames": 30
+        },
+        "selectedPair": {
+          "state": "succeeded",
+          "nominated": true,
+          "bytesSent": 58477,
+          "bytesReceived": 59095,
+          "localType": "host",
+          "remoteType": "host",
+          "protocol": "udp",
+          "currentRoundTripTime": 0
+        },
+        "rtp": {
+          "out": {
+            "audio": {
+              "bytesSent": 8043,
+              "packetsSent": 150
+            },
+            "video": {
+              "bytesSent": 36098,
+              "packetsSent": 56,
+              "framesEncoded": 30,
+              "frameWidth": 320,
+              "frameHeight": 180
+            }
+          },
+          "in": {
+            "audio": {
+              "bytesReceived": 8465,
+              "packetsReceived": 150,
+              "jitter": 0,
+              "packetsLost": 0
+            },
+            "video": {
+              "bytesReceived": 36098,
+              "packetsReceived": 57,
+              "framesDecoded": 30,
+              "frameWidth": 320,
+              "frameHeight": 180,
+              "jitter": 0,
+              "packetsLost": 0
+            }
+          }
+        },
+        "remoteTracks": [
+          {
+            "kind": "audio",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          },
+          {
+            "kind": "video",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          }
+        ],
+        "connected": true,
+        "mediaFlow": true,
+        "ok": true,
+        "doneAt": 1798429874459,
+        "endedSignal": false
+      },
+      "durationMs": 3944,
+      "consoleErrors": [],
+      "ok": true
+    },
+    "relay": {
+      "mode": "relay",
+      "callType": "video",
+      "forceRelay": true,
+      "callId": "call_11943_11944_1798429874750",
+      "turnConfigured": true,
+      "caller": {
+        "role": "caller",
+        "callId": "call_11943_11944_1798429874750",
+        "userId": 11943,
+        "peerId": 11944,
+        "errors": [],
+        "stages": {
+          "getUserMediaMs": 14,
+          "iceConnectionState": "connected",
+          "connectionState": "connected",
+          "connectMs": 414
+        },
+        "localMedia": {
+          "audioTracks": 1,
+          "videoTracks": 1
+        },
+        "candidateTypes": {
+          "relay": 3
+        },
+        "pcState": "connected",
+        "videoElement": {
+          "videoWidth": 320,
+          "videoHeight": 180,
+          "readyState": 4,
+          "paused": false,
+          "totalVideoFrames": 30
+        },
+        "selectedPair": {
+          "state": "succeeded",
+          "nominated": true,
+          "bytesSent": 61200,
+          "bytesReceived": 95025,
+          "localType": "relay",
+          "remoteType": "relay",
+          "protocol": "udp",
+          "currentRoundTripTime": 0.069
+        },
+        "rtp": {
+          "out": {
+            "audio": {
+              "bytesSent": 8124,
+              "packetsSent": 150
+            },
+            "video": {
+              "bytesSent": 38168,
+              "packetsSent": 57,
+              "framesEncoded": 30,
+              "frameWidth": 320,
+              "frameHeight": 180
+            }
+          },
+          "in": {
+            "audio": {
+              "bytesReceived": 8521,
+              "packetsReceived": 149,
+              "jitter": 0.001,
+              "packetsLost": 1
+            },
+            "video": {
+              "bytesReceived": 52270,
+              "packetsReceived": 145,
+              "framesDecoded": 30,
+              "frameWidth": 320,
+              "frameHeight": 180,
+              "jitter": 0.01,
+              "packetsLost": 1
+            }
+          }
+        },
+        "remoteTracks": [
+          {
+            "kind": "audio",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          },
+          {
+            "kind": "video",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          }
+        ],
+        "connected": true,
+        "mediaFlow": true,
+        "ok": true,
+        "doneAt": 1798429879445,
+        "endedSignal": true
+      },
+      "callee": {
+        "role": "callee",
+        "callId": "call_11943_11944_1798429874750",
+        "userId": 11944,
+        "peerId": 11943,
+        "errors": [],
+        "stages": {
+          "getUserMediaMs": 16,
+          "iceConnectionState": "connected",
+          "connectionState": "connected",
+          "connectMs": 541
+        },
+        "localMedia": {
+          "audioTracks": 1,
+          "videoTracks": 1
+        },
+        "candidateTypes": {
+          "relay": 3
+        },
+        "pcState": "connected",
+        "videoElement": {
+          "videoWidth": 320,
+          "videoHeight": 180,
+          "readyState": 4,
+          "paused": false,
+          "totalVideoFrames": 29
+        },
+        "selectedPair": {
+          "state": "succeeded",
+          "nominated": true,
+          "bytesSent": 96684,
+          "bytesReceived": 59618,
+          "localType": "relay",
+          "remoteType": "relay",
+          "protocol": "udp",
+          "currentRoundTripTime": 0.067
+        },
+        "rtp": {
+          "out": {
+            "audio": {
+              "bytesSent": 8524,
+              "packetsSent": 150
+            },
+            "video": {
+              "bytesSent": 53272,
+              "packetsSent": 148,
+              "framesEncoded": 30,
+              "frameWidth": 320,
+              "frameHeight": 180
+            }
+          },
+          "in": {
+            "audio": {
+              "bytesReceived": 7801,
+              "packetsReceived": 147,
+              "jitter": 0.001,
+              "packetsLost": 0
+            },
+            "video": {
+              "bytesReceived": 37099,
+              "packetsReceived": 56,
+              "framesDecoded": 29,
+              "frameWidth": 320,
+              "frameHeight": 180,
+              "jitter": 0.002,
+              "packetsLost": 0
+            }
+          }
+        },
+        "remoteTracks": [
+          {
+            "kind": "audio",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          },
+          {
+            "kind": "video",
+            "enabled": true,
+            "muted": false,
+            "readyState": "live"
+          }
+        ],
+        "connected": true,
+        "mediaFlow": true,
+        "ok": true,
+        "doneAt": 1798429879156,
+        "endedSignal": false
+      },
+      "durationMs": 3995,
+      "consoleErrors": [],
+      "ok": true
+    }
+  },
+  "endedAt": 1798429879683
+}

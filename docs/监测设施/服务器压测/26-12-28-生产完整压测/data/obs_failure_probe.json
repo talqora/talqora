@@ -1,0 +1,40 @@
+{
+  "tempo_down_business": {
+    "params": {
+      "CONNS": 20,
+      "RATE": 5,
+      "DURATION": 10,
+      "RAMP": 20
+    },
+    "harness": {
+      "connectedCount": 20,
+      "attempted": 20,
+      "sent": 980,
+      "ack": 980,
+      "retriesSent": 0,
+      "reconnectsTriggered": 0,
+      "connectMs": {
+        "p50": 226,
+        "p95": 318,
+        "p99": 360,
+        "p999": 360,
+        "min": 186,
+        "max": 360,
+        "n": 20
+      },
+      "rttMs": {
+        "p50": 44,
+        "p95": 58,
+        "p99": 200,
+        "p999": 245,
+        "min": 33,
+        "max": 245,
+        "n": 980
+      },
+      "errors": {}
+    }
+  },
+  "tempo_ready_after_restart": 200,
+  "collector_queue_after_recover": 0,
+  "collector_refused_total": 0
+}

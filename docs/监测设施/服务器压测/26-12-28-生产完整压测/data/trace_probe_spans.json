@@ -1,0 +1,393 @@
+{
+  "traceId": "5667272b5281dd6c4551b4eb71542887",
+  "traceparent": "00-5667272b5281dd6c4551b4eb71542887-8e14a2b8f98f1b12-01",
+  "spanCount": 29,
+  "spanNames": [
+    "biz.alloc_seq",
+    "biz.downlink.fanout",
+    "biz.downlink.send",
+    "biz.fanout",
+    "biz.idempotency.mark",
+    "biz.members",
+    "biz.persist_message",
+    "biz.uplink",
+    "db.pool.acquire",
+    "db.query",
+    "gateway.downlink",
+    "gateway.downlink.write",
+    "gateway.message.ack",
+    "gateway.message.forward",
+    "gateway.message.send",
+    "redis.evalsha",
+    "redis.pipeline",
+    "redis.set"
+  ],
+  "hasPiiContent": false,
+  "spans": [
+    {
+      "service": "our-chat-gateway",
+      "name": "gateway.downlink",
+      "spanId": "3As95hULGT0=",
+      "parentSpanId": "lWvWE4V8ry0=",
+      "durationMs": 0.009,
+      "status": {},
+      "attributes": {
+        "user_id": "11119",
+        "target_device_id": "",
+        "except_device_id": "",
+        "downlink.channel": "pubsub",
+        "gateway.delivered": false
+      }
+    },
+    {
+      "service": "our-chat-gateway",
+      "name": "gateway.downlink",
+      "spanId": "BaYjCjsh70c=",
+      "parentSpanId": "KXhsgJvEOm8=",
+      "durationMs": 0.009,
+      "status": {},
+      "attributes": {
+        "user_id": "11118",
+        "downlink.channel": "grpc",
+        "gateway.delivered": true
+      }
+    },
+    {
+      "service": "our-chat-gateway",
+      "name": "gateway.message.forward",
+      "spanId": "F2eevqYcB88=",
+      "parentSpanId": "7/JgmejcAJ8=",
+      "durationMs": 4.462,
+      "status": {},
+      "attributes": {
+        "client_msg_id": "probe-1798423688871",
+        "user_id": "11118",
+        "device_id": "gw-probe",
+        "gateway.code": "0"
+      }
+    },
+    {
+      "service": "our-chat-gateway",
+      "name": "gateway.message.ack",
+      "spanId": "yq8rME2pMHM=",
+      "parentSpanId": "7/JgmejcAJ8=",
+      "durationMs": 0.003,
+      "status": {},
+      "attributes": {
+        "client_msg_id": "probe-1798423688871",
+        "gateway.code": "0",
+        "gateway.result": "ok"
+      }
+    },
+    {
+      "service": "our-chat-gateway",
+      "name": "gateway.downlink.write",
+      "spanId": "8SBkFw/Rccs=",
+      "parentSpanId": "BaYjCjsh70c=",
+      "durationMs": 0.019,
+      "status": {},
+      "attributes": {
+        "user_id": "11118",
+        "device_id": "gw-probe",
+        "gateway.write.bytes": "414"
+      }
+    },
+    {
+      "service": "our-chat-gateway",
+      "name": "gateway.message.send",
+      "spanId": "7/JgmejcAJ8=",
+      "parentSpanId": "jhSiuPmPGxI=",
+      "durationMs": 4.48,
+      "status": {},
+      "attributes": {
+        "client_msg_id": "probe-1798423688871",
+        "user_id": "11118",
+        "device_id": "gw-probe",
+        "gateway.code": "0"
+      }
+    },
+    {
+      "service": "our-chat-gateway",
+      "name": "gateway.downlink.write",
+      "spanId": "uTQUpEwfHEQ=",
+      "parentSpanId": "yq8rME2pMHM=",
+      "durationMs": 0.006,
+      "status": {},
+      "attributes": {
+        "user_id": "11118",
+        "device_id": "gw-probe",
+        "gateway.write.bytes": "95"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.members",
+      "spanId": "ytvD1TCyswQ=",
+      "parentSpanId": "oa91L42qT3M=",
+      "durationMs": 0.008,
+      "status": {},
+      "attributes": {
+        "conversation_id": "single_11118_11119"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.query",
+      "spanId": "xst+rM3/3Lo=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.908,
+      "status": {},
+      "attributes": {
+        "db.system": "postgresql",
+        "db.operation": "query",
+        "db.sql.table": "conversations"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "redis.evalsha",
+      "spanId": "JCeAGImmfM8=",
+      "parentSpanId": "jtA/swwkL/8=",
+      "durationMs": 0.192,
+      "status": {},
+      "attributes": {
+        "redis.command": "evalsha"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.query",
+      "spanId": "IbyNqP57zWw=",
+      "parentSpanId": "jtA/swwkL/8=",
+      "durationMs": 0.739,
+      "status": {},
+      "attributes": {
+        "db.system": "postgresql",
+        "db.operation": "query",
+        "db.sql.table": "messages"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "redis.evalsha",
+      "spanId": "cQJDAEHvVPE=",
+      "parentSpanId": "jtA/swwkL/8=",
+      "durationMs": 0.083,
+      "status": {},
+      "attributes": {
+        "redis.command": "evalsha"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.alloc_seq",
+      "spanId": "jtA/swwkL/8=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 1.051,
+      "status": {},
+      "attributes": {
+        "conversation_id": "single_11118_11119",
+        "client_msg_id": "probe-1798423688871",
+        "alloc.fallback": false,
+        "alloc.seq": "1",
+        "alloc.deduped": false
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.pool.acquire",
+      "spanId": "nOmUWmFchrs=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.002,
+      "status": {},
+      "attributes": {
+        "db.pool": "write"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.query",
+      "spanId": "GDKq4aArsys=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.049,
+      "status": {},
+      "attributes": {
+        "db.system": "postgresql",
+        "db.operation": "query",
+        "db.sql.table": "raw"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.query",
+      "spanId": "S65cu0TU7lI=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.538,
+      "status": {},
+      "attributes": {
+        "db.system": "postgresql",
+        "db.operation": "query",
+        "db.sql.table": "messages"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.query",
+      "spanId": "HytGcYCmwaY=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.358,
+      "status": {},
+      "attributes": {
+        "db.system": "postgresql",
+        "db.operation": "query",
+        "db.sql.table": "user_conversations"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.query",
+      "spanId": "KmvCvcRrJuU=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.088,
+      "status": {},
+      "attributes": {
+        "db.system": "postgresql",
+        "db.operation": "query",
+        "db.sql.table": "message_outbox"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "db.query",
+      "spanId": "T4OfuopER+w=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.647,
+      "status": {},
+      "attributes": {
+        "db.system": "postgresql",
+        "db.operation": "query",
+        "db.sql.table": "raw"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "redis.set",
+      "spanId": "brwwR//CsBo=",
+      "parentSpanId": "uOxKaIzrEVo=",
+      "durationMs": 0.053,
+      "status": {},
+      "attributes": {
+        "redis.command": "set"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.idempotency.mark",
+      "spanId": "uOxKaIzrEVo=",
+      "parentSpanId": "5tjnjzqzIF0=",
+      "durationMs": 0.063,
+      "status": {},
+      "attributes": {
+        "conversation_id": "single_11118_11119",
+        "client_msg_id": "probe-1798423688871"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.persist_message",
+      "spanId": "5tjnjzqzIF0=",
+      "parentSpanId": "oa91L42qT3M=",
+      "durationMs": 3.777,
+      "status": {},
+      "attributes": {
+        "conversation_id": "single_11118_11119",
+        "client_msg_id": "probe-1798423688871"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "redis.pipeline",
+      "spanId": "K4xFg6gr+6M=",
+      "parentSpanId": "lWvWE4V8ry0=",
+      "durationMs": 0.059,
+      "status": {},
+      "attributes": {
+        "redis.commands": "2"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "redis.pipeline",
+      "spanId": "9qqAjfOwWtM=",
+      "parentSpanId": "lWvWE4V8ry0=",
+      "durationMs": 0.035,
+      "status": {},
+      "attributes": {
+        "redis.commands": "1"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.downlink.send",
+      "spanId": "KXhsgJvEOm8=",
+      "parentSpanId": "lWvWE4V8ry0=",
+      "durationMs": 0.025,
+      "status": {},
+      "attributes": {
+        "gateway.replica": "gw-0cef2e2a7dc0",
+        "user_id": "11118",
+        "downlink.ok": true
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "redis.pipeline",
+      "spanId": "PVdzoHnbymg=",
+      "parentSpanId": "lWvWE4V8ry0=",
+      "durationMs": 0.04,
+      "status": {},
+      "attributes": {
+        "redis.commands": "1"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.downlink.fanout",
+      "spanId": "lWvWE4V8ry0=",
+      "parentSpanId": "AlCfOaDHruY=",
+      "durationMs": 0.266,
+      "status": {},
+      "attributes": {
+        "downlink.users": "2",
+        "downlink.type": "receiveMessage",
+        "downlink.direct_users": "1",
+        "downlink.fallback_users": "1"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.fanout",
+      "spanId": "AlCfOaDHruY=",
+      "parentSpanId": "oa91L42qT3M=",
+      "durationMs": 0.273,
+      "status": {},
+      "attributes": {
+        "conversation_id": "single_11118_11119"
+      }
+    },
+    {
+      "service": "our-chat-biz",
+      "name": "biz.uplink",
+      "spanId": "oa91L42qT3M=",
+      "parentSpanId": "F2eevqYcB88=",
+      "durationMs": 4.127,
+      "status": {},
+      "attributes": {
+        "client_msg_id": "probe-1798423688871",
+        "user_id": "11118",
+        "device_id": "gw-probe",
+        "biz.status": "200"
+      }
+    }
+  ]
+}

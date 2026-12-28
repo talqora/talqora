@@ -1,0 +1,38 @@
+{
+  "our_chat": {
+    "users": 5,
+    "messages": 38,
+    "message_outbox": 0,
+    "conversations": 7,
+    "user_conversations": 12,
+    "user_groups": 3,
+    "group_members": 6,
+    "friendships": 8
+  },
+  "agent_server": {
+    "users": 1,
+    "knowledge_bases": 0,
+    "agents": 0,
+    "message_events": 0
+  },
+  "redis": {
+    "dbsize": 20,
+    "presence_keys": 0
+  },
+  "config": {
+    "OTEL_SDK_DISABLED": "false",
+    "OTEL_TRACE_SAMPLE_RATIO": "1.0"
+  },
+  "cleanup": {
+    "bench_users": 502,
+    "bench_messages": 617107,
+    "agent_message_events_deleted": 169032,
+    "redis_synthetic_keys_deleted": 2208,
+    "extra_conversation_deleted": "single_999999_999999"
+  },
+  "outbox_backlog_before_cleanup": {
+    "unpublished": 489933,
+    "total": 617107,
+    "ratio": 0.794
+  }
+}

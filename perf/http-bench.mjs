@@ -20,6 +20,7 @@ if (!OUT_SUBDIR) {
 }
 const OUT_DIR = join(__dir, '..', 'docs', '监测设施', '测试报告', OUT_SUBDIR, 'data');
 const BASE = process.env.BASE || 'http://localhost:3007';
+const PROM = process.env.PROM || 'http://localhost:9090';
 const CONCURRENCY = parseInt(process.env.CONCURRENCY || '20', 10);
 const DURATION = parseInt(process.env.DURATION || '10', 10);
 const PASSWORD = process.env.BENCH_PASSWORD || 'bench_pw_123456';
@@ -64,7 +65,7 @@ function rssMB(pid) {
 }
 async function promInstant(query) {
   try {
-    const r = await fetch(`http://localhost:9090/api/v1/query?` + new URLSearchParams({ query }));
+    const r = await fetch(`${PROM}/api/v1/query?` + new URLSearchParams({ query }));
     const j = await r.json();
     const v = j?.data?.result?.[0]?.value?.[1];
     return v == null ? null : Number(v);
@@ -73,10 +74,16 @@ async function promInstant(query) {
   }
 }
 
-async function httpPost(path, body) {
+function benchXffHeaders(i) {
+  const base = process.env.BENCH_XFF_THIRD;
+  if (base === undefined || base === '') return {};
+  const third = Number(base) + Math.floor(i / 250);
+  return { 'X-Forwarded-For': `198.18.${third}.${(i % 250) + 1}` };
+}
+async function httpPost(path, body, extraHeaders = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify(body),
   });
   return { status: res.status, json: await res.json().catch(() => null) };
@@ -85,10 +92,11 @@ async function httpPost(path, body) {
 // 登录 bench_user_0 拿 token/id,并确定一个合法单聊会话 id(单聊成员从 id 直接解析)。
 async function loginOne(i) {
   const username = `bench_user_${i}`;
-  let r = await httpPost('/api/login', { username, password: PASSWORD });
+  const xff = benchXffHeaders(i);
+  let r = await httpPost('/api/login', { username, password: PASSWORD }, xff);
   if (!r.json?.success) {
-    await httpPost('/api/register', { username, email: `${username}@bench.local`, password: PASSWORD });
-    r = await httpPost('/api/login', { username, password: PASSWORD });
+    await httpPost('/api/register', { username, email: `${username}@bench.local`, password: PASSWORD }, xff);
+    r = await httpPost('/api/login', { username, password: PASSWORD }, xff);
   }
   const token = r.json?.data?.token;
   const id = r.json?.data?.id;

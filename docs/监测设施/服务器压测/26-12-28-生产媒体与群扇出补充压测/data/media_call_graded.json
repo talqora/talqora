@@ -1,0 +1,427 @@
+{
+  "label": "media_call_graded",
+  "params": {
+    "levels": [
+      100,
+      300,
+      500,
+      750
+    ],
+    "userOffset": 0,
+    "holdMs": 16000,
+    "promSettleMs": 16000,
+    "stepTimeout": 15000,
+    "postConnectWaitMs": 1500,
+    "deviceCleanup": "cleared synthetic gw:devices/inbox/dseq/presence before run"
+  },
+  "levels": [
+    {
+      "pairs": 100,
+      "okPairs": 100,
+      "failedPairs": 0,
+      "errors": {},
+      "peakActiveProm": 100,
+      "beforeActive": 0,
+      "afterActive": 0,
+      "activeOkSamples": 2,
+      "activeNullAfter": 100,
+      "stagesMs": {
+        "startToCallee": {
+          "count": 100,
+          "p50": 48,
+          "p95": 52,
+          "p99": 53,
+          "min": 35,
+          "max": 53
+        },
+        "acceptToCaller": {
+          "count": 100,
+          "p50": 39,
+          "p95": 42,
+          "p99": 43,
+          "min": 30,
+          "max": 44
+        },
+        "iceAToB": {
+          "count": 100,
+          "p50": 38,
+          "p95": 42,
+          "p99": 42,
+          "min": 31,
+          "max": 45
+        },
+        "iceBToA": {
+          "count": 100,
+          "p50": 37,
+          "p95": 41,
+          "p99": 41,
+          "min": 31,
+          "max": 42
+        },
+        "endToCallee": {
+          "count": 100,
+          "p50": 47,
+          "p95": 50,
+          "p99": 53,
+          "min": 33,
+          "max": 53
+        },
+        "lifecycleMs": {
+          "count": 100,
+          "p50": 16660,
+          "p95": 16688,
+          "p99": 16689,
+          "min": 16621,
+          "max": 16690
+        }
+      },
+      "callEventsDelta": {
+        "conf_end": 0,
+        "conf_join": 0,
+        "conf_start": 0,
+        "accept": 100,
+        "ice": 200,
+        "start": 100,
+        "end": 100
+      },
+      "timeline": {
+        "tFlowStart": 1798437555658,
+        "tConnected": 1798437555835,
+        "tFlowEnd": 1798437572349
+      },
+      "resources": {
+        "host": {
+          "sec": 15.1,
+          "tx_avg_mbps": 0.017,
+          "tx_max_1s_mbps": 0.06,
+          "rx_avg_mbps": 0.004
+        },
+        "cgroup": {
+          "biz": {
+            "c": 0.002,
+            "rss_mb": 49.8
+          },
+          "gateway": {
+            "c": 0.004,
+            "rss_mb": 116.1
+          },
+          "postgres": {
+            "c": 0.002,
+            "rss_mb": 1213.5
+          },
+          "redis": {
+            "c": 0.005,
+            "rss_mb": 15.8
+          }
+        }
+      }
+    },
+    {
+      "pairs": 300,
+      "okPairs": 300,
+      "failedPairs": 0,
+      "errors": {},
+      "peakActiveProm": 300,
+      "beforeActive": 0,
+      "afterActive": 0,
+      "activeOkSamples": 2,
+      "activeNullAfter": 300,
+      "stagesMs": {
+        "startToCallee": {
+          "count": 300,
+          "p50": 68,
+          "p95": 72,
+          "p99": 74,
+          "min": 45,
+          "max": 74
+        },
+        "acceptToCaller": {
+          "count": 300,
+          "p50": 47,
+          "p95": 57,
+          "p99": 58,
+          "min": 32,
+          "max": 61
+        },
+        "iceAToB": {
+          "count": 300,
+          "p50": 40,
+          "p95": 49,
+          "p99": 56,
+          "min": 32,
+          "max": 60
+        },
+        "iceBToA": {
+          "count": 300,
+          "p50": 39,
+          "p95": 48,
+          "p99": 49,
+          "min": 30,
+          "max": 53
+        },
+        "endToCallee": {
+          "count": 300,
+          "p50": 68,
+          "p95": 75,
+          "p99": 76,
+          "min": 37,
+          "max": 77
+        },
+        "lifecycleMs": {
+          "count": 300,
+          "p50": 17422,
+          "p95": 18948,
+          "p99": 19018,
+          "min": 16701,
+          "max": 19026
+        }
+      },
+      "callEventsDelta": {
+        "conf_end": 0,
+        "conf_join": 0,
+        "conf_start": 0,
+        "accept": 300,
+        "ice": 600,
+        "start": 300,
+        "end": 300
+      },
+      "timeline": {
+        "tFlowStart": 1798437600919,
+        "tConnected": 1798437601150,
+        "tFlowEnd": 1798437619951
+      },
+      "resources": {
+        "host": {
+          "sec": 18.1,
+          "tx_avg_mbps": 0.598,
+          "tx_max_1s_mbps": 6.15,
+          "rx_avg_mbps": 0.359
+        },
+        "cgroup": {
+          "biz": {
+            "c": 0.013,
+            "rss_mb": 54.6
+          },
+          "gateway": {
+            "c": 0.012,
+            "rss_mb": 61.9
+          },
+          "postgres": {
+            "c": 0.005,
+            "rss_mb": 1213.5
+          },
+          "redis": {
+            "c": 0.011,
+            "rss_mb": 15.5
+          }
+        }
+      }
+    },
+    {
+      "pairs": 500,
+      "okPairs": 498,
+      "failedPairs": 0,
+      "errors": {
+        "flow:timeout_wait:load_callee_start": 2
+      },
+      "peakActiveProm": 499,
+      "beforeActive": 0,
+      "afterActive": 0,
+      "activeOkSamples": 2,
+      "activeNullAfter": 498,
+      "stagesMs": {
+        "startToCallee": {
+          "count": 498,
+          "p50": 96,
+          "p95": 104,
+          "p99": 106,
+          "min": 41,
+          "max": 106
+        },
+        "acceptToCaller": {
+          "count": 498,
+          "p50": 68,
+          "p95": 80,
+          "p99": 85,
+          "min": 32,
+          "max": 90
+        },
+        "iceAToB": {
+          "count": 498,
+          "p50": 62,
+          "p95": 72,
+          "p99": 75,
+          "min": 47,
+          "max": 80
+        },
+        "iceBToA": {
+          "count": 498,
+          "p50": 41,
+          "p95": 53,
+          "p99": 57,
+          "min": 30,
+          "max": 58
+        },
+        "endToCallee": {
+          "count": 498,
+          "p50": 98,
+          "p95": 104,
+          "p99": 105,
+          "min": 34,
+          "max": 106
+        },
+        "lifecycleMs": {
+          "count": 498,
+          "p50": 34672,
+          "p95": 37212,
+          "p99": 37920,
+          "min": 31467,
+          "max": 37925
+        }
+      },
+      "callEventsDelta": {
+        "conf_end": 0,
+        "conf_join": 0,
+        "conf_start": 0,
+        "accept": 498,
+        "ice": 996,
+        "start": 499,
+        "end": 498
+      },
+      "timeline": {
+        "tFlowStart": 1798437655256,
+        "tConnected": 1798437670258,
+        "tFlowEnd": 1798437693188
+      },
+      "resources": {
+        "host": {
+          "sec": 36.3,
+          "tx_avg_mbps": 0.608,
+          "tx_max_1s_mbps": 4.21,
+          "rx_avg_mbps": 0.381
+        },
+        "cgroup": {
+          "biz": {
+            "c": 0.012,
+            "rss_mb": 53.2
+          },
+          "gateway": {
+            "c": 0.019,
+            "rss_mb": 88.2
+          },
+          "postgres": {
+            "c": 0.005,
+            "rss_mb": 1213.5
+          },
+          "redis": {
+            "c": 0.011,
+            "rss_mb": 14.8
+          }
+        }
+      }
+    },
+    {
+      "pairs": 750,
+      "okPairs": 741,
+      "failedPairs": 9,
+      "errors": {
+        "end:fetch failed": 9
+      },
+      "peakActiveProm": 750,
+      "beforeActive": 0,
+      "afterActive": 0,
+      "activeOkSamples": 2,
+      "activeNullAfter": 741,
+      "stagesMs": {
+        "startToCallee": {
+          "count": 750,
+          "p50": 179,
+          "p95": 204,
+          "p99": 209,
+          "min": 78,
+          "max": 212
+        },
+        "acceptToCaller": {
+          "count": 750,
+          "p50": 154,
+          "p95": 179,
+          "p99": 185,
+          "min": 103,
+          "max": 190
+        },
+        "iceAToB": {
+          "count": 750,
+          "p50": 98,
+          "p95": 132,
+          "p99": 136,
+          "min": 72,
+          "max": 143
+        },
+        "iceBToA": {
+          "count": 750,
+          "p50": 57,
+          "p95": 288,
+          "p99": 293,
+          "min": 40,
+          "max": 529
+        },
+        "endToCallee": {
+          "count": 750,
+          "p50": 280,
+          "p95": 298,
+          "p99": 303,
+          "min": 78,
+          "max": 307
+        },
+        "lifecycleMs": {
+          "count": 741,
+          "p50": 21093,
+          "p95": 24980,
+          "p99": 27709,
+          "min": 17516,
+          "max": 28138
+        }
+      },
+      "callEventsDelta": {
+        "conf_end": 0,
+        "conf_join": 0,
+        "conf_start": 0,
+        "accept": 750,
+        "ice": 1500,
+        "start": 750,
+        "end": 750
+      },
+      "timeline": {
+        "tFlowStart": 1798437738430,
+        "tConnected": 1798437739423,
+        "tFlowEnd": 1798437766570
+      },
+      "resources": {
+        "host": {
+          "sec": 27.2,
+          "tx_avg_mbps": 1.338,
+          "tx_max_1s_mbps": 5.48,
+          "rx_avg_mbps": 0.942
+        },
+        "cgroup": {
+          "biz": {
+            "c": 0.022,
+            "rss_mb": 52.7
+          },
+          "gateway": {
+            "c": 0.026,
+            "rss_mb": 126.3
+          },
+          "postgres": {
+            "c": 0.007,
+            "rss_mb": 1213.5
+          },
+          "redis": {
+            "c": 0.015,
+            "rss_mb": 15.7
+          }
+        }
+      }
+    }
+  ]
+}

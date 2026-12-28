@@ -1,0 +1,166 @@
+{
+  "traceId": "2320f168db6a7859f0bb07d986651b54",
+  "spans": [
+    {
+      "name": "biz.members",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "db.query",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "redis.evalsha",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "db.query",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "redis.evalsha",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "biz.alloc_seq",
+      "status": {},
+      "attrs": {
+        "client_msg_id": "bizerr-1798423792638"
+      }
+    },
+    {
+      "name": "db.pool.acquire",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "db.query",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "db.query",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "db.query",
+      "status": {
+        "message": "ERROR: insert or update on table \"user_conversations\" violates foreign key constraint \"user_conversations_user_id_fkey\" (SQLSTATE 23503)",
+        "code": "STATUS_CODE_ERROR"
+      },
+      "attrs": {}
+    },
+    {
+      "name": "db.query",
+      "status": {},
+      "attrs": {}
+    },
+    {
+      "name": "biz.persist_message",
+      "status": {},
+      "attrs": {
+        "client_msg_id": "bizerr-1798423792638"
+      }
+    },
+    {
+      "name": "biz.uplink",
+      "status": {
+        "message": "biz handle failed",
+        "code": "STATUS_CODE_ERROR"
+      },
+      "attrs": {
+        "client_msg_id": "bizerr-1798423792638",
+        "biz.status": "500"
+      }
+    },
+    {
+      "name": "gateway.message.forward",
+      "status": {},
+      "attrs": {
+        "client_msg_id": "bizerr-1798423792638",
+        "gateway.code": "500"
+      }
+    },
+    {
+      "name": "gateway.message.ack",
+      "status": {},
+      "attrs": {
+        "client_msg_id": "bizerr-1798423792638",
+        "gateway.code": "500",
+        "gateway.result": "upstream_error"
+      }
+    },
+    {
+      "name": "gateway.message.send",
+      "status": {},
+      "attrs": {
+        "client_msg_id": "bizerr-1798423792638",
+        "gateway.code": "500"
+      }
+    },
+    {
+      "name": "gateway.downlink.write",
+      "status": {},
+      "attrs": {}
+    }
+  ],
+  "loki_logs": [
+    {
+      "stream": {
+        "client_msg_id": "bizerr-1798423792638",
+        "conversation_id": "single_999999_999999",
+        "deployment_environment": "production",
+        "detected_level": "error",
+        "err": "ERROR: insert or update on table \"user_conversations\" violates foreign key constraint \"user_conversations_user_id_fkey\" (SQLSTATE 23503)",
+        "level": "ERROR",
+        "msg": "消息落库失败",
+        "service_name": "our-chat-biz",
+        "service_namespace": "ourchat",
+        "span_id": "8d66a5546beaa9b1",
+        "time": "2026-12-28T02:09:52.838802273Z",
+        "trace_id": "2320f168db6a7859f0bb07d986651b54"
+      },
+      "line": "{\"time\":\"2026-12-28T02:09:52.838802273Z\",\"level\":\"ERROR\",\"msg\":\"消息落库失败\",\"conversation_id\":\"single_999999_999999\",\"client_msg_id\":\"bizerr-1798423792638\",\"err\":\"ERROR: insert or update on table \\\"user_conversations\\\" violates foreign key constraint \\\"user_conversations_user_id_fkey\\\" (SQLSTATE 23503)\",\"trace_id\":\"2320f168db6a7859f0bb07d986651b54\",\"span_id\":\"8d66a5546beaa9b1\"}"
+    },
+    {
+      "stream": {
+        "client_msg_id": "bizerr-1798423792638",
+        "deployment_environment": "production",
+        "detected_level": "error",
+        "level": "ERROR",
+        "msg": "上行处理失败",
+        "service_name": "our-chat-biz",
+        "service_namespace": "ourchat",
+        "span_id": "8d66a5546beaa9b1",
+        "status": "500",
+        "time": "2026-12-28T02:09:52.838846402Z",
+        "trace_id": "2320f168db6a7859f0bb07d986651b54",
+        "user_id": "10618"
+      },
+      "line": "{\"time\":\"2026-12-28T02:09:52.838846402Z\",\"level\":\"ERROR\",\"msg\":\"上行处理失败\",\"status\":500,\"client_msg_id\":\"bizerr-1798423792638\",\"user_id\":10618,\"trace_id\":\"2320f168db6a7859f0bb07d986651b54\",\"span_id\":\"8d66a5546beaa9b1\"}"
+    },
+    {
+      "stream": {
+        "code": "500",
+        "deployment_environment": "production",
+        "detected_level": "warn",
+        "level": "WARN",
+        "msg": "上行透传失败(服务端错误)",
+        "replica": "gw-0cef2e2a7dc0",
+        "service_name": "our-chat-gateway",
+        "service_namespace": "ourchat",
+        "span_id": "b13dda5c92f18c2a",
+        "time": "2026-12-28T02:09:52.839061646Z",
+        "trace_id": "2320f168db6a7859f0bb07d986651b54",
+        "userId": "10618"
+      },
+      "line": "{\"time\":\"2026-12-28T02:09:52.839061646Z\",\"level\":\"WARN\",\"msg\":\"上行透传失败(服务端错误)\",\"replica\":\"gw-0cef2e2a7dc0\",\"userId\":10618,\"code\":500,\"trace_id\":\"2320f168db6a7859f0bb07d986651b54\",\"span_id\":\"b13dda5c92f18c2a\"}"
+    }
+  ]
+}

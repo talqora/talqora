@@ -1,0 +1,213 @@
+{
+  "label": "http_bench",
+  "mode": "http",
+  "params": {
+    "CONCURRENCY": 20,
+    "DURATION": 10,
+    "userId": 10618,
+    "conversationId": "single_10618_10619"
+  },
+  "startedAt": 1798424941057,
+  "endedAt": 1798425042668,
+  "targets": [
+    {
+      "target": "GET /health",
+      "method": "GET",
+      "rps": 478.2,
+      "total": 4802,
+      "wallSec": 10.04,
+      "latencyMs": {
+        "p50": 36,
+        "p95": 45,
+        "p99": 215,
+        "p999": 447,
+        "min": 32,
+        "max": 459
+      },
+      "status": {
+        "200": 4802
+      },
+      "errors": 0
+    },
+    {
+      "target": "POST /api/login (bcrypt)",
+      "method": "POST",
+      "rps": 17.5,
+      "total": 192,
+      "wallSec": 10.96,
+      "latencyMs": {
+        "p50": 877,
+        "p95": 2846,
+        "p99": 3196,
+        "p999": 3262,
+        "min": 303,
+        "max": 3262
+      },
+      "status": {
+        "200": 10,
+        "429": 182
+      },
+      "errors": 182
+    },
+    {
+      "target": "GET /user/userConversations",
+      "method": "GET",
+      "rps": 481.9,
+      "total": 4836,
+      "wallSec": 10.04,
+      "latencyMs": {
+        "p50": 37,
+        "p95": 46,
+        "p99": 216,
+        "p999": 261,
+        "min": 31,
+        "max": 269
+      },
+      "status": {
+        "200": 4836
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/messages",
+      "method": "GET",
+      "rps": 211.2,
+      "total": 2124,
+      "wallSec": 10.06,
+      "latencyMs": {
+        "p50": 75,
+        "p95": 150,
+        "p99": 278,
+        "p999": 351,
+        "min": 38,
+        "max": 366
+      },
+      "status": {
+        "200": 2124
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/messages?limit=50",
+      "method": "GET",
+      "rps": 249,
+      "total": 2505,
+      "wallSec": 10.06,
+      "latencyMs": {
+        "p50": 67,
+        "p95": 107,
+        "p99": 265,
+        "p999": 313,
+        "min": 41,
+        "max": 316
+      },
+      "status": {
+        "200": 2505
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/lastMessages",
+      "method": "GET",
+      "rps": 164.7,
+      "total": 1674,
+      "wallSec": 10.17,
+      "latencyMs": {
+        "p50": 110,
+        "p95": 216,
+        "p99": 290,
+        "p999": 468,
+        "min": 47,
+        "max": 475
+      },
+      "status": {
+        "200": 1674
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /user/sync",
+      "method": "GET",
+      "rps": 297.6,
+      "total": 2986,
+      "wallSec": 10.03,
+      "latencyMs": {
+        "p50": 42,
+        "p95": 132,
+        "p99": 928,
+        "p999": 1123,
+        "min": 34,
+        "max": 1140
+      },
+      "status": {
+        "200": 2986,
+        "error": 6
+      },
+      "errors": 6
+    },
+    {
+      "target": "GET /user/mentions",
+      "method": "GET",
+      "rps": 464.3,
+      "total": 4662,
+      "wallSec": 10.04,
+      "latencyMs": {
+        "p50": 37,
+        "p95": 55,
+        "p99": 221,
+        "p999": 381,
+        "min": 31,
+        "max": 450
+      },
+      "status": {
+        "200": 4662
+      },
+      "errors": 0
+    },
+    {
+      "target": "GET /.well-known/openid-configuration",
+      "method": "GET",
+      "rps": 416.3,
+      "total": 4178,
+      "wallSec": 10.04,
+      "latencyMs": {
+        "p50": 42,
+        "p95": 65,
+        "p99": 241,
+        "p999": 296,
+        "min": 34,
+        "max": 315
+      },
+      "status": {
+        "200": 4178,
+        "error": 4
+      },
+      "errors": 4
+    },
+    {
+      "target": "GET /.well-known/jwks.json",
+      "method": "GET",
+      "rps": 428.4,
+      "total": 4305,
+      "wallSec": 10.05,
+      "latencyMs": {
+        "p50": 41,
+        "p95": 66,
+        "p99": 216,
+        "p999": 270,
+        "min": 31,
+        "max": 282
+      },
+      "status": {
+        "200": 4305,
+        "error": 2
+      },
+      "errors": 2
+    }
+  ],
+  "resource": {
+    "serverRssMB": 112,
+    "eventloopP99Ms": null,
+    "cpuSecondsTotal": 177.11
+  }
+}

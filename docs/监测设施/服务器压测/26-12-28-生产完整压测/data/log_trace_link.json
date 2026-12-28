@@ -1,0 +1,16 @@
+{
+  "log_line": {
+    "time": "2026-12-28T02:53:39.701254047Z",
+    "level": "INFO",
+    "msg": "连接建立",
+    "replica": "gw-09676d42c017",
+    "userId": 10619,
+    "deviceId": "idem-probe-1798426419523",
+    "trace_id": "8f17d2d85d02928e35ce76798fb575df",
+    "span_id": "5feac8fc6ee0bbe9"
+  },
+  "tempo_trace_id": "8f17d2d85d02928e35ce76798fb575df",
+  "tempo_span_names": [
+    "ws.connection"
+  ]
+}

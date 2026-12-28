@@ -12,6 +12,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import WebSocket from 'ws';
+import { loadCachedBenchUsers } from './bench-token-cache.mjs';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(__dir, '..', 'docs', '监测设施', '测试报告', process.env.OUT_SUBDIR || '26-9-16-Go网关HTTP接入', 'data');
@@ -22,6 +23,7 @@ const ROUNDS = parseInt(process.env.ROUNDS || '20', 10);
 const GROUP_ID = process.env.GROUP_ID || '9000002';
 const CONNECT_TIMEOUT_MS = parseInt(process.env.CONNECT_TIMEOUT_MS || '10000', 10);
 const PASSWORD = process.env.BENCH_PASSWORD || 'bench_pw_123456';
+const SKIP_DB_SETUP = process.env.SKIP_DB_SETUP === '1';
 
 function percentile(sortedArr, p) {
   if (sortedArr.length === 0) return NaN;
@@ -40,20 +42,27 @@ function summarize(arr) {
   };
 }
 
-async function httpPost(path, body) {
+function benchXffHeaders(i) {
+  const base = process.env.BENCH_XFF_THIRD;
+  if (base === undefined || base === '') return {};
+  const third = Number(base) + Math.floor(i / 250);
+  return { 'X-Forwarded-For': `198.18.${third}.${(i % 250) + 1}` };
+}
+async function httpPost(path, body, extraHeaders = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify(body),
   });
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 async function loginOne(i) {
   const username = `bench_user_${i}`;
-  let r = await httpPost('/api/login', { username, password: PASSWORD });
+  const xff = benchXffHeaders(i);
+  let r = await httpPost('/api/login', { username, password: PASSWORD }, xff);
   if (!r.json?.success) {
-    await httpPost('/api/register', { username, email: `${username}@bench.local`, password: PASSWORD });
-    r = await httpPost('/api/login', { username, password: PASSWORD });
+    await httpPost('/api/register', { username, email: `${username}@bench.local`, password: PASSWORD }, xff);
+    r = await httpPost('/api/login', { username, password: PASSWORD }, xff);
   }
   const token = r.json?.data?.token;
   const id = r.json?.data?.id;
@@ -97,16 +106,25 @@ function connectOne(user, i) {
 
 async function main() {
   console.log(`[gw-fanout] MEMBERS=${MEMBERS} ROUNDS=${ROUNDS} GROUP_ID=${GROUP_ID}`);
-  // 1) 登录成员
-  console.log(`[gw-fanout] 登录 ${MEMBERS} 成员...`);
-  const users = [];
-  for (let i = 0; i < MEMBERS; i++) users.push(await loginOne(i));
+  // 1) 登录成员（或预置 token 缓存）
+  let users = [];
+  if (process.env.BENCH_TOKENS_FILE) {
+    users = loadCachedBenchUsers(MEMBERS);
+    console.log(`[gw-fanout] 使用预置 token 缓存 ${users.length} 成员`);
+  } else {
+    console.log(`[gw-fanout] 登录 ${MEMBERS} 成员...`);
+    for (let i = 0; i < MEMBERS; i++) users.push(await loginOne(i));
+  }
 
-  // 2) 建群 + 成员(直写 DB,与 fanout-bench.mjs 同法)
-  console.log(`[gw-fanout] 直写 DB 建群(group_${GROUP_ID})与 ${MEMBERS} 成员...`);
-  sql(`INSERT INTO user_groups (id, name, owner_id, max_members, group_type) VALUES (${GROUP_ID}, 'bench_group_gw', ${users[0].id}, 500, 'private') ON CONFLICT (id) DO NOTHING;`);
-  const values = users.map((u, i) => `(${GROUP_ID}, ${u.id}, '${i === 0 ? 'owner' : 'member'}')`).join(',');
-  sql(`INSERT INTO group_members (group_id, user_id, role) VALUES ${values} ON CONFLICT (group_id, user_id) DO NOTHING;`);
+  // 2) 建群 + 成员(直写 DB,与 fanout-bench.mjs 同法);远程生产可用 SKIP_DB_SETUP=1 预先建群
+  if (!SKIP_DB_SETUP) {
+    console.log(`[gw-fanout] 直写 DB 建群(group_${GROUP_ID})与 ${MEMBERS} 成员...`);
+    sql(`INSERT INTO user_groups (id, name, owner_id, max_members, group_type) VALUES (${GROUP_ID}, 'bench_group_gw', ${users[0].id}, 500, 'private') ON CONFLICT (id) DO NOTHING;`);
+    const values = users.map((u, i) => `(${GROUP_ID}, ${u.id}, '${i === 0 ? 'owner' : 'member'}')`).join(',');
+    sql(`INSERT INTO group_members (group_id, user_id, role) VALUES ${values} ON CONFLICT (group_id, user_id) DO NOTHING;`);
+  } else {
+    console.log(`[gw-fanout] SKIP_DB_SETUP=1,使用已建群 group_${GROUP_ID}`);
+  }
 
   // 3) 全部成员经 gateway 建立连接
   console.log(`[gw-fanout] 建立 ${MEMBERS} 条 gateway 连接...`);

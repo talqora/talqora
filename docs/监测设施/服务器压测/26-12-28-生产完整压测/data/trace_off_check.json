@@ -1,0 +1,73 @@
+{
+  "window": {
+    "start": 1798423861.0,
+    "end": 1798423918.0,
+    "query": "{ resource.service.name = \"our-chat-gateway\" && name = \"gateway.message.send\" }",
+    "slices": 2
+  },
+  "tempo_traces_returned": 0,
+  "search_windows": [
+    {
+      "start": 1798423861,
+      "end": 1798423889,
+      "returned": 0
+    },
+    {
+      "start": 1798423889,
+      "end": 1798423918,
+      "returned": 0
+    }
+  ],
+  "fetched": 0,
+  "analyzed_complete": 0,
+  "fetch_failures": {},
+  "trace_complete_rate": null,
+  "trace_error_rate": null,
+  "missing_counts": {},
+  "incomplete_trace_ids": [],
+  "optional_span_counts": {},
+  "span_count": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null
+  },
+  "root_ms": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null
+  },
+  "biz_uplink_ms": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null
+  },
+  "root_minus_biz_ms": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "min": null,
+    "max": null
+  },
+  "stage_ms": {},
+  "stage_self_ms": {},
+  "stage_share_of_root_fast": [],
+  "slow_fast": [],
+  "slow_fast_basis": {
+    "fast": "root <= p50 (None ms)",
+    "slow": "root >= p95 (None ms)",
+    "fast_n": 0,
+    "slow_n": 0
+  },
+  "sample_trace_ids": [],
+  "note": "stage_self_ms 已扣除直接子 span；stage_ms 是包含时间，仅用于对照。p99 需要至少 1000 个样本；limit < 1000 时 stage p99 仅作参考。"
+}

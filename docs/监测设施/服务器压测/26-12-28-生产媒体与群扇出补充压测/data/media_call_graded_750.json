@@ -1,0 +1,147 @@
+{
+  "label": "media_call_bench",
+  "mode": "load",
+  "params": {
+    "BASE": "https://tujiang.tech",
+    "GW": "wss://tujiang.tech/ws",
+    "MODE": "load",
+    "CALL_TYPE": "video",
+    "PAIRS": 750,
+    "USER_OFFSET": 0,
+    "ROUNDS": 1,
+    "HOLD_MS": 16000,
+    "CONNECT_RATE": 100,
+    "INCLUDE_TIMEOUT": false
+  },
+  "startedAt": 1798437710149,
+  "load": {
+    "params": {
+      "PAIRS": 750,
+      "USER_OFFSET": 0,
+      "ROUNDS": 1,
+      "HOLD_MS": 16000,
+      "PROM_SETTLE_MS": 16000,
+      "CALL_TYPE": "video",
+      "STEP_TIMEOUT": 15000
+    },
+    "startedAt": 1798437710275,
+    "endedAt": 1798437783291,
+    "timeline": {
+      "tFlowStart": 1798437738430,
+      "tConnected": 1798437739423,
+      "tFlowEnd": 1798437766570
+    },
+    "okPairs": 741,
+    "failedPairs": 9,
+    "activeOkSamples": 2,
+    "activeNullAfter": 741,
+    "peakActiveProm": 750,
+    "beforeActive": 0,
+    "afterActive": 0,
+    "errors": {
+      "end:fetch failed": 9
+    },
+    "stagesMs": {
+      "startToCallee": {
+        "count": 750,
+        "p50": 179,
+        "p95": 204,
+        "p99": 209,
+        "min": 78,
+        "max": 212
+      },
+      "acceptToCaller": {
+        "count": 750,
+        "p50": 154,
+        "p95": 179,
+        "p99": 185,
+        "min": 103,
+        "max": 190
+      },
+      "iceAToB": {
+        "count": 750,
+        "p50": 98,
+        "p95": 132,
+        "p99": 136,
+        "min": 72,
+        "max": 143
+      },
+      "iceBToA": {
+        "count": 750,
+        "p50": 57,
+        "p95": 288,
+        "p99": 293,
+        "min": 40,
+        "max": 529
+      },
+      "endToCallee": {
+        "count": 750,
+        "p50": 280,
+        "p95": 298,
+        "p99": 303,
+        "min": 78,
+        "max": 307
+      },
+      "lifecycleMs": {
+        "count": 741,
+        "p50": 21093,
+        "p95": 24980,
+        "p99": 27709,
+        "min": 17516,
+        "max": 28138
+      }
+    },
+    "callEventsBefore": {
+      "conf_end": 175,
+      "conf_join": 2618,
+      "conf_start": 186,
+      "accept": 4188,
+      "ice": 8376,
+      "start": 4193,
+      "end": 4188
+    },
+    "callEventsAfter": {
+      "conf_end": 175,
+      "conf_join": 2618,
+      "conf_start": 186,
+      "accept": 4938,
+      "ice": 9876,
+      "start": 4943,
+      "end": 4938
+    },
+    "callEventsDelta": {
+      "conf_end": 0,
+      "conf_join": 0,
+      "conf_start": 0,
+      "accept": 750,
+      "ice": 1500,
+      "start": 750,
+      "end": 750
+    }
+  },
+  "promBefore": {
+    "activeCalls": 0,
+    "callEvents": {
+      "conf_end": 175,
+      "conf_join": 2618,
+      "conf_start": 186,
+      "accept": 4188,
+      "ice": 8376,
+      "start": 4193,
+      "end": 4188
+    }
+  },
+  "promAfter": {
+    "activeCalls": 0,
+    "callEvents": {
+      "conf_end": 175,
+      "conf_join": 2618,
+      "conf_start": 186,
+      "accept": 4938,
+      "ice": 9876,
+      "start": 4943,
+      "end": 4938
+    }
+  },
+  "endedAt": 1798437783487
+}

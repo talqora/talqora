@@ -1,0 +1,136 @@
+{
+  "label": "media_conference_bench",
+  "mode": "load",
+  "params": {
+    "BASE": "https://tujiang.tech",
+    "GW": "wss://tujiang.tech/ws",
+    "MODE": "load",
+    "ROOMS": 6,
+    "PER_ROOM": 16,
+    "HOLD_MS": 1000,
+    "PROM_SETTLE_MS": 16000
+  },
+  "startedAt": 1798429912675,
+  "promBefore": {
+    "callEvents": {
+      "accept": 222,
+      "conf_start": 41,
+      "end": 224,
+      "ice": 461,
+      "start": 231,
+      "conf_end": 26,
+      "conf_join": 201,
+      "conf_leave": 3,
+      "busy": 2,
+      "reject": 2,
+      "rejoin": 2
+    },
+    "activeCalls": 0
+  },
+  "load": {
+    "params": {
+      "ROOMS": 6,
+      "PER_ROOM": 16,
+      "HOLD_MS": 1000,
+      "PROM_SETTLE_MS": 16000
+    },
+    "startedAt": 1798429912797,
+    "endedAt": 1798429946725,
+    "roomsRequested": 6,
+    "roomsOk": 6,
+    "joinedTotal": 96,
+    "expectedJoined": 96,
+    "endedNotifications": 90,
+    "errors": {},
+    "stagesMs": {
+      "start": {
+        "count": 6,
+        "p50": 61,
+        "p95": 70,
+        "p99": 70,
+        "min": 53,
+        "max": 70
+      },
+      "join": {
+        "count": 90,
+        "p50": 583,
+        "p95": 1534,
+        "p99": 1984,
+        "min": 38,
+        "max": 1984
+      },
+      "end": {
+        "count": 6,
+        "p50": 44,
+        "p95": 48,
+        "p99": 48,
+        "min": 43,
+        "max": 48
+      }
+    },
+    "callEventsBefore": {
+      "accept": 222,
+      "conf_start": 41,
+      "end": 224,
+      "ice": 461,
+      "start": 231,
+      "conf_end": 26,
+      "conf_join": 201,
+      "conf_leave": 3,
+      "busy": 2,
+      "reject": 2,
+      "rejoin": 2
+    },
+    "callEventsAfter": {
+      "accept": 222,
+      "conf_start": 47,
+      "end": 224,
+      "ice": 461,
+      "start": 231,
+      "conf_end": 32,
+      "conf_join": 291,
+      "conf_leave": 3,
+      "busy": 2,
+      "reject": 2,
+      "rejoin": 2
+    },
+    "callEventsDelta": {
+      "accept": 0,
+      "conf_start": 6,
+      "end": 0,
+      "ice": 0,
+      "start": 0,
+      "conf_end": 6,
+      "conf_join": 90,
+      "conf_leave": 0,
+      "busy": 0,
+      "reject": 0,
+      "rejoin": 0
+    },
+    "livekitRoomsBefore": {
+      "status": 200,
+      "rooms": []
+    },
+    "livekitRoomsAfter": {
+      "status": 200,
+      "rooms": []
+    }
+  },
+  "promAfter": {
+    "callEvents": {
+      "accept": 222,
+      "conf_start": 47,
+      "end": 224,
+      "ice": 461,
+      "start": 231,
+      "conf_end": 32,
+      "conf_join": 291,
+      "conf_leave": 3,
+      "busy": 2,
+      "reject": 2,
+      "rejoin": 2
+    },
+    "activeCalls": 0
+  },
+  "endedAt": 1798429946799
+}
